@@ -1,0 +1,15 @@
+package services.football.objects
+
+import io.circe.{Decoder, Encoder}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
+
+final case class SquadMembership(
+  athleteId: AthleteId,
+  teamId: TeamId,
+  startsAt: java.time.Instant,
+  endsAt: Option[java.time.Instant]
+)
+
+object SquadMembership:
+  given Encoder[SquadMembership] = deriveEncoder
+  given Decoder[SquadMembership] = deriveDecoder

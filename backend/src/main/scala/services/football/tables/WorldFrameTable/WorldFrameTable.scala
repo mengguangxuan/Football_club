@@ -1,0 +1,112 @@
+package services.football.tables.WorldFrameTable
+
+import cats.effect.IO
+import io.circe.Decoder
+import io.circe.parser.decode
+import io.circe.syntax.*
+import java.sql.{Connection, ResultSet}
+import java.time.Instant
+import scala.util.Using
+import services.football.objects.{WorldFrame, WorldId}
+import services.football.objects.apiTypes.WorldUpdate
+
+object WorldFrameTable:
+  private val latestSql = """
+    SELECT payload FROM football_world_frames WHERE world_id = ? ORDER BY revision DESC LIMIT 1
+    """
+
+  def latest(connection: Connection, id: WorldId): IO[Option[WorldFrame]] = IO.blocking {
+    Using.resource(connection.prepareStatement(latestSql)) { statement =>
+      statement.setString(1, id.value)
+      Using.resource(statement.executeQuery())(readFrame)
+    }
+  }
+
+  private val atRevisionSql = """
+    SELECT payload FROM football_world_frames WHERE world_id = ? AND revision = ?
+    """
+
+  def atRevision(connection: Connection, id: WorldId, revision: Long): IO[Option[WorldFrame]] = IO.blocking {
+    Using.resource(connection.prepareStatement(atRevisionSql)) { statement =>
+      statement.setString(1, id.value)
+      statement.setLong(2, revision)
+      Using.resource(statement.executeQuery())(readFrame)
+    }
+  }
+
+  private val atTimeSql = """
+    SELECT payload FROM football_world_frames
+    WHERE world_id = ? AND (world_second, world_nano) <= (?, ?)
+    ORDER BY world_second DESC, world_nano DESC, revision DESC LIMIT 1
+    """
+
+  def atTime(connection: Connection, id: WorldId, at: Instant): IO[Option[WorldFrame]] = IO.blocking {
+    Using.resource(connection.prepareStatement(atTimeSql)) { statement =>
+      statement.setString(1, id.value)
+      statement.setLong(2, at.getEpochSecond)
+      statement.setInt(3, at.getNano)
+      Using.resource(statement.executeQuery())(readFrame)
+    }
+  }
+
+  private val historySql = """
+    SELECT payload FROM football_world_frames WHERE world_id = ? AND revision > ? ORDER BY revision LIMIT ?
+    """
+
+  def history(connection: Connection, id: WorldId, after: Long, limit: Int): IO[Vector[WorldFrame]] = IO.blocking {
+    Using.resource(connection.prepareStatement(historySql)) { statement =>
+      statement.setString(1, id.value)
+      statement.setLong(2, after)
+      statement.setInt(3, limit)
+      Using.resource(statement.executeQuery()) { rows =>
+        val frames = Vector.newBuilder[WorldFrame]
+        while rows.next() do frames += parse[WorldFrame](rows.getString(1))
+        frames.result()
+      }
+    }
+  }
+
+  private val operationSql = """
+    SELECT request_key, receipt FROM football_world_frames WHERE world_id = ? AND operation_id = ?
+    """
+
+  def operation(connection: Connection, id: WorldId, operationId: String): IO[Option[(String, WorldUpdate)]] = IO.blocking {
+    Using.resource(connection.prepareStatement(operationSql)) { statement =>
+      statement.setString(1, id.value)
+      statement.setString(2, operationId)
+      Using.resource(statement.executeQuery()) { rows =>
+        Option.when(rows.next())(rows.getString(1) -> parse[WorldUpdate](rows.getString(2)))
+      }
+    }
+  }
+
+  private val appendSql = """
+    INSERT INTO football_world_frames(world_id, revision, world_second, world_nano, payload, operation_id, request_key, receipt)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """
+
+  def append(connection: Connection, id: WorldId, frames: Vector[WorldFrame],
+    operationId: String, requestKey: String, update: WorldUpdate
+  ): IO[Unit] = IO.blocking {
+    Using.resource(connection.prepareStatement(appendSql)) { statement =>
+      frames.zipWithIndex.foreach { (frame, index) =>
+        val isLast = index == frames.size - 1
+        statement.setString(1, id.value)
+        statement.setLong(2, frame.revision)
+        statement.setLong(3, frame.state.at.getEpochSecond)
+        statement.setInt(4, frame.state.at.getNano)
+        statement.setString(5, frame.asJson.noSpaces)
+        statement.setString(6, if isLast then operationId else null)
+        statement.setString(7, if isLast then requestKey else null)
+        statement.setString(8, if isLast then update.asJson.noSpaces else null)
+        statement.addBatch()
+      }
+      statement.executeBatch()
+      ()
+    }
+  }
+
+  private def parse[A: Decoder](json: String): A = decode[A](json).fold(error => throw error, identity)
+
+  private def readFrame(rows: ResultSet): Option[WorldFrame] =
+    Option.when(rows.next())(parse[WorldFrame](rows.getString(1)))

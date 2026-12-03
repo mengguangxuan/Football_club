@@ -1,0 +1,23 @@
+package services.football.objects
+
+import io.circe.{Decoder, Encoder}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
+
+enum WorldEvent:
+  case Created
+  case SeasonAdded(seasonId: SeasonId)
+  case TacticSaved(tacticId: TacticId, version: Int)
+  case MatchScheduled(matchId: MatchId)
+  case MatchStarted(matchId: MatchId)
+  case MatchChanged(matchId: MatchId)
+  case MatchFinished(matchId: MatchId)
+  case TrainingScheduled(trainingId: TrainingId)
+  case TrainingCompleted(trainingId: TrainingId)
+  case CalendarAdvanced
+  case AthleteTransferred(athleteId: AthleteId, teamId: TeamId)
+  case CoachAppointed(teamId: TeamId, coachId: CoachId)
+  case ConversationRecorded(teamId: TeamId, athleteId: AthleteId)
+
+object WorldEvent:
+  given Encoder[WorldEvent] = deriveEncoder
+  given Decoder[WorldEvent] = deriveDecoder

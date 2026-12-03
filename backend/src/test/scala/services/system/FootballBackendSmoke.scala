@@ -1,0 +1,150 @@
+package services.system
+
+import cats.effect.{IO, IOApp, Resource}
+import io.circe.{Decoder, Encoder}
+import io.circe.syntax.*
+import java.nio.file.{Files, Path}
+import java.time.{Instant, LocalDate}
+import services.football.api.*
+import services.football.objects.*
+import services.football.objects.apiTypes.{CoachCommitmentView, WorldUpdate, WorldWrite}
+import services.football.routes.FootballRoutes
+import services.football.tables.WorldFrameTable.WorldFrameTableInitializer
+
+object FootballBackendSmoke extends IOApp.Simple:
+  private val home = TeamId("home")
+  private val away = TeamId("away")
+  private val coach = CoachId("coach")
+  private val world = WorldId("smoke")
+  private val season = SeasonId("season")
+  private val fixture = MatchId("fixture")
+  private val start = Instant.parse("2026-08-01T09:00:00Z")
+  private val kickoff = start.plusSeconds(7200)
+  private val tacticId = TacticId("wide")
+  private val positions = Vector(Position.Goalkeeper) ++ Vector.fill(4)(Position.CentreBack) ++
+    Vector.fill(3)(Position.CentralMidfield) ++ Vector.fill(3)(Position.Striker)
+
+  def run: IO[Unit] =
+    val databaseFile = Resource.make(IO.blocking {
+      val target = Files.createDirectories(Path.of("target"))
+      Files.createTempFile(target, "football-smoke-", ".sqlite3")
+    })(path => IO.blocking(Files.deleteIfExists(path)).void)
+    databaseFile.use { path =>
+      val database = new Database(path)
+      database.initialize(WorldFrameTableInitializer.initialize) *> exercise(database)
+    }
+
+  private def exercise(database: Database): IO[Unit] =
+    val routes = FootballRoutes.apiMessages.map(route => route.name -> route).toMap
+
+    def send[A: Encoder, R: Decoder](name: String, message: A): IO[R] =
+      database.run(connection => routes(name).run(message.asJson.noSpaces, connection)).map { case (status, json) =>
+        assert(status == 200, s"$name returned $status: $json")
+        json.as[R].fold(throw _, identity)
+      }
+
+    def reject[A: Encoder](name: String, message: A, expected: Int): IO[Unit] =
+      database.run(connection => routes(name).run(message.asJson.noSpaces, connection)).map { case (status, json) =>
+        assert(status == expected, s"$name returned $status: $json")
+      }
+
+    def write(update: WorldUpdate, operation: String): WorldWrite = WorldWrite(world, update.revision, operation)
+    val homeRoster = roster(home)
+    val awayRoster = roster(away)
+    val athletes = homeRoster ++ awayRoster
+    val setup = WorldSetup(start, 91, athletes, Vector(Team(home, "Home"), Team(away, "Away")),
+      Vector(Coach(coach, "Coach")),
+      athletes.map(a => SquadMembership(a.id, if homeRoster.contains(a) then home else away, start, None)),
+      Vector(CoachAppointment(coach, home, start, None, CoachControl.Player)))
+    val slots = positions.zipWithIndex.map { (position, index) =>
+      val point = PitchPoint(5 + index * 8, 20 + (index % 4) * 20)
+      FormationSlot(s"s$index", position, point, point)
+    }
+    val tactic = Tactic(tacticId, 1, Formation(slots), TeamInstructions(BuildUp.Wide, Defence.MidBlock, TransitionStyle.Counter),
+      Vector(PositionInstruction("s10", Duty.Overlap)))
+    val a = selection(homeRoster)
+    val b = selection(awayRoster)
+    val substitute = homeRoster.last.id
+    val trainingId = TrainingId("recovery")
+
+    for
+      initial <- send[CreateWorldMessage, WorldUpdate]("createworld", CreateWorldMessage(world, "create", setup))
+      added <- send[AddSeasonMessage, WorldUpdate]("addseason", AddSeasonMessage(write(initial, "season"),
+        CompetitionSeason(season, "League", start, start.plusSeconds(86400), Set(home, away), PointsRule(3, 1, 0))))
+      saved <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(added, "tactic"), tactic))
+      scheduled <- send[ScheduleMatchMessage, WorldUpdate]("schedulematch",
+        ScheduleMatchMessage(write(saved, "fixture"), fixture, season, home, away, kickoff))
+      trained <- send[ScheduleTrainingMessage, WorldUpdate]("scheduletraining",
+        ScheduleTrainingMessage(write(scheduled, "training"), trainingId, home, start.plusSeconds(60),
+          start.plusSeconds(1800), TrainingContent.Foundation(FoundationExercise.Recovery), Set(substitute)))
+      _ <- reject("advanceworld", AdvanceWorldMessage(write(scheduled, "stale"), kickoff), 409)
+      promised <- send[RecordConversationMessage, WorldUpdate]("recordconversation",
+        RecordConversationMessage(write(trained, "promise"), home, homeRoster.head.id,
+          "Will I start?", "Yes.", Some(StartCommitment(1, kickoff))))
+      reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(promised, "calendar"), kickoff))
+      past <- send[GetWorldAtTimeMessage, WorldFrame]("getworldattime", GetWorldAtTimeMessage(world, start.plusSeconds(1800)))
+      _ <- IO {
+        assert(reached.revision == promised.revision + 2)
+        assert(past.state.athletes.find(_.id == substitute).exists(_.condition.fitness == 94))
+      }
+      _ <- reject("startmatch", StartMatchMessage(write(reached, "invalid-start"), fixture,
+        a.copy(lineup = a.lineup.copy(starters = a.lineup.starters.updated(1, a.lineup.starters.head))), b), 400)
+      opened <- send[StartMatchMessage, WorldUpdate]("startmatch", StartMatchMessage(write(reached, "start"), fixture, a, b))
+      firstMove = AdvanceMatchMessage(write(opened, "first"), fixture)
+      played <- send[AdvanceMatchMessage, WorldUpdate]("advancematch", firstMove)
+      retry <- send[AdvanceMatchMessage, WorldUpdate]("advancematch", firstMove)
+      _ <- IO(assert(retry == played))
+      _ <- reject("advancematch", firstMove.copy(matchId = MatchId("other")), 409)
+      changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), substitutes = Vector.empty)
+      changed <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
+        ChangeMatchPlanMessage(write(played, "substitute"), fixture, home, a.copy(lineup = changedLineup)))
+      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(changed, "illegal-return"), fixture, home, a), 400)
+      finished <- (2 to 6).foldLeft(IO.pure(changed)) { (previous, number) =>
+        previous.flatMap(update => send[AdvanceMatchMessage, WorldUpdate]("advancematch",
+          AdvanceMatchMessage(write(update, s"move-$number"), fixture)))
+      }
+      result <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
+      table <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, season, None))
+      promises <- send[GetCoachCommitmentsMessage, Vector[CoachCommitmentView]]("getcoachcommitments",
+        GetCoachCommitmentsMessage(world, home, None))
+      history <- send[GetWorldHistoryMessage, WorldTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
+      _ <- IO {
+        result.state match
+          case MatchState.Finished(score, Some(detail)) =>
+            assert(detail.clock.minute == 90)
+            assert(detail.frames.head.homePlan == 0 && detail.frames.last.homePlan == 2)
+            assert(detail.substitutionsHome == 1)
+            assert(table.find(_.teamId == home).exists(row => row.played == 1 && row.goalsFor == score.homeGoals))
+          case _ => throw new AssertionError("Match did not finish with replay details")
+        assert(promises.map(_.status) == Vector(CommitmentStatus.Fulfilled))
+        assert(history.frames.map(_.revision) == (0L to finished.revision).toVector)
+      }
+      secondSeason = SeasonId("second-season")
+      secondKickoff = start.plusSeconds(172800)
+      _ <- reject("getworldattime", GetWorldAtTimeMessage(world, secondKickoff), 400)
+      next <- send[AddSeasonMessage, WorldUpdate]("addseason", AddSeasonMessage(write(finished, "second-season"),
+        CompetitionSeason(secondSeason, "Second season", secondKickoff, secondKickoff.plusSeconds(86400),
+          Set(home, away), PointsRule(3, 1, 0))))
+      reachedNext <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld",
+        AdvanceWorldMessage(write(next, "second-season-opening"), secondKickoff))
+      _ <- send[TransferAthleteMessage, WorldUpdate]("transferathlete",
+        TransferAthleteMessage(write(reachedNext, "transfer"), homeRoster.head.id, away))
+      oldMatch <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
+      newTable <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, secondSeason, None))
+      _ <- IO {
+        assert(oldMatch == result)
+        assert(newTable.forall(_.played == 0))
+      }
+    yield ()
+
+  private def roster(team: TeamId): Vector[Athlete] =
+    (0 to 11).map { index =>
+      val position = positions(index.min(10))
+      Athlete(AthleteId(s"${team.value}-$index"), AthleteProfile(s"Player $index", LocalDate.of(2000, 1, 1),
+        Foot.Right, Vector(PositionProficiency(position, 90)), Set.empty), AthleteAttributes(75, 75, 75, 75, 75, 75),
+        AthleteCondition(80, None))
+    }.toVector
+
+  private def selection(roster: Vector[Athlete]): MatchSelection =
+    MatchSelection(tacticId, 1, Lineup(roster.take(11).zipWithIndex.map((player, index) => LineupAssignment(s"s$index", player.id)),
+      Vector(roster.last.id)))

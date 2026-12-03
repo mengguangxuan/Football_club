@@ -1,0 +1,45 @@
+# 足球俱乐部 Scala 后端
+
+在 `football/backend` 下用 JDK 21 和 sbt 运行：
+
+```shell
+sbt run
+sbt "Test / runMain services.system.FootballBackendSmoke"
+```
+
+服务默认监听 `127.0.0.1:8080`。可以用 `sbt "run 8081"` 改端口，用环境变量 `FOOTBALL_DB_PATH` 指定 SQLite 文件。默认使用 `data/football.sqlite3`。这是本机单人后端，调用者可以管理整个存档。
+
+## API
+
+`GET /health` 用于检查服务。业务请求使用 `POST /api/<name>` 和 `application/json`。路由名从消息类型去掉末尾的 `Message` 再转小写，例如 `GetMatchMessage` 对应 `/api/getmatch`。时间使用 ISO 8601，ID 在 JSON 中用字符串表示。
+
+| 操作 | API 消息 |
+| --- | --- |
+| 创建存档，登记球员、球队、教练和初始归属 | `CreateWorldMessage` |
+| 新增赛季，保存战术版本，安排比赛 | `AddSeasonMessage`、`SaveTacticMessage`、`ScheduleMatchMessage` |
+| 安排训练，推进日历到下一场开球 | `ScheduleTrainingMessage`、`AdvanceWorldMessage` |
+| 开赛，调整用人和布阵，推进详细比赛 | `StartMatchMessage`、`ChangeMatchPlanMessage`、`AdvanceMatchMessage` |
+| 直接结算一场赛果 | `ResolveMatchSummaryMessage` |
+| 调整球员归属、教练任职，记录一次谈话 | `TransferAthleteMessage`、`AppointCoachMessage`、`RecordConversationMessage` |
+| 查询当前状态、历史帧、比赛回放、积分和首发承诺 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage`、`GetCoachCommitmentsMessage` |
+
+创建时提供 `worldId`、`operationId` 和 `setup`。之后的写操作在 `write` 字段里传存档 ID、预期版本和本次操作 ID。例如：
+
+```json
+{
+  "write": {
+    "worldId": "club-career",
+    "expectedRevision": 8,
+    "operationId": "advance-to-kickoff"
+  },
+  "target": "2026-08-01T14:00:00Z"
+}
+```
+
+请求成功后使用响应中的 `revision` 作为下一次写入的预期版本。原样重试会返回原回执。同一操作 ID 对应不同请求，或者新操作使用过时版本，都会返回 409。一次推进可以完成多次训练，每次完成都会保存自己的时间轴帧。
+
+## 当前范围
+
+详细比赛按 15 分钟为一个结算步，回合和二维回放共用同一组事件。详细开赛由调用方提交双方比赛方案。其他比赛可以直接结算赛果。接着登记另一届赛事即可延续存档，球员、球队、教练和已记录的历史仍可查询。
+
+更衣室目前支持记录谈话和按详细比赛核对首发承诺。生成球员对白的 Codex 服务、电脑自动排阵、合同财务和自动生成赛程属于后续工作。

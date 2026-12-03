@@ -1,0 +1,32 @@
+# Build outputs and dependency caches
+target/
+.scala-build/
+.bsp/
+.bloop/
+.metals/
+.sbt/
+node_modules/
+dist/
+
+# Local editor and OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local databases, configuration and credentials
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx

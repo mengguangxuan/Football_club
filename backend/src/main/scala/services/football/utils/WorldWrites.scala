@@ -1,0 +1,64 @@
+package services.football.utils
+
+import cats.effect.IO
+import io.circe.Json
+import java.sql.Connection
+import services.football.objects.*
+import services.football.objects.WorldError.*
+import services.football.objects.apiTypes.{WorldUpdate, WorldWrite}
+import services.football.tables.WorldFrameTable.WorldFrameTable
+
+private[football] object WorldWrites:
+  private[football] def apply(
+    connection: Connection, write: WorldWrite, request: Json
+  )(transition: WorldState => Either[WorldError, Vector[(WorldState, WorldEvent)]]): IO[Either[WorldError, WorldUpdate]] =
+    if !validOperation(write.worldId, write.operationId) then IO.pure(Left(InvalidInput("Invalid world or operation ID")))
+    else
+      val key = request.noSpaces
+      WorldFrameTable.operation(connection, write.worldId, write.operationId).flatMap {
+        case Some((previous, receipt)) => IO.pure(replay(previous, key, receipt))
+        case None =>
+          WorldFrameTable.latest(connection, write.worldId).flatMap {
+            case None => IO.pure(Left(Missing("World not found")))
+            case Some(frame) if frame.revision != write.expectedRevision =>
+              IO.pure(Left(Conflict(s"Expected revision does not match current revision ${frame.revision}")))
+            case Some(frame) =>
+              transition(frame.state) match
+                case Left(error) => IO.pure(Left(error))
+                case Right(steps) => persist(connection, write.worldId, write.operationId, key, frame.revision + 1, steps)
+          }
+      }
+
+  private[football] def create(
+    connection: Connection, worldId: WorldId, operationId: String, request: Json, setup: WorldSetup
+  ): IO[Either[WorldError, WorldUpdate]] =
+    if !validOperation(worldId, operationId) then IO.pure(Left(InvalidInput("Invalid world or operation ID")))
+    else
+      val key = request.noSpaces
+      WorldFrameTable.operation(connection, worldId, operationId).flatMap {
+        case Some((previous, receipt)) => IO.pure(replay(previous, key, receipt))
+        case None =>
+          WorldFrameTable.latest(connection, worldId).flatMap {
+            case Some(_) => IO.pure(Left(Conflict("World already exists")))
+            case None =>
+              WorldRules.setup(setup) match
+                case Left(error) => IO.pure(Left(error))
+                case Right(state) =>
+                  persist(connection, worldId, operationId, key, 0, Vector(state -> WorldEvent.Created))
+          }
+      }
+
+  private def validOperation(id: WorldId, operationId: String): Boolean =
+    id.value.trim.nonEmpty && id.value.length <= 128 && operationId.trim.nonEmpty && operationId.length <= 128
+
+  private def replay(previous: String, current: String, result: WorldUpdate): Either[WorldError, WorldUpdate] =
+    Either.cond(previous == current, result, Conflict("Operation ID already belongs to another request"))
+
+  private def persist(connection: Connection, id: WorldId, operationId: String, key: String, first: Long,
+    steps: Vector[(WorldState, WorldEvent)]
+  ): IO[Either[WorldError, WorldUpdate]] =
+    val frames = steps.zipWithIndex.map { case ((state, event), index) =>
+      WorldFrame(first + index, Vector(event), state)
+    }
+    val update = WorldUpdate(id, frames.last.revision, frames.flatMap(_.events))
+    WorldFrameTable.append(connection, id, frames, operationId, key, update).as(Right(update))
