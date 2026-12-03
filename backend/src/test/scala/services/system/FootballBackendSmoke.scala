@@ -1,13 +1,13 @@
 package services.system
 
 import cats.effect.{IO, IOApp, Resource}
-import io.circe.{Decoder, Encoder}
+import io.circe.{Decoder, Encoder, Json}
 import io.circe.syntax.*
 import java.nio.file.{Files, Path}
 import java.time.{Instant, LocalDate}
 import services.football.api.*
 import services.football.objects.*
-import services.football.objects.apiTypes.{CoachCommitmentView, WorldUpdate, WorldWrite}
+import services.football.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.football.routes.FootballRoutes
 import services.football.tables.WorldFrameTable.WorldFrameTableInitializer
 
@@ -66,6 +66,8 @@ object FootballBackendSmoke extends IOApp.Simple:
     val b = selection(awayRoster)
     val substitute = homeRoster.last.id
     val trainingId = TrainingId("recovery")
+    val playerStatement = "Will I start?"
+    val coachReply = "  I'll see how training goes.\nLet's talk after the session.  "
 
     for
       initial <- send[CreateWorldMessage, WorldUpdate]("createworld", CreateWorldMessage(world, "create", setup))
@@ -78,14 +80,19 @@ object FootballBackendSmoke extends IOApp.Simple:
         ScheduleTrainingMessage(write(scheduled, "training"), trainingId, home, start.plusSeconds(60),
           start.plusSeconds(1800), TrainingContent.Foundation(FoundationExercise.Recovery), Set(substitute)))
       _ <- reject("advanceworld", AdvanceWorldMessage(write(scheduled, "stale"), kickoff), 409)
-      promised <- send[RecordConversationMessage, WorldUpdate]("recordconversation",
-        RecordConversationMessage(write(trained, "promise"), home, homeRoster.head.id,
-          "Will I start?", "Yes.", Some(StartCommitment(1, kickoff))))
-      reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(promised, "calendar"), kickoff))
+      recorded <- send[RecordConversationMessage, WorldUpdate]("recordconversation",
+        RecordConversationMessage(write(trained, "conversation"), home, homeRoster.head.id, playerStatement, coachReply))
+      reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(recorded, "calendar"), kickoff))
       past <- send[GetWorldAtTimeMessage, WorldFrame]("getworldattime", GetWorldAtTimeMessage(world, start.plusSeconds(1800)))
       _ <- IO {
-        assert(reached.revision == promised.revision + 2)
+        assert(reached.revision == recorded.revision + 2)
         assert(past.state.athletes.find(_.id == substitute).exists(_.condition.fitness == 94))
+        val conversation = past.state.conversations.head
+        assert(conversation.playerStatement == playerStatement && conversation.coachReply == coachReply)
+        assert(conversation.coach.coachId == coach && conversation.at == start)
+        val legacy = conversation.asJson.mapObject(_.add("commitment", Json.Null)
+          .add("priorMatchIds", Json.arr()))
+        assert(legacy.as[CoachConversation] == Right(conversation))
       }
       _ <- reject("startmatch", StartMatchMessage(write(reached, "invalid-start"), fixture,
         a.copy(lineup = a.lineup.copy(starters = a.lineup.starters.updated(1, a.lineup.starters.head))), b), 400)
@@ -105,8 +112,6 @@ object FootballBackendSmoke extends IOApp.Simple:
       }
       result <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
       table <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, season, None))
-      promises <- send[GetCoachCommitmentsMessage, Vector[CoachCommitmentView]]("getcoachcommitments",
-        GetCoachCommitmentsMessage(world, home, None))
       history <- send[GetWorldHistoryMessage, WorldTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
       _ <- IO {
         result.state match
@@ -116,8 +121,8 @@ object FootballBackendSmoke extends IOApp.Simple:
             assert(detail.substitutionsHome == 1)
             assert(table.find(_.teamId == home).exists(row => row.played == 1 && row.goalsFor == score.homeGoals))
           case _ => throw new AssertionError("Match did not finish with replay details")
-        assert(promises.map(_.status) == Vector(CommitmentStatus.Fulfilled))
         assert(history.frames.map(_.revision) == (0L to finished.revision).toVector)
+        assert(history.frames.last.state.conversations == past.state.conversations)
       }
       secondSeason = SeasonId("second-season")
       secondKickoff = start.plusSeconds(172800)

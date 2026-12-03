@@ -3,7 +3,6 @@ package services.football.utils
 import java.time.Instant
 import services.football.objects.*
 import services.football.objects.WorldError.*
-import services.football.objects.apiTypes.CoachCommitmentView
 
 private[football] object WorldRules:
   private[football] def requireThat(ok: Boolean, message: => String): Either[WorldError, Unit] =
@@ -115,35 +114,15 @@ private[football] object WorldRules:
       state.copy(appointments = previous :+ CoachAppointment(replacement, team, state.at, None, control))
 
   private[football] def conversation(state: WorldState, team: TeamId, athlete: AthleteId, statement: String,
-    reply: String, commitment: Option[StartCommitment]
+    reply: String
   ): Either[WorldError, WorldState] =
     for
       appointment <- coach(state, team, state.at).toRight(Missing("No active coach for the team"))
       _ <- requireThat(member(state, team, athlete, state.at), "Athlete is outside this squad")
       _ <- requireThat(statement.trim.nonEmpty && reply.trim.nonEmpty && statement.length <= 4000 && reply.length <= 4000, "Conversation text is invalid")
-      _ <- requireThat(commitment.forall(c => c.minimumStarts > 0 && c.through.isAfter(state.at)), "Invalid appearance commitment")
     yield
-      val prior = state.matches.filter(_.state != MatchState.Scheduled).map(_.id).toSet
       state.copy(conversations = state.conversations :+
-        CoachConversation(appointment, athlete, state.at, statement.trim, reply.trim, commitment, prior))
-
-  private[football] def commitments(state: WorldState, team: TeamId): Vector[CoachCommitmentView] =
-    state.conversations.filter(_.coach.teamId == team).flatMap { record =>
-      record.commitment.map { promise =>
-        val starts = state.matches.count { fixture =>
-          val withinPeriod = !fixture.kickoff.isBefore(record.at) && !fixture.kickoff.isAfter(promise.through)
-          withinPeriod && !record.priorMatchIds.contains(fixture.id) && (fixture.state match
-            case MatchState.Finished(_, Some(detail)) =>
-              detail.plans.find(_.teamId == team).exists(_.lineup.starters.exists(_.athleteId == record.athleteId))
-            case _ => false)
-        }
-        val status =
-          if starts >= promise.minimumStarts then CommitmentStatus.Fulfilled
-          else if state.at.isAfter(promise.through) then CommitmentStatus.Expired
-          else CommitmentStatus.Pending
-        CoachCommitmentView(record, starts, status)
-      }
-    }
+        CoachConversation(appointment, athlete, state.at, statement, reply))
 
   private[football] def standings(state: WorldState, season: CompetitionSeason): Vector[Standing] =
     val matches = state.matches.filter(_.seasonId == season.id)

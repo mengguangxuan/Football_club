@@ -15,14 +15,14 @@ final case class RecordConversationMessage(
   teamId: TeamId,
   athleteId: AthleteId,
   playerStatement: String,
-  coachReply: String,
-  commitment: Option[StartCommitment]
+  coachReply: String
 ) extends APIMessage[Either[WorldError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[WorldError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    def update(change: WorldState => Either[WorldError, WorldState], event: WorldEvent): IO[Either[WorldError, WorldUpdate]] =
-      WorldWrites(connection, write, request)(state => change(state).map(next => Vector(next -> event)))
-    update(state => WorldRules.conversation(state, teamId, athleteId, playerStatement, coachReply, commitment), WorldEvent.ConversationRecorded(teamId, athleteId))
+    WorldWrites(connection, write, request) { state =>
+      WorldRules.conversation(state, teamId, athleteId, playerStatement, coachReply)
+        .map(next => Vector(next -> WorldEvent.ConversationRecorded(teamId, athleteId)))
+    }
 
 object RecordConversationMessage:
   given Encoder[RecordConversationMessage] = deriveEncoder

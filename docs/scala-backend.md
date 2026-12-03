@@ -21,7 +21,7 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 | 开赛，调整用人和布阵，推进详细比赛 | `StartMatchMessage`、`ChangeMatchPlanMessage`、`AdvanceMatchMessage` |
 | 直接结算一场赛果 | `ResolveMatchSummaryMessage` |
 | 调整球员归属、教练任职，记录一次谈话 | `TransferAthleteMessage`、`AppointCoachMessage`、`RecordConversationMessage` |
-| 查询当前状态、历史帧、比赛回放、积分和首发承诺 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage`、`GetCoachCommitmentsMessage` |
+| 查询当前状态、历史帧、比赛回放和积分 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage` |
 
 创建时提供 `worldId`、`operationId` 和 `setup`。之后的写操作在 `write` 字段里传存档 ID、预期版本和本次操作 ID。例如：
 
@@ -42,4 +42,4 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 详细比赛按 15 分钟为一个结算步，回合和二维回放共用同一组事件。详细开赛由调用方提交双方比赛方案。其他比赛可以直接结算赛果。接着登记另一届赛事即可延续存档，球员、球队、教练和已记录的历史仍可查询。
 
-更衣室目前支持记录谈话和按详细比赛核对首发承诺。生成球员对白的 Codex 服务、电脑自动排阵、合同财务和自动生成赛程属于后续工作。
+更衣室目前保留教练任职、球员、谈话时间和双方原文。谈话可从世界状态中的 `conversations` 读取。理解谈话含义和生成球员反应的 Codex 服务、电脑自动排阵、合同财务和自动生成赛程属于后续工作。

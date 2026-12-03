@@ -2,7 +2,7 @@ package services.football.routes
 
 import services.football.api.*
 import services.football.objects.*
-import services.football.objects.apiTypes.{CoachCommitmentView, WorldUpdate}
+import services.football.objects.apiTypes.WorldUpdate
 import services.system.api.APIRoute
 
 object FootballRoutes:
@@ -24,6 +24,5 @@ object FootballRoutes:
     APIRoute[GetWorldAtTimeMessage, WorldFrame],
     APIRoute[GetWorldHistoryMessage, WorldTimeline],
     APIRoute[GetMatchMessage, Match],
-    APIRoute[GetStandingsMessage, Vector[Standing]],
-    APIRoute[GetCoachCommitmentsMessage, Vector[CoachCommitmentView]]
+    APIRoute[GetStandingsMessage, Vector[Standing]]
   )

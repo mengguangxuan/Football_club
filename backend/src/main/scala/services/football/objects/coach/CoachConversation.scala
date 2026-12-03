@@ -8,9 +8,7 @@ final case class CoachConversation(
   athleteId: AthleteId,
   at: java.time.Instant,
   playerStatement: String,
-  coachReply: String,
-  commitment: Option[StartCommitment],
-  priorMatchIds: Set[MatchId]
+  coachReply: String
 )
 
 object CoachConversation:
