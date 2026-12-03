@@ -13,8 +13,8 @@ import services.system.api.APIMessage
 final case class AdvanceMatchMessage(
   write: WorldWrite,
   matchId: MatchId
-) extends APIMessage[Either[WorldError, WorldUpdate]]:
-  override def plan(connection: Connection): IO[Either[WorldError, WorldUpdate]] =
+) extends APIMessage[Either[CareerError, WorldUpdate]]:
+  override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldWrites(connection, write, request)(state => MatchRules.advance(state, matchId).map(step => Vector(step)))
 

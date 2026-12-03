@@ -1,14 +1,14 @@
 package services.football.utils
 
 import services.football.objects.*
-import services.football.objects.WorldError.*
+import services.football.objects.CareerError.*
 import services.football.utils.WorldRules.*
 
 private[football] object MatchRules:
-  private[football] def find(state: WorldState, id: MatchId): Either[WorldError, Match] =
+  private[football] def find(state: CareerState, id: MatchId): Either[CareerError, Match] =
     state.matches.find(_.id == id).toRight(Missing("Match not found"))
 
-  private[football] def start(state: WorldState, id: MatchId, home: MatchSelection, away: MatchSelection): Either[WorldError, WorldState] =
+  private[football] def start(state: CareerState, id: MatchId, home: MatchSelection, away: MatchSelection): Either[CareerError, CareerState] =
     val clock = MatchClock(0, 0)
     for
       fixture <- ready(state, id)
@@ -21,7 +21,7 @@ private[football] object MatchRules:
         state.athletes.filter(a => participants.contains(a.id)), starters, 0, 0, Vector.empty, Vector.empty)
       replace(state, fixture.copy(state = MatchState.Playing(detail)))
 
-  private[football] def revise(state: WorldState, id: MatchId, team: TeamId, selection: MatchSelection): Either[WorldError, WorldState] =
+  private[football] def revise(state: CareerState, id: MatchId, team: TeamId, selection: MatchSelection): Either[CareerError, CareerState] =
     for
       fixture <- find(state, id)
       detail <- current(fixture)
@@ -50,7 +50,7 @@ private[football] object MatchRules:
         substitutionsAway = if isHome then detail.substitutionsAway else used + incoming.size, events = events)
       replace(state, fixture.copy(state = MatchState.Playing(revised)))
 
-  private[football] def advance(state: WorldState, id: MatchId): Either[WorldError, (WorldState, WorldEvent)] =
+  private[football] def advance(state: CareerState, id: MatchId): Either[CareerError, (CareerState, CareerEvent)] =
     for
       fixture <- find(state, id)
       detail <- current(fixture)
@@ -60,7 +60,7 @@ private[football] object MatchRules:
       val next =
         if finished then MatchState.Finished(stepped.score, Some(stepped))
         else MatchState.Playing(stepped)
-      val event = if finished then WorldEvent.MatchFinished(id) else WorldEvent.MatchChanged(id)
+      val event = if finished then CareerEvent.MatchFinished(id) else CareerEvent.MatchChanged(id)
       val updated = replace(state, fixture.copy(state = next))
       val after =
         if !finished then updated
@@ -73,7 +73,7 @@ private[football] object MatchRules:
         })
       after -> event
 
-  private[football] def summary(state: WorldState, id: MatchId): Either[WorldError, WorldState] =
+  private[football] def summary(state: CareerState, id: MatchId): Either[CareerError, CareerState] =
     ready(state, id).map { fixture =>
       val random = new scala.util.Random(state.seed ^ id.value.hashCode.toLong)
       def strength(team: TeamId): Double =
@@ -88,7 +88,7 @@ private[football] object MatchRules:
       replace(state, fixture.copy(state = MatchState.Finished(result, None)))
     }
 
-  private def ready(state: WorldState, id: MatchId): Either[WorldError, Match] =
+  private def ready(state: CareerState, id: MatchId): Either[CareerError, Match] =
     for
       fixture <- find(state, id)
       _ <- Either.cond(fixture.state == MatchState.Scheduled && fixture.kickoff == state.at, (),
@@ -97,14 +97,14 @@ private[football] object MatchRules:
         InvalidState("Finish the current match first"))
     yield fixture
 
-  private def current(fixture: Match): Either[WorldError, DetailedMatch] = fixture.state match
+  private def current(fixture: Match): Either[CareerError, DetailedMatch] = fixture.state match
     case MatchState.Playing(detail) => Right(detail)
     case _ => Left(InvalidState("Match is not in progress"))
 
   private def players(lineup: Lineup): Vector[AthleteId] =
     lineup.starters.map(_.athleteId) ++ lineup.substitutes
 
-  private def plan(state: WorldState, team: TeamId, clock: MatchClock, selection: MatchSelection): Either[WorldError, MatchPlan] =
+  private def plan(state: CareerState, team: TeamId, clock: MatchClock, selection: MatchSelection): Either[CareerError, MatchPlan] =
     val lineup = selection.lineup
     val ids = players(lineup)
     for
@@ -117,5 +117,5 @@ private[football] object MatchRules:
         state.athletes.find(_.id == id).exists(available(_, state.at))), "Lineup contains an unavailable athlete")
     yield MatchPlan(team, coach(state, team, state.at), clock, tactic, lineup)
 
-  private def replace(state: WorldState, fixture: Match): WorldState =
+  private def replace(state: CareerState, fixture: Match): CareerState =
     state.copy(matches = state.matches.map(m => if m.id == fixture.id then fixture else m))

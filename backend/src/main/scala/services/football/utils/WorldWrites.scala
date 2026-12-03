@@ -4,14 +4,14 @@ import cats.effect.IO
 import io.circe.Json
 import java.sql.Connection
 import services.football.objects.*
-import services.football.objects.WorldError.*
+import services.football.objects.CareerError.*
 import services.football.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.football.tables.WorldFrameTable.WorldFrameTable
 
 private[football] object WorldWrites:
   private[football] def apply(
     connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String = identity
-  )(transition: WorldState => Either[WorldError, Vector[(WorldState, WorldEvent)]]): IO[Either[WorldError, WorldUpdate]] =
+  )(transition: CareerState => Either[CareerError, Vector[(CareerState, CareerEvent)]]): IO[Either[CareerError, WorldUpdate]] =
     if !validOperation(write.worldId, write.operationId) then IO.pure(Left(InvalidInput("Invalid world or operation ID")))
     else
       val key = request.noSpaces
@@ -30,8 +30,8 @@ private[football] object WorldWrites:
       }
 
   private[football] def create(
-    connection: Connection, worldId: WorldId, operationId: String, request: Json, setup: WorldSetup
-  ): IO[Either[WorldError, WorldUpdate]] =
+    connection: Connection, worldId: CareerId, operationId: String, request: Json, setup: CareerSetup
+  ): IO[Either[CareerError, WorldUpdate]] =
     if !validOperation(worldId, operationId) then IO.pure(Left(InvalidInput("Invalid world or operation ID")))
     else
       val key = request.noSpaces
@@ -44,21 +44,21 @@ private[football] object WorldWrites:
               WorldRules.setup(setup) match
                 case Left(error) => IO.pure(Left(error))
                 case Right(state) =>
-                  persist(connection, worldId, operationId, key, 0, Vector(state -> WorldEvent.Created))
+                  persist(connection, worldId, operationId, key, 0, Vector(state -> CareerEvent.Created))
           }
       }
 
-  private def validOperation(id: WorldId, operationId: String): Boolean =
+  private def validOperation(id: CareerId, operationId: String): Boolean =
     id.value.trim.nonEmpty && id.value.length <= 128 && operationId.trim.nonEmpty && operationId.length <= 128
 
-  private def replay(previous: String, current: String, result: WorldUpdate): Either[WorldError, WorldUpdate] =
+  private def replay(previous: String, current: String, result: WorldUpdate): Either[CareerError, WorldUpdate] =
     Either.cond(previous == current, result, Conflict("Operation ID already belongs to another request"))
 
-  private def persist(connection: Connection, id: WorldId, operationId: String, key: String, first: Long,
-    steps: Vector[(WorldState, WorldEvent)]
-  ): IO[Either[WorldError, WorldUpdate]] =
+  private def persist(connection: Connection, id: CareerId, operationId: String, key: String, first: Long,
+    steps: Vector[(CareerState, CareerEvent)]
+  ): IO[Either[CareerError, WorldUpdate]] =
     val frames = steps.zipWithIndex.map { case ((state, event), index) =>
-      WorldFrame(first + index, Vector(event), state)
+      CareerSnapshot(first + index, Vector(event), state)
     }
     val update = WorldUpdate(id, frames.last.revision, frames.flatMap(_.events))
     WorldFrameTable.append(connection, id, frames, operationId, key, update).as(Right(update))

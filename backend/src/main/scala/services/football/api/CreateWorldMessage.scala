@@ -11,11 +11,11 @@ import services.football.utils.WorldWrites
 import services.system.api.APIMessage
 
 final case class CreateWorldMessage(
-  worldId: WorldId,
+  worldId: CareerId,
   operationId: String,
-  setup: WorldSetup
-) extends APIMessage[Either[WorldError, WorldUpdate]]:
-  override def plan(connection: Connection): IO[Either[WorldError, WorldUpdate]] =
+  setup: CareerSetup
+) extends APIMessage[Either[CareerError, WorldUpdate]]:
+  override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldWrites.create(connection, worldId, operationId, request, setup)
 

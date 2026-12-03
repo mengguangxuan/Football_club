@@ -14,8 +14,8 @@ import services.system.api.APIMessage
 final case class SaveTacticMessage(
   write: WorldWrite,
   tactic: Tactic
-) extends APIMessage[Either[WorldError, WorldUpdate]]:
-  override def plan(connection: Connection): IO[Either[WorldError, WorldUpdate]] =
+) extends APIMessage[Either[CareerError, WorldUpdate]]:
+  override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val name = getClass.getSimpleName
     val request = Json.obj(name -> this.asJson)
     def normalize(stored: String): String =
@@ -23,7 +23,7 @@ final case class SaveTacticMessage(
         .fold(_ => stored, message => Json.obj(name -> message.asJson).noSpaces)
     WorldWrites(connection, write, request, normalize) { state =>
       WorldRules.saveTactic(state, tactic)
-        .map(next => Vector(next -> WorldEvent.TacticSaved(tactic.id, tactic.version)))
+        .map(next => Vector(next -> CareerEvent.TacticSaved(tactic.id, tactic.version)))
     }
 
 object SaveTacticMessage:

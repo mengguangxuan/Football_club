@@ -16,12 +16,12 @@ final case class RecordConversationMessage(
   athleteId: AthleteId,
   playerStatement: String,
   coachReply: String
-) extends APIMessage[Either[WorldError, WorldUpdate]]:
-  override def plan(connection: Connection): IO[Either[WorldError, WorldUpdate]] =
+) extends APIMessage[Either[CareerError, WorldUpdate]]:
+  override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldWrites(connection, write, request) { state =>
       WorldRules.conversation(state, teamId, athleteId, playerStatement, coachReply)
-        .map(next => Vector(next -> WorldEvent.ConversationRecorded(teamId, athleteId)))
+        .map(next => Vector(next -> CareerEvent.ConversationRecorded(teamId, athleteId)))
     }
 
 object RecordConversationMessage:

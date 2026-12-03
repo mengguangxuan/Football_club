@@ -2,25 +2,25 @@ package services.football.utils
 
 import java.time.Instant
 import services.football.objects.*
-import services.football.objects.WorldError.*
+import services.football.objects.CareerError.*
 
 private[football] object WorldRules:
-  private[football] def requireThat(ok: Boolean, message: => String): Either[WorldError, Unit] =
+  private[football] def requireThat(ok: Boolean, message: => String): Either[CareerError, Unit] =
     Either.cond(ok, (), InvalidInput(message))
 
   private[football] def active(start: Instant, end: Option[Instant], at: Instant): Boolean =
     !start.isAfter(at) && end.forall(_.isAfter(at))
 
-  private[football] def member(state: WorldState, team: TeamId, athlete: AthleteId, at: Instant): Boolean =
+  private[football] def member(state: CareerState, team: TeamId, athlete: AthleteId, at: Instant): Boolean =
     state.squads.exists(m => m.teamId == team && m.athleteId == athlete && active(m.startsAt, m.endsAt, at))
 
-  private[football] def coach(state: WorldState, team: TeamId, at: Instant): Option[CoachAppointment] =
+  private[football] def coach(state: CareerState, team: TeamId, at: Instant): Option[CoachAppointment] =
     state.appointments.find(a => a.teamId == team && active(a.startsAt, a.endsAt, at))
 
   private[football] def available(athlete: Athlete, at: Instant): Boolean =
     athlete.condition.unavailableUntil.forall(until => !until.isAfter(at))
 
-  private[football] def setup(input: WorldSetup): Either[WorldError, WorldState] =
+  private[football] def setup(input: CareerSetup): Either[CareerError, CareerState] =
     val athletes = input.athletes.map(_.id)
     val teams = input.teams.map(_.id)
     val coaches = input.coaches.map(_.id)
@@ -42,7 +42,7 @@ private[football] object WorldRules:
       _ <- requireThat(noOverlap(input.squads.groupBy(_.athleteId).values.map(_.map(s => s.startsAt -> s.endsAt))), "Overlapping athlete memberships")
       _ <- requireThat(noOverlap(input.appointments.groupBy(_.teamId).values.map(_.map(a => a.startsAt -> a.endsAt))), "Overlapping team appointments")
       _ <- requireThat(noOverlap(input.appointments.groupBy(_.coachId).values.map(_.map(a => a.startsAt -> a.endsAt))), "Overlapping coach appointments")
-    yield WorldState(input.at, input.seed, input.athletes, input.teams, input.coaches, input.squads,
+    yield CareerState(input.at, input.seed, input.athletes, input.teams, input.coaches, input.squads,
       input.appointments, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty)
 
   private def unique[A](values: Vector[A]): Boolean = values.distinct.size == values.size
@@ -55,7 +55,7 @@ private[football] object WorldRules:
       case _ => true
     })
 
-  private[football] def addSeason(state: WorldState, season: CompetitionSeason): Either[WorldError, WorldState] =
+  private[football] def addSeason(state: CareerState, season: CompetitionSeason): Either[CareerError, CareerState] =
     val p = season.points
     for
       _ <- requireThat(season.id.value.trim.nonEmpty && season.name.trim.nonEmpty && season.endsAt.isAfter(season.startsAt), "Invalid season")
@@ -64,7 +64,7 @@ private[football] object WorldRules:
       _ <- requireThat(!state.seasons.exists(_.id == season.id), "Season ID already exists")
     yield state.copy(seasons = state.seasons :+ season)
 
-  private[football] def saveTactic(state: WorldState, tactic: Tactic): Either[WorldError, WorldState] =
+  private[football] def saveTactic(state: CareerState, tactic: Tactic): Either[CareerError, CareerState] =
     val slots = tactic.formation.slots
     val ids = slots.map(_.id)
     val points = slots.flatMap(slot => Vector(slot.inPossession, slot.outOfPossession))
@@ -76,7 +76,7 @@ private[football] object WorldRules:
       _ <- requireThat(unique(tactic.positions.map(_.slotId)) && tactic.positions.forall(p => ids.contains(p.slotId)), "Invalid position instruction")
     yield state.copy(tactics = state.tactics :+ tactic)
 
-  private[football] def scheduleMatch(state: WorldState, id: MatchId, seasonId: SeasonId, home: TeamId, away: TeamId, kickoff: Instant): Either[WorldError, WorldState] =
+  private[football] def scheduleMatch(state: CareerState, id: MatchId, seasonId: SeasonId, home: TeamId, away: TeamId, kickoff: Instant): Either[CareerError, CareerState] =
     for
       season <- state.seasons.find(_.id == seasonId).toRight(Missing("Season not found"))
       _ <- requireThat(id.value.trim.nonEmpty && !state.matches.exists(_.id == id), "Invalid or duplicate match ID")
@@ -85,7 +85,7 @@ private[football] object WorldRules:
       _ <- requireThat(!state.matches.exists(m => m.kickoff == kickoff && Set(m.home, m.away).intersect(Set(home, away)).nonEmpty), "A team already plays at this kickoff")
     yield state.copy(matches = state.matches :+ Match(id, seasonId, home, away, kickoff, MatchState.Scheduled))
 
-  private[football] def transfer(state: WorldState, athlete: AthleteId, destination: TeamId): Either[WorldError, WorldState] =
+  private[football] def transfer(state: CareerState, athlete: AthleteId, destination: TeamId): Either[CareerError, CareerState] =
     val current = state.squads.find(m => m.athleteId == athlete && active(m.startsAt, m.endsAt, state.at))
     for
       _ <- requireThat(state.athletes.exists(_.id == athlete) && state.teams.exists(_.id == destination), "Unknown athlete or destination")
@@ -99,7 +99,7 @@ private[football] object WorldRules:
       }
       state.copy(squads = closed :+ SquadMembership(athlete, destination, state.at, None))
 
-  private[football] def appoint(state: WorldState, team: TeamId, replacement: CoachId, control: CoachControl): Either[WorldError, WorldState] =
+  private[football] def appoint(state: CareerState, team: TeamId, replacement: CoachId, control: CoachControl): Either[CareerError, CareerState] =
     val current = coach(state, team, state.at)
     for
       _ <- requireThat(state.teams.exists(_.id == team) && state.coaches.exists(_.id == replacement), "Unknown team or coach")
@@ -113,9 +113,9 @@ private[football] object WorldRules:
       }
       state.copy(appointments = previous :+ CoachAppointment(replacement, team, state.at, None, control))
 
-  private[football] def conversation(state: WorldState, team: TeamId, athlete: AthleteId, statement: String,
+  private[football] def conversation(state: CareerState, team: TeamId, athlete: AthleteId, statement: String,
     reply: String
-  ): Either[WorldError, WorldState] =
+  ): Either[CareerError, CareerState] =
     for
       appointment <- coach(state, team, state.at).toRight(Missing("No active coach for the team"))
       _ <- requireThat(member(state, team, athlete, state.at), "Athlete is outside this squad")
@@ -124,7 +124,7 @@ private[football] object WorldRules:
       state.copy(conversations = state.conversations :+
         CoachConversation(appointment, athlete, state.at, statement, reply))
 
-  private[football] def standings(state: WorldState, season: CompetitionSeason): Vector[Standing] =
+  private[football] def standings(state: CareerState, season: CompetitionSeason): Vector[Standing] =
     val matches = state.matches.filter(_.seasonId == season.id)
     season.teams.toVector.map { team =>
       val results = matches.collect {

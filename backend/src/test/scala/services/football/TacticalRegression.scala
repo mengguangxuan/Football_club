@@ -86,6 +86,6 @@ object TacticalRegression:
     val initial = DetailedMatch(clock, MatchResult(0, 0), plans, athletes, athletes.map(_.id).toSet, 0, 0,
       Vector.empty, Vector.empty)
     val fixture = Match(MatchId("tactical"), SeasonId("season"), home, away, at, MatchState.Playing(initial))
-    val state = WorldState(at, seed, athletes, Vector(Team(home, "Home"), Team(away, "Away")), Vector.empty,
+    val state = CareerState(at, seed, athletes, Vector(Team(home, "Home"), Team(away, "Away")), Vector.empty,
       Vector.empty, Vector.empty, Vector.empty, Vector(tactic), Vector(fixture), Vector.empty, Vector.empty)
     MatchEngine.advance(state, fixture, initial)

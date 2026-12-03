@@ -38,6 +38,8 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 请求成功后使用响应中的 `revision` 作为下一次写入的预期版本。原样重试会返回原回执。同一操作 ID 对应不同请求，或者新操作使用过时版本，都会返回 409。一次推进可以完成多次训练，每次完成都会保存自己的时间轴帧。
 
+Scala 领域层将执教存档的状态和历史称为 `CareerState`、`CareerSnapshot` 和 `CareerTimeline`。已发布的 API 路径、`worldId` 等 JSON 字段及 SQLite 存档格式继续沿用。
+
 ## 战术数据
 
 以下是 `SaveTacticMessage` 中 `tactic.instructions` 的示例：

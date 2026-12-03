@@ -3,7 +3,7 @@ package services.football.objects
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
-final case class WorldSetup(
+final case class CareerSetup(
   at: java.time.Instant,
   seed: Long,
   athletes: Vector[Athlete],
@@ -13,6 +13,6 @@ final case class WorldSetup(
   appointments: Vector[CoachAppointment]
 )
 
-object WorldSetup:
-  given Encoder[WorldSetup] = deriveEncoder
-  given Decoder[WorldSetup] = deriveDecoder
+object CareerSetup:
+  given Encoder[CareerSetup] = deriveEncoder
+  given Decoder[CareerSetup] = deriveDecoder

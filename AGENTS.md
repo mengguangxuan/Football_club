@@ -17,7 +17,7 @@
 
 ## 二、领域类型
 
-先从整个足球世界的规律和类型出发，再用场景检验这些类型。`WorldState` 表达某时刻有效的对象与关系，`WorldTimeline` 表达历史状态和变化。同一世界时刻按序号排序，`WorldTime` 与比赛内部的 `MatchClock` 分开。
+先从整个足球世界的规律和类型出发，再用场景检验这些类型。一次执教存档的当前对象和关系由 `CareerState` 表达。`CareerSnapshot` 保存某一版本的状态与该次变化，`CareerTimeline` 按顺序组织历史快照。同一日历时刻按版本序号排序，生涯日历和比赛内部的 `MatchClock` 分开。
 
 | 领域 | 归属 |
 | --- | --- |
@@ -28,7 +28,7 @@
 | `Team` | 同一套身份适用于玩家队和其他队。分别表达控制方式与模拟精度。球员归属用有时间范围的 `SquadMembership`，比赛所属的赛事赛季用 `CompetitionSeason`。 |
 | `Coach` | 教练有稳定身份，任教球队、任期和控制方式通过相关类型表达。历史谈话保留教练任职、球员、发生时间与原文，语义由 AI 根据上下文理解。 |
 
-领域对象放在 `objects/` 下，沿用 `athlete/`、`coach/`、`competition/`、`matchplay/`、`tactics/`、`team/`、`training/`、`world/` 等子目录。围绕主类型放置有关的小类型，每个类型和伴生对象同文件。API 专用传输类型放在 `objects/apiTypes/`。
+领域对象放在 `objects/` 下，沿用 `athlete/`、`career/`、`coach/`、`competition/`、`matchplay/`、`tactics/`、`team/`、`training/` 等子目录。围绕主类型放置有关的小类型，每个类型和伴生对象同文件。API 专用传输类型放在 `objects/apiTypes/`。
 
 ## 三、后端课程规范
 

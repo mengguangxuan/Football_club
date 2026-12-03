@@ -8,12 +8,12 @@ import services.football.objects.*
 import services.football.tables.WorldFrameTable.WorldFrameTable
 import services.system.api.APIMessage
 
-final case class GetWorldHistoryMessage(worldId: WorldId, after: Long, limit: Int) extends APIMessage[Either[WorldError, WorldTimeline]]:
-  override def plan(connection: Connection): IO[Either[WorldError, WorldTimeline]] =
-    if after < -1 || limit < 1 || limit > 100 then IO.pure(Left(WorldError.InvalidInput("Invalid history range")))
+final case class GetWorldHistoryMessage(worldId: CareerId, after: Long, limit: Int) extends APIMessage[Either[CareerError, CareerTimeline]]:
+  override def plan(connection: Connection): IO[Either[CareerError, CareerTimeline]] =
+    if after < -1 || limit < 1 || limit > 100 then IO.pure(Left(CareerError.InvalidInput("Invalid history range")))
     else WorldFrameTable.latest(connection, worldId).flatMap {
-      case None => IO.pure(Left(WorldError.Missing("World not found")))
-      case Some(_) => WorldFrameTable.history(connection, worldId, after, limit).map(frames => Right(WorldTimeline(worldId, frames)))
+      case None => IO.pure(Left(CareerError.Missing("World not found")))
+      case Some(_) => WorldFrameTable.history(connection, worldId, after, limit).map(frames => Right(CareerTimeline(worldId, frames)))
     }
 
 object GetWorldHistoryMessage:

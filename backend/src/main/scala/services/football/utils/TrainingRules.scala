@@ -2,14 +2,14 @@ package services.football.utils
 
 import java.time.Instant
 import services.football.objects.*
-import services.football.objects.WorldError.*
+import services.football.objects.CareerError.*
 import services.football.utils.WorldRules.*
 
 private[football] object TrainingRules:
   private[football] def schedule(
-    state: WorldState, id: TrainingId, team: TeamId, starts: Instant, ends: Instant,
+    state: CareerState, id: TrainingId, team: TeamId, starts: Instant, ends: Instant,
     content: TrainingContent, participants: Set[AthleteId]
-  ): Either[WorldError, WorldState] =
+  ): Either[CareerError, CareerState] =
     for
       appointment <- coach(state, team, state.at).toRight(Missing("No active coach for the team"))
       _ <- requireThat(id.value.trim.nonEmpty && !state.training.exists(_.id == id), "Invalid or duplicate training ID")
@@ -22,7 +22,7 @@ private[football] object TrainingRules:
           requireThat(slots.nonEmpty && state.tactics.exists(t => t.id == tactic && t.version == version && slots.subsetOf(t.formation.slots.map(_.id).toSet)), "Unknown tactic, version or slots")
     yield state.copy(training = state.training :+ TrainingSession(id, team, appointment, starts, ends, content, participants, TrainingState.Scheduled))
 
-  private[football] def advance(state: WorldState, target: Instant): Either[WorldError, Vector[(WorldState, WorldEvent)]] =
+  private[football] def advance(state: CareerState, target: Instant): Either[CareerError, Vector[(CareerState, CareerEvent)]] =
     val dueFixture = state.matches.filter(m => m.state == MatchState.Scheduled && !m.kickoff.isAfter(target))
       .map(_.kickoff).minOption
     for
@@ -32,15 +32,15 @@ private[football] object TrainingRules:
     yield
       val sessions = state.training.filter(t => t.state == TrainingState.Scheduled && !t.endsAt.isAfter(target))
         .sortBy(t => (t.endsAt, t.id.value))
-      val history = sessions.foldLeft(Vector.empty[(WorldState, WorldEvent)]) { (frames, session) =>
+      val history = sessions.foldLeft(Vector.empty[(CareerState, CareerEvent)]) { (frames, session) =>
         val previous = frames.lastOption.map(_._1).getOrElse(state)
-        frames :+ (complete(previous, session) -> WorldEvent.TrainingCompleted(session.id))
+        frames :+ (complete(previous, session) -> CareerEvent.TrainingCompleted(session.id))
       }
       val latest = history.lastOption.map(_._1).getOrElse(state)
       if latest.at == target then history
-      else history :+ (latest.copy(at = target) -> WorldEvent.CalendarAdvanced)
+      else history :+ (latest.copy(at = target) -> CareerEvent.CalendarAdvanced)
 
-  private def complete(state: WorldState, session: TrainingSession): WorldState =
+  private def complete(state: CareerState, session: TrainingSession): CareerState =
     val adjustment = session.content match
       case TrainingContent.Foundation(FoundationExercise.Recovery) => 14
       case TrainingContent.Foundation(FoundationExercise.Conditioning) => -12

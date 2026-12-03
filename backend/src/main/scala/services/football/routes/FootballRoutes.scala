@@ -20,9 +20,9 @@ object FootballRoutes:
     APIRoute[TransferAthleteMessage, WorldUpdate],
     APIRoute[AppointCoachMessage, WorldUpdate],
     APIRoute[RecordConversationMessage, WorldUpdate],
-    APIRoute[GetWorldMessage, WorldFrame],
-    APIRoute[GetWorldAtTimeMessage, WorldFrame],
-    APIRoute[GetWorldHistoryMessage, WorldTimeline],
+    APIRoute[GetWorldMessage, CareerSnapshot],
+    APIRoute[GetWorldAtTimeMessage, CareerSnapshot],
+    APIRoute[GetWorldHistoryMessage, CareerTimeline],
     APIRoute[GetMatchMessage, Match],
     APIRoute[GetStandingsMessage, Vector[Standing]]
   )

@@ -15,12 +15,12 @@ final case class ChangeMatchPlanMessage(
   matchId: MatchId,
   teamId: TeamId,
   selection: MatchSelection
-) extends APIMessage[Either[WorldError, WorldUpdate]]:
-  override def plan(connection: Connection): IO[Either[WorldError, WorldUpdate]] =
+) extends APIMessage[Either[CareerError, WorldUpdate]]:
+  override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    def update(change: WorldState => Either[WorldError, WorldState], event: WorldEvent): IO[Either[WorldError, WorldUpdate]] =
+    def update(change: CareerState => Either[CareerError, CareerState], event: CareerEvent): IO[Either[CareerError, WorldUpdate]] =
       WorldWrites(connection, write, request)(state => change(state).map(next => Vector(next -> event)))
-    update(state => MatchRules.revise(state, matchId, teamId, selection), WorldEvent.MatchChanged(matchId))
+    update(state => MatchRules.revise(state, matchId, teamId, selection), CareerEvent.MatchChanged(matchId))
 
 object ChangeMatchPlanMessage:
   given Encoder[ChangeMatchPlanMessage] = deriveEncoder

@@ -3,7 +3,7 @@ package services.football.objects
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
-enum WorldEvent:
+enum CareerEvent:
   case Created
   case SeasonAdded(seasonId: SeasonId)
   case TacticSaved(tacticId: TacticId, version: Int)
@@ -18,6 +18,6 @@ enum WorldEvent:
   case CoachAppointed(teamId: TeamId, coachId: CoachId)
   case ConversationRecorded(teamId: TeamId, athleteId: AthleteId)
 
-object WorldEvent:
-  given Encoder[WorldEvent] = deriveEncoder
-  given Decoder[WorldEvent] = deriveDecoder
+object CareerEvent:
+  given Encoder[CareerEvent] = deriveEncoder
+  given Decoder[CareerEvent] = deriveDecoder

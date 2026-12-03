@@ -7,7 +7,7 @@ import io.circe.syntax.*
 import java.sql.Connection
 import java.util.Locale
 import scala.reflect.ClassTag
-import services.football.objects.WorldError
+import services.football.objects.CareerError
 
 final case class APIRoute(
   name: String,
@@ -15,7 +15,7 @@ final case class APIRoute(
 )
 
 object APIRoute:
-  def apply[Message <: APIMessage[Either[WorldError, Response]]: ClassTag: Decoder, Response: Encoder]: APIRoute =
+  def apply[Message <: APIMessage[Either[CareerError, Response]]: ClassTag: Decoder, Response: Encoder]: APIRoute =
     val name = summon[ClassTag[Message]].runtimeClass.getSimpleName.stripSuffix("Message").toLowerCase(Locale.ROOT)
     APIRoute(name, (body, connection) =>
       decode[Message](body) match
@@ -24,10 +24,10 @@ object APIRoute:
           case Right(value) => 200 -> value.asJson
           case Left(error) =>
             error match
-              case WorldError.InvalidInput(text) => 400 -> errorBody("InvalidInput", text)
-              case WorldError.InvalidState(text) => 409 -> errorBody("InvalidState", text)
-              case WorldError.Conflict(text) => 409 -> errorBody("Conflict", text)
-              case WorldError.Missing(text) => 404 -> errorBody("Missing", text)
+              case CareerError.InvalidInput(text) => 400 -> errorBody("InvalidInput", text)
+              case CareerError.InvalidState(text) => 409 -> errorBody("InvalidState", text)
+              case CareerError.Conflict(text) => 409 -> errorBody("Conflict", text)
+              case CareerError.Missing(text) => 404 -> errorBody("Missing", text)
         }
     )
 

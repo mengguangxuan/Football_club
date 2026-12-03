@@ -5,7 +5,7 @@ import services.football.objects.*
 import services.football.utils.TacticalMovement.*
 
 private[football] object MatchEngine:
-  private[football] def advance(state: WorldState, fixture: Match, detail: DetailedMatch): DetailedMatch =
+  private[football] def advance(state: CareerState, fixture: Match, detail: DetailedMatch): DetailedMatch =
     val homeIndex = detail.plans.lastIndexWhere(_.teamId == fixture.home)
     val awayIndex = detail.plans.lastIndexWhere(_.teamId == fixture.away)
     val home = detail.plans(homeIndex)

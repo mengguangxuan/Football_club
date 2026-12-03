@@ -7,7 +7,7 @@ import io.circe.syntax.*
 import java.sql.{Connection, ResultSet}
 import java.time.Instant
 import scala.util.Using
-import services.football.objects.{WorldFrame, WorldId}
+import services.football.objects.{CareerSnapshot, CareerId}
 import services.football.objects.apiTypes.WorldUpdate
 
 object WorldFrameTable:
@@ -15,7 +15,7 @@ object WorldFrameTable:
     SELECT payload FROM football_world_frames WHERE world_id = ? ORDER BY revision DESC LIMIT 1
     """
 
-  def latest(connection: Connection, id: WorldId): IO[Option[WorldFrame]] = IO.blocking {
+  def latest(connection: Connection, id: CareerId): IO[Option[CareerSnapshot]] = IO.blocking {
     Using.resource(connection.prepareStatement(latestSql)) { statement =>
       statement.setString(1, id.value)
       Using.resource(statement.executeQuery())(readFrame)
@@ -26,7 +26,7 @@ object WorldFrameTable:
     SELECT payload FROM football_world_frames WHERE world_id = ? AND revision = ?
     """
 
-  def atRevision(connection: Connection, id: WorldId, revision: Long): IO[Option[WorldFrame]] = IO.blocking {
+  def atRevision(connection: Connection, id: CareerId, revision: Long): IO[Option[CareerSnapshot]] = IO.blocking {
     Using.resource(connection.prepareStatement(atRevisionSql)) { statement =>
       statement.setString(1, id.value)
       statement.setLong(2, revision)
@@ -40,7 +40,7 @@ object WorldFrameTable:
     ORDER BY world_second DESC, world_nano DESC, revision DESC LIMIT 1
     """
 
-  def atTime(connection: Connection, id: WorldId, at: Instant): IO[Option[WorldFrame]] = IO.blocking {
+  def atTime(connection: Connection, id: CareerId, at: Instant): IO[Option[CareerSnapshot]] = IO.blocking {
     Using.resource(connection.prepareStatement(atTimeSql)) { statement =>
       statement.setString(1, id.value)
       statement.setLong(2, at.getEpochSecond)
@@ -53,14 +53,14 @@ object WorldFrameTable:
     SELECT payload FROM football_world_frames WHERE world_id = ? AND revision > ? ORDER BY revision LIMIT ?
     """
 
-  def history(connection: Connection, id: WorldId, after: Long, limit: Int): IO[Vector[WorldFrame]] = IO.blocking {
+  def history(connection: Connection, id: CareerId, after: Long, limit: Int): IO[Vector[CareerSnapshot]] = IO.blocking {
     Using.resource(connection.prepareStatement(historySql)) { statement =>
       statement.setString(1, id.value)
       statement.setLong(2, after)
       statement.setInt(3, limit)
       Using.resource(statement.executeQuery()) { rows =>
-        val frames = Vector.newBuilder[WorldFrame]
-        while rows.next() do frames += parse[WorldFrame](rows.getString(1))
+        val frames = Vector.newBuilder[CareerSnapshot]
+        while rows.next() do frames += parse[CareerSnapshot](rows.getString(1))
         frames.result()
       }
     }
@@ -70,7 +70,7 @@ object WorldFrameTable:
     SELECT request_key, receipt FROM football_world_frames WHERE world_id = ? AND operation_id = ?
     """
 
-  def operation(connection: Connection, id: WorldId, operationId: String): IO[Option[(String, WorldUpdate)]] = IO.blocking {
+  def operation(connection: Connection, id: CareerId, operationId: String): IO[Option[(String, WorldUpdate)]] = IO.blocking {
     Using.resource(connection.prepareStatement(operationSql)) { statement =>
       statement.setString(1, id.value)
       statement.setString(2, operationId)
@@ -85,7 +85,7 @@ object WorldFrameTable:
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """
 
-  def append(connection: Connection, id: WorldId, frames: Vector[WorldFrame],
+  def append(connection: Connection, id: CareerId, frames: Vector[CareerSnapshot],
     operationId: String, requestKey: String, update: WorldUpdate
   ): IO[Unit] = IO.blocking {
     Using.resource(connection.prepareStatement(appendSql)) { statement =>
@@ -108,5 +108,5 @@ object WorldFrameTable:
 
   private def parse[A: Decoder](json: String): A = decode[A](json).fold(error => throw error, identity)
 
-  private def readFrame(rows: ResultSet): Option[WorldFrame] =
-    Option.when(rows.next())(parse[WorldFrame](rows.getString(1)))
+  private def readFrame(rows: ResultSet): Option[CareerSnapshot] =
+    Option.when(rows.next())(parse[CareerSnapshot](rows.getString(1)))

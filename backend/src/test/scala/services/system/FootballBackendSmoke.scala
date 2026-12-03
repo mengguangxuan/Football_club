@@ -15,7 +15,7 @@ object FootballBackendSmoke extends IOApp.Simple:
   private val home = TeamId("home")
   private val away = TeamId("away")
   private val coach = CoachId("coach")
-  private val world = WorldId("smoke")
+  private val world = CareerId("smoke")
   private val season = SeasonId("season")
   private val fixture = MatchId("fixture")
   private val start = Instant.parse("2026-08-01T09:00:00Z")
@@ -52,7 +52,7 @@ object FootballBackendSmoke extends IOApp.Simple:
     val homeRoster = roster(home)
     val awayRoster = roster(away)
     val athletes = homeRoster ++ awayRoster
-    val setup = WorldSetup(start, 91, athletes, Vector(Team(home, "Home"), Team(away, "Away")),
+    val setup = CareerSetup(start, 91, athletes, Vector(Team(home, "Home"), Team(away, "Away")),
       Vector(Coach(coach, "Coach")),
       athletes.map(a => SquadMembership(a.id, if homeRoster.contains(a) then home else away, start, None)),
       Vector(CoachAppointment(coach, home, start, None, CoachControl.Player)))
@@ -86,7 +86,7 @@ object FootballBackendSmoke extends IOApp.Simple:
       recorded <- send[RecordConversationMessage, WorldUpdate]("recordconversation",
         RecordConversationMessage(write(trained, "conversation"), home, homeRoster.head.id, playerStatement, coachReply))
       reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(recorded, "calendar"), kickoff))
-      past <- send[GetWorldAtTimeMessage, WorldFrame]("getworldattime", GetWorldAtTimeMessage(world, start.plusSeconds(1800)))
+      past <- send[GetWorldAtTimeMessage, CareerSnapshot]("getworldattime", GetWorldAtTimeMessage(world, start.plusSeconds(1800)))
       _ <- IO {
         assert(reached.revision == recorded.revision + 2)
         assert(past.state.athletes.find(_.id == substitute).exists(_.condition.fitness == 94))
@@ -115,7 +115,7 @@ object FootballBackendSmoke extends IOApp.Simple:
       }
       result <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
       table <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, season, None))
-      history <- send[GetWorldHistoryMessage, WorldTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
+      history <- send[GetWorldHistoryMessage, CareerTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
       _ <- IO {
         services.football.TacticalRegression.verify()
         result.state match

@@ -8,10 +8,10 @@ import services.football.objects.*
 import services.football.utils.WorldRules
 import services.system.api.APIMessage
 
-final case class GetStandingsMessage(worldId: WorldId, seasonId: SeasonId, revision: Option[Long]) extends APIMessage[Either[WorldError, Vector[Standing]]]:
-  override def plan(connection: Connection): IO[Either[WorldError, Vector[Standing]]] =
+final case class GetStandingsMessage(worldId: CareerId, seasonId: SeasonId, revision: Option[Long]) extends APIMessage[Either[CareerError, Vector[Standing]]]:
+  override def plan(connection: Connection): IO[Either[CareerError, Vector[Standing]]] =
     GetWorldMessage(worldId, revision).plan(connection).map(_.flatMap { frame =>
-      frame.state.seasons.find(_.id == seasonId).toRight(WorldError.Missing("Season not found"))
+      frame.state.seasons.find(_.id == seasonId).toRight(CareerError.Missing("Season not found"))
         .map(WorldRules.standings(frame.state, _))
     })
 
