@@ -5,6 +5,7 @@
 - [功能计划](docs/football-club-feature-plan.md)
 - [世界类型设计](docs/football-world-types.md)
 - [后端运行与 API 说明](docs/scala-backend.md)
+- [前端运行与功能说明](docs/frontend.md)
 
 ## 一、预期功能
 
@@ -49,6 +50,6 @@
 
 ## 五、验证、提交与推送
 
-- 在每次完成一项项目修改后，检查 `git diff` 和暂存范围，并运行与改动相关的验证。Scala 后端从 `backend/` 运行 `sbt compile` 和 `sbt "Test / runMain services.system.FootballBackendSmoke"`。仅修改文档时检查内容、路径和链接。
+- 在每次完成一项项目修改后，检查 `git diff` 和暂存范围，并运行与改动相关的验证。Scala 后端从 `backend/` 运行 `sbt compile` 和 `sbt "Test / runMain services.system.FootballBackendSmoke"`。前端从 `frontend/` 运行 `npm run build`，涉及交互时联调本机后端。仅修改文档时检查内容、路径和链接。
 - **每次完成修改后都要提交并推送到 GitHub。** 默认推送当前任务的提交到 `origin/main`。远端为 [mengguangxuan/Football_club](https://github.com/mengguangxuan/Football_club)。推送后确认远端提交与本地一致。远端有新的提交时先检查分歧，保留双方历史。
 - 提交只包含本次范围内的源码、测试、配置和文档。构建产物、缓存、编辑器本地配置、数据库、日志和凭据按 `.gitignore` 排除。遇到实际阻碍时，向用户说明本地提交和远端推送各自的状态。

@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --color-ink: #0b1017;
+  --color-sidebar: #0e151e;
+  --color-panel: #141d28;
+  --color-inset: #101720;
+  --color-line: #253341;
+  --color-muted: #9baabc;
+  --color-accent: #d1f98c;
+  --color-accent-soft: #273a29;
+  --color-rose-action: #f39489;
+}
+
+@layer base {
+  html { color-scheme: dark; }
+  body { @apply m-0 bg-ink text-slate-100 antialiased; }
+  button, select, input[type="range"], input[type="checkbox"] { @apply cursor-pointer; }
+  button:disabled { @apply cursor-not-allowed opacity-45; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}
+
+@layer components {
+  .panel { @apply rounded-2xl border border-line bg-panel; }
+  .eyebrow { @apply text-xs font-semibold tracking-[0.14em] text-muted uppercase; }
+  .primary { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-ink transition hover:bg-lime-200; }
+  .secondary { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-inset px-3.5 py-2 text-sm font-medium text-slate-100 transition hover:border-muted; }
+  .field { @apply w-full rounded-lg border border-line bg-inset px-3 py-2.5 text-sm text-slate-100; }
+  select.field {
+    @apply appearance-none pr-8;
+    background-image: linear-gradient(45deg, transparent 50%, #9baabc 50%), linear-gradient(135deg, #9baabc 50%, transparent 50%);
+    background-position: calc(100% - 16px) 50%, calc(100% - 12px) 50%;
+    background-size: 4px 4px;
+    background-repeat: no-repeat;
+  }
+  .crest {
+    clip-path: polygon(50% 0, 94% 16%, 90% 70%, 75% 86%, 50% 100%, 25% 86%, 10% 70%, 6% 16%);
+    background-image: linear-gradient(145deg, #ffffff2b 0%, transparent 55%, #0000003c 56%);
+  }
+  .pitch-turf {
+    background-color: #1a4538;
+    background-image:
+      radial-gradient(ellipse at 52% 45%, #99dbaa16, transparent 70%),
+      repeating-linear-gradient(90deg, #9ae1b30a 0%, #9ae1b30a 10%, #0000 10%, #0000 20%);
+  }
+}

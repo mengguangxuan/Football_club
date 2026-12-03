@@ -1,0 +1,10 @@
+import { ApiMessage } from '../ApiMessage'
+import type { CareerUpdate, CareerWrite } from './objects/career'
+
+type Request = { write: CareerWrite; target: string }
+
+export class AdvanceWorldApi extends ApiMessage<Request, CareerUpdate> {
+  constructor(payload: Request) {
+    super('AdvanceWorldMessage', payload)
+  }
+}

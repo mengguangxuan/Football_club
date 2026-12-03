@@ -1,0 +1,30 @@
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+export abstract class ApiMessage<Request, Response> {
+  protected constructor(private readonly name: string, private readonly payload: Request) {}
+
+  async send(): Promise<Response> {
+    const url = this.name.replace(/Message$/, '').toLowerCase()
+    let response: ResponseType
+    try {
+      response = await fetch('/api/' + url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(this.payload),
+      })
+    } catch {
+      throw new ApiError(0, '无法连接 Scala 后端，请确认服务已启动。')
+    }
+    const result = await response.json().catch(() => null)
+    if (!response.ok || result === null) {
+      throw new ApiError(response.status, result?.message || '后端暂不可用，请确认 Scala 服务已启动。')
+    }
+    return result
+  }
+}
+
+type ResponseType = Awaited<ReturnType<typeof fetch>>
