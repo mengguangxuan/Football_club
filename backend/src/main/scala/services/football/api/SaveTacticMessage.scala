@@ -3,6 +3,7 @@ package services.football.api
 import cats.effect.IO
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
+import io.circe.parser.parse
 import io.circe.syntax.*
 import java.sql.Connection
 import services.football.objects.*
@@ -15,10 +16,15 @@ final case class SaveTacticMessage(
   tactic: Tactic
 ) extends APIMessage[Either[WorldError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[WorldError, WorldUpdate]] =
-    val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    def update(change: WorldState => Either[WorldError, WorldState], event: WorldEvent): IO[Either[WorldError, WorldUpdate]] =
-      WorldWrites(connection, write, request)(state => change(state).map(next => Vector(next -> event)))
-    update(state => WorldRules.saveTactic(state, tactic), WorldEvent.TacticSaved(tactic.id, tactic.version))
+    val name = getClass.getSimpleName
+    val request = Json.obj(name -> this.asJson)
+    def normalize(stored: String): String =
+      parse(stored).flatMap(_.hcursor.get[SaveTacticMessage](name))
+        .fold(_ => stored, message => Json.obj(name -> message.asJson).noSpaces)
+    WorldWrites(connection, write, request, normalize) { state =>
+      WorldRules.saveTactic(state, tactic)
+        .map(next => Vector(next -> WorldEvent.TacticSaved(tactic.id, tactic.version)))
+    }
 
 object SaveTacticMessage:
   given Encoder[SaveTacticMessage] = deriveEncoder

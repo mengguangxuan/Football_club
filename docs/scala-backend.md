@@ -38,6 +38,22 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 请求成功后使用响应中的 `revision` 作为下一次写入的预期版本。原样重试会返回原回执。同一操作 ID 对应不同请求，或者新操作使用过时版本，都会返回 409。一次推进可以完成多次训练，每次完成都会保存自己的时间轴帧。
 
+## 战术数据
+
+以下是 `SaveTacticMessage` 中 `tactic.instructions` 的示例：
+
+```json
+{
+  "inPossession": { "passing": "Short", "focus": "Right" },
+  "outOfPossession": { "block": "Mid", "pressing": "WideReception" },
+  "transition": { "onRegain": "Counter", "onLoss": "Regroup" }
+}
+```
+
+同一槽位可以分别指定有球和无球职责。例如 `{"slotId":"rb","inPossession":"Overlap","outOfPossession":"Cover"}`。有球与无球各有基准站位，回放记录该回合角色实际移动后的坐标。逼抢会产生 `Pressure` 事件。夺回球权后会尝试一段转换，对手此时应用丢球后的指令。
+
+旧战术数据读取时会映射为新结构。例如原来的 `Wide` 读取为混合传球与偏重两翼，原来的 `HighPress` 读取为高位阵线与接球时逼抢。旧的单项位置职责也有对应映射。既有比赛回放使用此前已保存的事件和坐标。
+
 ## 当前范围
 
 详细比赛按 15 分钟为一个结算步，回合和二维回放共用同一组事件。详细开赛由调用方提交双方比赛方案。其他比赛可以直接结算赛果。接着登记另一届赛事即可延续存档，球员、球队、教练和已记录的历史仍可查询。

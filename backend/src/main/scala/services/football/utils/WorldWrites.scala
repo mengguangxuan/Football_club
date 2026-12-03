@@ -10,13 +10,13 @@ import services.football.tables.WorldFrameTable.WorldFrameTable
 
 private[football] object WorldWrites:
   private[football] def apply(
-    connection: Connection, write: WorldWrite, request: Json
+    connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String = identity
   )(transition: WorldState => Either[WorldError, Vector[(WorldState, WorldEvent)]]): IO[Either[WorldError, WorldUpdate]] =
     if !validOperation(write.worldId, write.operationId) then IO.pure(Left(InvalidInput("Invalid world or operation ID")))
     else
       val key = request.noSpaces
       WorldFrameTable.operation(connection, write.worldId, write.operationId).flatMap {
-        case Some((previous, receipt)) => IO.pure(replay(previous, key, receipt))
+        case Some((previous, receipt)) => IO.pure(replay(normalizeStoredRequest(previous), key, receipt))
         case None =>
           WorldFrameTable.latest(connection, write.worldId).flatMap {
             case None => IO.pure(Left(Missing("World not found")))

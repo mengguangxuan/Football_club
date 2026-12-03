@@ -49,14 +49,18 @@
 | 部分 | 含义 |
 | --- | --- |
 | `Formation` | 定义一组场上位置槽，例如右后卫、右中卫、右后腰。可按比赛阶段给槽位提供不同布置。 |
-| `TeamInstructions` | 表达全队如何出球、推进、防守和转换。各个维度分别选择有限选项。 |
-| `PositionInstruction` | 表达槽位上的职责，例如进攻时套上，或丢球后向右侧补位。相关槽位可以作为参数。 |
+| `PossessionInstructions` | 分别选传球方式和推进方向。例如短传和右路推进可以同时启用。 |
+| `DefensiveInstructions` | 分别选防守阵线高度和逼抢触发条件。例如中位阵线只在对手边路接球时逼抢。 |
+| `TransitionInstructions` | 分别选夺回球权后反击或控球，以及丢球后反抢或回撤。转换指令从回合中记录的夺回球权事件触发。 |
+| `PositionInstruction` | 为同一槽位分别设定有球和无球职责。例如右后卫有球时套上，无球时补位。 |
 | `Lineup` | 在具体比赛里将球员分配给槽位，并记录替补名单。它属于比赛方案。 |
 | `MatchPlan` | 将本场阵容与一版战术组合起来，记录所属球队和生效的比赛时刻。 |
 
 一套战术可供多场比赛复用。修改可复用战术时应生成新版本，已生效的比赛方案引用确定版本。临场换人或改职责生成新的比赛方案，之前的回合继续对应当时的版本。
 
-战术拆分参考了 eFootball 将球队风格、攻守阵型和个别指令分别配置的做法。[球队风格](https://www.konami.com/efootball/en/page/overview) · [攻守阵型](https://www.konami.com/efootball/en/page/v6/versioninfo_v6-00) · [个别指令](https://www.konami.com/efootball/en-us/page/2024/versioninfo_v3-60)
+阵型槽在两个阶段各有基准坐标，职责决定球员怎样从基准位置移动。比如套边会向前并向边线移动，补位会向接球队员身后的防区靠拢。逼抢由满足条件的附近球员执行，事件记录谁去逼抢、逼抢谁。传球方式影响接应对象偏好，距离影响传球成功率，推进方向独立影响候选接球点。方向以本队进攻朝向为准。
+
+阶段和职责的拆分参考了 Football Manager 26 的有球、无球阵型，eFootball 的攻守角色，以及 EA SPORTS FC 的球队战术与球员角色分层。[Football Manager 26](https://www.footballmanager.com/fm26/features/possession-out-possession-fm26s-new-tactical-evolution) · [eFootball](https://www.konami.com/efootball/en/page/v6/versioninfo_v6-00) · [EA SPORTS FC](https://www.ea.com/games/ea-sports-fc/fc-25/news/pitch-notes-fc-25-gameplay-deep-dive)
 
 ## 4. 比赛 `Match`
 

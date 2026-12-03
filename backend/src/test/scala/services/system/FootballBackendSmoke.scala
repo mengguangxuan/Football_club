@@ -60,8 +60,11 @@ object FootballBackendSmoke extends IOApp.Simple:
       val point = PitchPoint(5 + index * 8, 20 + (index % 4) * 20)
       FormationSlot(s"s$index", position, point, point)
     }
-    val tactic = Tactic(tacticId, 1, Formation(slots), TeamInstructions(BuildUp.Wide, Defence.MidBlock, TransitionStyle.Counter),
-      Vector(PositionInstruction("s10", Duty.Overlap)))
+    val tactic = Tactic(tacticId, 1, Formation(slots),
+      TeamInstructions(PossessionInstructions(PassingStyle.Short, ProgressionFocus.Right),
+        DefensiveInstructions(DefensiveBlock.Mid, PressingTrigger.WideReception),
+        TransitionInstructions(OnRegain.Counter, OnLoss.Regroup)),
+      Vector(PositionInstruction("s10", InPossessionRole.Overlap, OutOfPossessionRole.Cover)))
     val a = selection(homeRoster)
     val b = selection(awayRoster)
     val substitute = homeRoster.last.id
@@ -114,6 +117,7 @@ object FootballBackendSmoke extends IOApp.Simple:
       table <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, season, None))
       history <- send[GetWorldHistoryMessage, WorldTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
       _ <- IO {
+        services.football.TacticalRegression.verify()
         result.state match
           case MatchState.Finished(score, Some(detail)) =>
             assert(detail.clock.minute == 90)
