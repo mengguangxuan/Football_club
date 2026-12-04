@@ -15,7 +15,9 @@ npm run dev
 
 在浏览器打开 Vite 输出的本机地址，默认是 `http://127.0.0.1:5173/`。Vite 将同源的 `/api/` 请求转发到 `http://127.0.0.1:8080`。后端使用其他端口时，可在启动 Vite 前设置环境变量 `FOOTBALL_API_TARGET`。前端使用 React、TypeScript 和 Tailwind，运行 `npm run build` 可以检查类型并生成静态构建产物。
 
-注册或登录后，首次进入的玩家从英超、西甲、意甲、德甲、法甲各四家俱乐部中选队。俱乐部名称是真实资料，球员、赛程、积分和董事会目标为原创开局。选择确认后，通过 API 创建本联赛的四队试玩存档和初始战术，并结算已踢完的前两轮。再次登录直接读取该账号的 SQLite 存档。先前未关联账号的演示存档仍保留在数据库中。
+注册或登录后，首次进入的玩家从英超、西甲、意甲、德甲、法甲各四家俱乐部中选队。试玩开局会创建本联赛的四队存档、初始战术和模拟结果。再次登录直接读取该账号的 SQLite 存档。先前未关联账号的演示存档仍保留在数据库中。
+
+本机导入真实英超数据后，英超新存档优先使用导入的 20 队开局。已有生涯继续使用创建时的数据。其他联赛以及尚未导入真实数据的部署使用试玩开局。
 
 俱乐部名单参考各联赛的官方目录。[英超](https://www.premierleague.com/en/news/4365156) · [西甲](https://www.laliga.com/en-GB/laliga-easports/clubs) · [意甲](https://en.legaseriea.it/serie-a/standings?lang=en) · [德甲](https://www.bundesliga.com/en/bundesliga/clubs) · [法甲](https://ligue1.com/en/calendar/ligue1)
 

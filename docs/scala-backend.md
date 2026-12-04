@@ -58,6 +58,18 @@ Scala 领域层将执教存档的状态和历史称为 `CareerState`、`CareerSn
 
 旧战术数据读取时会映射为新结构。例如原来的 `Wide` 读取为混合传球与偏重两翼，原来的 `HighPress` 读取为高位阵线与接球时逼抢。旧的单项位置职责也有对应映射。既有比赛回放使用此前已保存的事件和坐标。
 
+## 导入真实英超开局
+
+使用本地密钥，通过 `backend/tools/download_premier_league_squads.py` 下载 20 队的阵容。以所选开局日期的积分表 CSV 和 openfootball 赛程 JSON 作为另外两项输入，用 `build_premier_league_opening.py` 生成开局。两个工具的参数可通过 `--help` 查看。开局数据存放在已忽略的 `backend/data/import/`。
+
+从 `backend/` 保存开局到默认 SQLite 数据库：
+
+```shell
+sbt "runMain services.system.ImportPremierLeague data/import/premier-league-2026-12-04.json"
+```
+
+`StartImportedCareerMessage` 验证所选球队后，从数据库为新账号建立独立生涯。积分榜以前置积分为基数，只累加存档里的新赛果。导入器校验 20 支球队及全季 380 场的区间总量。本次使用 API-Football 的当前阵容、截至 2026 年 12 月 3 日的积分表和 openfootball 后续赛程。未来开球时间以数据源公布的时间为准，可能随现实改期。游戏能力值、球队目标和未提供的身体状态由游戏模型初始化。[阵容接口](https://www.api-football.com/news/post/how-to-get-all-data-from-a-league-with-api-football) · [积分表，维基百科，CC BY-SA 4.0](https://en.wikipedia.org/wiki/2026%E2%80%9327_Premier_League#League_table) · [赛程，openfootball](https://github.com/openfootball/football.json/blob/master/2026-27/en.1.json)
+
 ## 当前范围
 
 详细比赛按 15 分钟为一个结算步，回合和二维回放共用同一组事件。详细开赛由调用方提交双方比赛方案。其他比赛可以直接结算赛果。接着登记另一届赛事即可延续存档，球员、球队、教练和已记录的历史仍可查询。

@@ -6,8 +6,8 @@ export interface Athlete {
   id: string
   profile: {
     name: string
-    birthDate: string
-    preferredFoot: 'Left' | 'Right' | 'Both'
+    birthDate: string | null
+    preferredFoot: 'Left' | 'Right' | 'Both' | null
     positions: { position: Position; proficiency: number }[]
     traits: string[]
   }

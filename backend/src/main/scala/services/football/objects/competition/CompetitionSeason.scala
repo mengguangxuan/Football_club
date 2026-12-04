@@ -9,9 +9,12 @@ final case class CompetitionSeason(
   startsAt: java.time.Instant,
   endsAt: java.time.Instant,
   teams: Set[TeamId],
-  points: PointsRule
+  points: PointsRule,
+  initialStandings: Option[Vector[Standing]] = None
 )
 
 object CompetitionSeason:
-  given Encoder[CompetitionSeason] = deriveEncoder
+  given Encoder[CompetitionSeason] = deriveEncoder[CompetitionSeason].mapJsonObject { fields =>
+    if fields("initialStandings").exists(_.isNull) then fields.remove("initialStandings") else fields
+  }
   given Decoder[CompetitionSeason] = deriveDecoder

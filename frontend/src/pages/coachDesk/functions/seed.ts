@@ -8,6 +8,7 @@ import { ResolveMatchSummaryApi } from '../../../apis/football/ResolveMatchSumma
 import { SaveTacticApi } from '../../../apis/football/SaveTacticApi'
 import { ScheduleMatchApi } from '../../../apis/football/ScheduleMatchApi'
 import { ScheduleTrainingApi } from '../../../apis/football/ScheduleTrainingApi'
+import { StartImportedCareerApi } from '../../../apis/football/StartImportedCareerApi'
 import type { CareerSetup, CareerSnapshot, Season } from '../../../apis/football/objects/career'
 import type { FormationSlot, Tactic } from '../../../apis/football/objects/match'
 import type { Athlete, Position, Team } from '../../../apis/football/objects/squad'
@@ -113,6 +114,11 @@ export const defaultTactic: Tactic = {
   ],
 }
 
+const controlTactic: Tactic = {
+  ...defaultTactic, id: opponentTacticId,
+  instructions: { ...defaultTactic.instructions, inPossession: { passing: 'Direct', focus: 'Flanks' } },
+}
+
 const pending = new Map<string, Promise<CareerSnapshot>>()
 
 export function openCareer(account: Account, club: ClubEntry, catalog: ClubEntry[]): Promise<CareerSnapshot> {
@@ -132,9 +138,12 @@ async function bootstrap(account: Account, club: ClubEntry, catalog: ClubEntry[]
     snapshot = await fetchWorld()
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 404) throw error
+    if (club.league === 'PremierLeague' &&
+      await new StartImportedCareerApi({ tactics: [defaultTactic, controlTactic] }).send()) return fetchWorld()
     await new CreateWorldApi({ worldId, operationId: 'demo-create', setup }).send()
     snapshot = await fetchWorld()
   }
+  if (snapshot.state.seasons.some(value => value.id.startsWith('premier-league-real-'))) return snapshot
 
   async function apply(operationId: string, make: Command) {
     await make({ worldId, expectedRevision: snapshot.revision, operationId }).send()
@@ -150,10 +159,7 @@ async function bootstrap(account: Account, club: ClubEntry, catalog: ClubEntry[]
   if (!snapshot.state.tactics.some(value => value.id === opponentTacticId)) {
     await apply('demo-away-tactic', write => new SaveTacticApi({
       write,
-      tactic: {
-        ...defaultTactic, id: opponentTacticId,
-        instructions: { ...defaultTactic.instructions, inPossession: { passing: 'Direct', focus: 'Flanks' } },
-      },
+      tactic: controlTactic,
     }))
   }
 

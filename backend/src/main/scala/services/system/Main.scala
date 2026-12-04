@@ -13,6 +13,7 @@ import services.accounts.tables.AccountTable.AccountTableInitializer
 import services.accounts.tables.ClubCatalogTable.ClubCatalogTableInitializer
 import services.accounts.tables.SessionTable.SessionTableInitializer
 import services.football.routes.FootballRoutes
+import services.football.tables.OpeningTable.OpeningTableInitializer
 import services.football.tables.WorldFrameTable.WorldFrameTableInitializer
 import services.system.api.APIRoute
 
@@ -27,7 +28,8 @@ object Main extends IOApp:
     for
       _ <- database.initialize(connection =>
         WorldFrameTableInitializer.initialize(connection) *> AccountTableInitializer.initialize(connection) *>
-          SessionTableInitializer.initialize(connection) *> ClubCatalogTableInitializer.initialize(connection))
+          SessionTableInitializer.initialize(connection) *> ClubCatalogTableInitializer.initialize(connection) *>
+          OpeningTableInitializer.initialize(connection))
       _ <- server(port, database).use { http =>
         IO.println(s"Football backend listening on http://127.0.0.1:${http.getAddress.getPort}") *> IO.never[Unit]
       }
@@ -36,7 +38,7 @@ object Main extends IOApp:
   private def server(port: Int, database: Database): Resource[IO, HttpServer] =
     val routes = (FootballRoutes.apiMessages.map(_ -> Access.Career) ++
       AccountRoutes.publicMessages.map(_ -> Access.Public) ++
-      AccountRoutes.signedInMessages.map(_ -> Access.SignedIn))
+      (AccountRoutes.signedInMessages ++ FootballRoutes.signedInMessages).map(_ -> Access.SignedIn))
       .map((route, access) => route.name -> (route -> access)).toMap
     Resource.make(IO.blocking {
       val http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0)

@@ -154,8 +154,8 @@ object FootballBackendSmoke extends IOApp.Simple:
   private def roster(team: TeamId): Vector[Athlete] =
     (0 to 11).map { index =>
       val position = positions(index.min(10))
-      Athlete(AthleteId(s"${team.value}-$index"), AthleteProfile(s"Player $index", LocalDate.of(2000, 1, 1),
-        Foot.Right, Vector(PositionProficiency(position, 90)), Set.empty), AthleteAttributes(75, 75, 75, 75, 75, 75),
+      Athlete(AthleteId(s"${team.value}-$index"), AthleteProfile(s"Player $index", Some(LocalDate.of(2000, 1, 1)),
+        Some(Foot.Right), Vector(PositionProficiency(position, 90)), Set.empty), AthleteAttributes(75, 75, 75, 75, 75, 75),
         AthleteCondition(80, None))
     }.toVector
 

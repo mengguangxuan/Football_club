@@ -26,7 +26,10 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+/API_football.md
 *.pem
 *.key
 *.p12
 *.pfx
+
+API_football.md

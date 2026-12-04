@@ -80,7 +80,7 @@ object TacticalRegression:
     val plans = Vector(plan(home), plan(away))
     val athletes = plans.flatMap(_.lineup.starters).map { slot =>
       val passing = if slot.slotId == "carrier" then 90 else 20
-      Athlete(slot.athleteId, AthleteProfile(slot.athleteId.value, LocalDate.of(2000, 1, 1), Foot.Right,
+      Athlete(slot.athleteId, AthleteProfile(slot.athleteId.value, Some(LocalDate.of(2000, 1, 1)), Some(Foot.Right),
         Vector.empty, Set.empty), AthleteAttributes(passing, 60, 90, 60, 60, 70), AthleteCondition(90, None))
     }
     val initial = DetailedMatch(clock, MatchResult(0, 0), plans, athletes, athletes.map(_.id).toSet, 0, 0,

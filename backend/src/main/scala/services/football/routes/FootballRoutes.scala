@@ -6,6 +6,8 @@ import services.football.objects.apiTypes.WorldUpdate
 import services.system.api.APIRoute
 
 object FootballRoutes:
+  val signedInMessages: Vector[APIRoute] = Vector(APIRoute[StartImportedCareerMessage, Boolean])
+
   val apiMessages: Vector[APIRoute] = Vector(
     APIRoute[CreateWorldMessage, WorldUpdate],
     APIRoute[AddSeasonMessage, WorldUpdate],

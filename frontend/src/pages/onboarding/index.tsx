@@ -156,7 +156,7 @@ function ClubPicker({ clubs, busy, choose }: { clubs: ClubEntry[]; busy: boolean
   const current = clubs.find(club => club.id === selected)
   return <section>
     <h1 className="text-3xl font-black">选择执教俱乐部</h1>
-    <p className="mt-2 text-sm text-muted">球队名称为真实俱乐部。球员、赛程、积分和董事会目标为虚构开局。</p>
+    <p className="mt-2 text-sm text-muted">导入真实开局后，英超新存档会使用现实阵容、积分和赛程。其他开局使用试玩数据。</p>
     <div className="my-6 flex flex-wrap gap-2" aria-label="联赛">
       {(Object.keys(leagueNames) as ClubLeague[]).map(value => <button key={value} type="button" aria-pressed={league === value}
         className={league === value ? 'primary' : 'secondary'} onClick={() => { setLeague(value); setSelected('') }}>{leagueNames[value]}</button>)}

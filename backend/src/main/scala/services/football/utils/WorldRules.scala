@@ -62,6 +62,11 @@ private[football] object WorldRules:
       _ <- requireThat(season.id.value.trim.nonEmpty && season.name.trim.nonEmpty && season.endsAt.isAfter(season.startsAt), "Invalid season")
       _ <- requireThat(season.teams.size >= 2 && season.teams.subsetOf(state.teams.map(_.id).toSet), "Invalid season teams")
       _ <- requireThat(p.win > p.draw && p.draw >= p.loss && p.loss >= 0, "Invalid points rule")
+      _ <- requireThat(season.initialStandings.forall { rows =>
+        rows.size == season.teams.size && rows.map(_.teamId).toSet == season.teams && rows.forall(s =>
+          s.played == s.won + s.drawn + s.lost &&
+          Vector(s.won, s.drawn, s.lost, s.goalsFor, s.goalsAgainst).forall(_ >= 0))
+      }, "Invalid opening standings")
       _ <- requireThat(!state.seasons.exists(_.id == season.id), "Season ID already exists")
     yield state.copy(seasons = state.seasons :+ season)
 
@@ -127,6 +132,7 @@ private[football] object WorldRules:
 
   private[football] def standings(state: CareerState, season: CompetitionSeason): Vector[Standing] =
     val matches = state.matches.filter(_.seasonId == season.id)
+    val opening = season.initialStandings.toVector.flatten.map(row => row.teamId -> row).toMap
     season.teams.toVector.map { team =>
       val results = matches.collect {
         case Match(_, _, home, away, _, MatchState.Finished(result, _)) if home == team =>
@@ -137,6 +143,8 @@ private[football] object WorldRules:
       val wins = results.count((own, other) => own > other)
       val draws = results.count((own, other) => own == other)
       val losses = results.size - wins - draws
-      Standing(team, results.size, wins, draws, losses, results.map(_._1).sum, results.map(_._2).sum,
-        wins * season.points.win + draws * season.points.draw + losses * season.points.loss)
+      val initial = opening.getOrElse(team, Standing(team, 0, 0, 0, 0, 0, 0, 0))
+      Standing(team, initial.played + results.size, initial.won + wins, initial.drawn + draws, initial.lost + losses,
+        initial.goalsFor + results.map(_._1).sum, initial.goalsAgainst + results.map(_._2).sum,
+        initial.points + wins * season.points.win + draws * season.points.draw + losses * season.points.loss)
     }.sortBy(row => (-row.points, row.goalsAgainst - row.goalsFor, -row.goalsFor, row.teamId.value))
