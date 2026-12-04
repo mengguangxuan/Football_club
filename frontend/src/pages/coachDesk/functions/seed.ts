@@ -9,7 +9,7 @@ import { ScheduleMatchApi } from '../../../apis/football/ScheduleMatchApi'
 import { ScheduleTrainingApi } from '../../../apis/football/ScheduleTrainingApi'
 import type { CareerSetup, CareerSnapshot, Season } from '../../../apis/football/objects/career'
 import type { FormationSlot, Tactic } from '../../../apis/football/objects/match'
-import type { Athlete, Position } from '../../../apis/football/objects/squad'
+import type { Athlete, Position, Team } from '../../../apis/football/objects/squad'
 import type { Command } from '../objects/desk'
 
 export const demoCareer = 'northshore-demo-v1'
@@ -17,9 +17,11 @@ export const clubTacticId = 'northshore-match-plan'
 export const opponentTacticId = 'opponent-match-plan'
 const opening = '2026-08-15T08:00:00Z'
 const present = '2026-08-28T08:00:00Z'
-const teams = [
-  { id: 'north', name: '北岸联队' }, { id: 'harbor', name: '港湾竞技' },
-  { id: 'oldtown', name: '旧城流浪者' }, { id: 'redbridge', name: '红桥城' },
+const teams: Team[] = [
+  { id: 'north', name: '北岸联队', board: { chairperson: '严正', ambition: 'AvoidRelegation' } },
+  { id: 'harbor', name: '港湾竞技', board: { chairperson: '霍明川', ambition: 'ChallengeForTitle' } },
+  { id: 'oldtown', name: '旧城流浪者', board: { chairperson: '唐修远', ambition: 'MidTable' } },
+  { id: 'redbridge', name: '红桥城', board: { chairperson: '程清岚', ambition: 'MidTable' } },
 ]
 const names = [
   '陈一凡', '许文川', '江北辰', '韩承礼', '肖嘉树', '方远航', '何亦松', '陆星野',

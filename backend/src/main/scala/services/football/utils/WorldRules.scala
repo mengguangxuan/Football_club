@@ -37,6 +37,7 @@ private[football] object WorldRules:
       _ <- requireThat(teams.size >= 2 && identifiers.forall(_.trim.nonEmpty), "At least two teams and nonempty IDs are required")
       _ <- requireThat(unique(athletes) && unique(teams) && unique(coaches), "Entity IDs must be unique within their type")
       _ <- requireThat(validProfiles && input.teams.forall(_.name.trim.nonEmpty) && input.coaches.forall(_.name.trim.nonEmpty), "Invalid profile or rating")
+      _ <- requireThat(input.teams.forall(_.board.forall(_.chairperson.trim.nonEmpty)), "Board chairperson must have a name")
       _ <- requireThat(input.squads.forall(s => athletes.contains(s.athleteId) && teams.contains(s.teamId) && validPeriod(s.startsAt, s.endsAt)), "Invalid squad membership")
       _ <- requireThat(input.appointments.forall(a => teams.contains(a.teamId) && coaches.contains(a.coachId) && validPeriod(a.startsAt, a.endsAt)), "Invalid coach appointment")
       _ <- requireThat(noOverlap(input.squads.groupBy(_.athleteId).values.map(_.map(s => s.startsAt -> s.endsAt))), "Overlapping athlete memberships")

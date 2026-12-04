@@ -18,7 +18,9 @@ export interface Athlete {
   condition: { fitness: number; unavailableUntil: string | null }
 }
 
-export interface Team { id: string; name: string }
+export type BoardAmbition = 'AvoidRelegation' | 'MidTable' | 'ChallengeForTitle'
+export interface TeamBoard { chairperson: string; ambition: BoardAmbition }
+export interface Team { id: string; name: string; board?: TeamBoard }
 export interface Coach { id: string; name: string }
 export interface Membership { athleteId: string; teamId: string; startsAt: string; endsAt: string | null }
 export interface Appointment {

@@ -1,9 +1,13 @@
 import type { CareerState, Standing } from '../../../apis/football/objects/career'
 import type { Fixture, Lineup, Tactic } from '../../../apis/football/objects/match'
-import type { Athlete } from '../../../apis/football/objects/squad'
+import type { Athlete, BoardAmbition } from '../../../apis/football/objects/squad'
 import { clubGames, clockLabel, dateTime, dateLabel, formationMarkers, live, played, scoreOf, teamName, trainingLabel } from '../functions/football'
 import type { DeskPage } from '../objects/desk'
 import { Crest, Empty, PanelHeader, Pitch } from './Visuals'
+
+const boardGoals: Record<BoardAmbition, string> = {
+  AvoidRelegation: '保级', MidTable: '稳居联赛中游', ChallengeForTitle: '争夺联赛冠军',
+}
 
 interface OverviewProps {
   state: CareerState; team: string; fixture?: Fixture; tactic?: Tactic; lineup?: Lineup
@@ -19,6 +23,7 @@ export function Overview(props: OverviewProps) {
   const standing = standings?.find(row => row.teamId === team)
   const season = state.seasons.find(value => value.id === fixture?.seasonId) ?? state.seasons.at(-1)
   const session = state.training.find(item => item.teamId === team && 'Scheduled' in item.state)
+  const board = state.teams.find(item => item.id === team)?.board
   const avg = roster.length ? Math.round(roster.reduce((sum, player) => sum + player.condition.fitness, 0) / roster.length) : 0
 
   return <div className="space-y-5">
@@ -62,6 +67,12 @@ export function Overview(props: OverviewProps) {
         })}
       </span> : '—'} />
     </section>
+
+    {board && <section className="panel flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h2 className="text-muted">董事会目标</h2>
+        <span className="font-bold text-accent">{boardGoals[board.ambition]}</span></div>
+      <p className="text-muted">主席 · {board.chairperson}</p>
+    </section>}
 
     <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
       <section className="panel">

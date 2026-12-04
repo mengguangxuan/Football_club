@@ -52,7 +52,8 @@ object FootballBackendSmoke extends IOApp.Simple:
     val homeRoster = roster(home)
     val awayRoster = roster(away)
     val athletes = homeRoster ++ awayRoster
-    val setup = CareerSetup(start, 91, athletes, Vector(Team(home, "Home"), Team(away, "Away")),
+    val board = TeamBoard("Chairperson", BoardAmbition.AvoidRelegation)
+    val setup = CareerSetup(start, 91, athletes, Vector(Team(home, "Home", Some(board)), Team(away, "Away")),
       Vector(Coach(coach, "Coach")),
       athletes.map(a => SquadMembership(a.id, if homeRoster.contains(a) then home else away, start, None)),
       Vector(CoachAppointment(coach, home, start, None, CoachControl.Player)))
@@ -73,6 +74,8 @@ object FootballBackendSmoke extends IOApp.Simple:
     val coachReply = "  I'll see how training goes.\nLet's talk after the session.  "
 
     for
+      _ <- reject("createworld", CreateWorldMessage(world, "invalid-board", setup.copy(
+        teams = Vector(Team(home, "Home", Some(board.copy(chairperson = " "))), Team(away, "Away")))), 400)
       initial <- send[CreateWorldMessage, WorldUpdate]("createworld", CreateWorldMessage(world, "create", setup))
       added <- send[AddSeasonMessage, WorldUpdate]("addseason", AddSeasonMessage(write(initial, "season"),
         CompetitionSeason(season, "League", start, start.plusSeconds(86400), Set(home, away), PointsRule(3, 1, 0))))
@@ -89,6 +92,8 @@ object FootballBackendSmoke extends IOApp.Simple:
       past <- send[GetWorldAtTimeMessage, CareerSnapshot]("getworldattime", GetWorldAtTimeMessage(world, start.plusSeconds(1800)))
       _ <- IO {
         assert(reached.revision == recorded.revision + 2)
+        assert(past.state.teams == setup.teams)
+        assert(Team(away, "Away").asJson.hcursor.downField("board").failed)
         assert(past.state.athletes.find(_.id == substitute).exists(_.condition.fitness == 94))
         val conversation = past.state.conversations.head
         assert(conversation.playerStatement == playerStatement && conversation.coachReply == coachReply)
