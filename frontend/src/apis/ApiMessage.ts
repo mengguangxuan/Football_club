@@ -1,3 +1,5 @@
+import { expireSession, sessionToken } from './session'
+
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
     super(message)
@@ -9,11 +11,12 @@ export abstract class ApiMessage<Request, Response> {
 
   async send(): Promise<Response> {
     const url = this.name.replace(/Message$/, '').toLowerCase()
+    const token = sessionToken()
     let response: ResponseType
     try {
       response = await fetch('/api/' + url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
         body: JSON.stringify(this.payload),
       })
     } catch {
@@ -21,6 +24,7 @@ export abstract class ApiMessage<Request, Response> {
     }
     const result = await response.json().catch(() => null)
     if (!response.ok || result === null) {
+      if (response.status === 401 && token && sessionToken() === token) expireSession()
       throw new ApiError(response.status, result?.message || '后端暂不可用，请确认 Scala 服务已启动。')
     }
     return result

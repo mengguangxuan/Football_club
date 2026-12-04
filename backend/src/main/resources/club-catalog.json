@@ -1,0 +1,22 @@
+[
+  {"id":"man-utd","name":"曼彻斯特联","league":"PremierLeague","ambition":"AvoidRelegation"},
+  {"id":"arsenal","name":"阿森纳","league":"PremierLeague","ambition":"ChallengeForTitle"},
+  {"id":"liverpool","name":"利物浦","league":"PremierLeague","ambition":"ChallengeForTitle"},
+  {"id":"man-city","name":"曼彻斯特城","league":"PremierLeague","ambition":"ChallengeForTitle"},
+  {"id":"real-madrid","name":"皇家马德里","league":"LaLiga","ambition":"ChallengeForTitle"},
+  {"id":"barcelona","name":"巴塞罗那","league":"LaLiga","ambition":"ChallengeForTitle"},
+  {"id":"atletico","name":"马德里竞技","league":"LaLiga","ambition":"ChallengeForTitle"},
+  {"id":"athletic","name":"毕尔巴鄂竞技","league":"LaLiga","ambition":"MidTable"},
+  {"id":"inter","name":"国际米兰","league":"SerieA","ambition":"ChallengeForTitle"},
+  {"id":"milan","name":"AC 米兰","league":"SerieA","ambition":"ChallengeForTitle"},
+  {"id":"juventus","name":"尤文图斯","league":"SerieA","ambition":"ChallengeForTitle"},
+  {"id":"napoli","name":"那不勒斯","league":"SerieA","ambition":"ChallengeForTitle"},
+  {"id":"bayern","name":"拜仁慕尼黑","league":"Bundesliga","ambition":"ChallengeForTitle"},
+  {"id":"dortmund","name":"多特蒙德","league":"Bundesliga","ambition":"ChallengeForTitle"},
+  {"id":"leverkusen","name":"勒沃库森","league":"Bundesliga","ambition":"ChallengeForTitle"},
+  {"id":"leipzig","name":"RB 莱比锡","league":"Bundesliga","ambition":"ChallengeForTitle"},
+  {"id":"psg","name":"巴黎圣日耳曼","league":"Ligue1","ambition":"ChallengeForTitle"},
+  {"id":"marseille","name":"马赛","league":"Ligue1","ambition":"ChallengeForTitle"},
+  {"id":"lyon","name":"里昂","league":"Ligue1","ambition":"MidTable"},
+  {"id":"monaco","name":"摩纳哥","league":"Ligue1","ambition":"ChallengeForTitle"}
+]

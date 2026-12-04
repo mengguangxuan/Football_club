@@ -31,7 +31,7 @@ object FootballBackendSmoke extends IOApp.Simple:
     })(path => IO.blocking(Files.deleteIfExists(path)).void)
     databaseFile.use { path =>
       val database = new Database(path)
-      database.initialize(WorldFrameTableInitializer.initialize) *> exercise(database)
+      database.initialize(WorldFrameTableInitializer.initialize) *> exercise(database) *> AccountBackendSmoke.run(database)
     }
 
   private def exercise(database: Database): IO[Unit] =

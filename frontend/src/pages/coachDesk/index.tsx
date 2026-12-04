@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { Account, ClubEntry } from '../../apis/accounts/objects/account'
 import { GetStandingsApi } from '../../apis/football/GetStandingsApi'
 import type { CareerSnapshot, Standing } from '../../apis/football/objects/career'
 import type { Lineup } from '../../apis/football/objects/match'
@@ -15,8 +16,10 @@ import { defaultTactic } from './functions/seed'
 import { useCareer } from './hooks/useCareer'
 import type { DeskPage, Run } from './objects/desk'
 
-export function CoachDesk() {
-  const { load, busy, notice, run, worldId, retry, dismiss } = useCareer()
+export function CoachDesk({ account, club, catalog, signOut }: {
+  account: Account; club: ClubEntry; catalog: ClubEntry[]; signOut: () => void
+}) {
+  const { load, busy, notice, run, worldId, retry, dismiss } = useCareer(account, club, catalog)
   if (load.status !== 'ready') return <main className="grid min-h-dvh place-items-center px-5">
     <section className="panel w-full max-w-md p-6 sm:p-8" aria-live="polite">
       <span className="grid size-11 place-items-center rounded-xl bg-accent text-xl font-black text-ink">边</span>
@@ -25,14 +28,15 @@ export function CoachDesk() {
         {load.status === 'loading' ? '正在读取球队、赛程和战术。' : load.message}
       </p>
       {load.status === 'error' && <button type="button" className="primary mt-5" onClick={retry}>重试连接</button>}
+      <button type="button" className="secondary mt-5 ml-2" onClick={signOut}>退出登录</button>
     </section>
   </main>
-  return <Desk snapshot={load.snapshot} worldId={worldId} busy={busy} run={run} notice={notice} dismiss={dismiss} />
+  return <Desk snapshot={load.snapshot} worldId={worldId} busy={busy} run={run} notice={notice} dismiss={dismiss} signOut={signOut} />
 }
 
-function Desk({ snapshot, worldId, busy, run, notice, dismiss }: {
+function Desk({ snapshot, worldId, busy, run, notice, dismiss, signOut }: {
   snapshot: CareerSnapshot; worldId: string; busy: boolean; run: Run
-  notice: { tone: 'success' | 'error'; message: string } | null; dismiss: () => void
+  notice: { tone: 'success' | 'error'; message: string } | null; dismiss: () => void; signOut: () => void
 }) {
   const [page, setPage] = useState<DeskPage>('overview')
   const [draft, setDraft] = useState<{ key: string; lineup: Lineup } | null>(null)
@@ -78,9 +82,12 @@ function Desk({ snapshot, worldId, busy, run, notice, dismiss }: {
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted">
           <span>{club}</span><span aria-hidden className="text-slate-600">/</span><span className="font-semibold text-white">{pageTitles[page]}</span>
         </div>
-        <time dateTime={state.at} className="rounded-lg border border-line bg-inset px-3 py-1.5 text-sm font-medium tabular-nums text-slate-200">
-          {dateTime(state.at)}
-        </time>
+        <div className="flex flex-wrap items-center gap-2">
+          <time dateTime={state.at} className="rounded-lg border border-line bg-inset px-3 py-1.5 text-sm font-medium tabular-nums text-slate-200">
+            {dateTime(state.at)}
+          </time>
+          <button type="button" className="secondary" disabled={busy} onClick={signOut}>退出登录</button>
+        </div>
       </header>
       <div className="mx-auto max-w-[1480px] px-5 pt-6 pb-10 sm:px-8">
         <div className="mb-5 flex min-h-15 flex-wrap items-end justify-between gap-3">

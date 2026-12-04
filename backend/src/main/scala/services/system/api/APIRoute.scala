@@ -16,18 +16,23 @@ final case class APIRoute(
 
 object APIRoute:
   def apply[Message <: APIMessage[Either[CareerError, Response]]: ClassTag: Decoder, Response: Encoder]: APIRoute =
+    withErrors[Message, Response, CareerError] {
+      case CareerError.InvalidInput(text) => 400 -> errorBody("InvalidInput", text)
+      case CareerError.InvalidState(text) => 409 -> errorBody("InvalidState", text)
+      case CareerError.Conflict(text) => 409 -> errorBody("Conflict", text)
+      case CareerError.Missing(text) => 404 -> errorBody("Missing", text)
+    }
+
+  def withErrors[Message <: APIMessage[Either[Failure, Response]]: ClassTag: Decoder, Response: Encoder, Failure](
+    failure: Failure => (Int, Json)
+  ): APIRoute =
     val name = summon[ClassTag[Message]].runtimeClass.getSimpleName.stripSuffix("Message").toLowerCase(Locale.ROOT)
     APIRoute(name, (body, connection) =>
       decode[Message](body) match
         case Left(error) => IO.pure(400 -> errorBody("InvalidRequest", error.getMessage))
         case Right(message) => message.plan(connection).map {
           case Right(value) => 200 -> value.asJson
-          case Left(error) =>
-            error match
-              case CareerError.InvalidInput(text) => 400 -> errorBody("InvalidInput", text)
-              case CareerError.InvalidState(text) => 409 -> errorBody("InvalidState", text)
-              case CareerError.Conflict(text) => 409 -> errorBody("Conflict", text)
-              case CareerError.Missing(text) => 404 -> errorBody("Missing", text)
+          case Left(error) => failure(error)
         }
     )
 

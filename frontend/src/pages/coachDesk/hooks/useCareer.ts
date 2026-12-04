@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../../apis/ApiMessage'
+import type { Account, ClubEntry } from '../../../apis/accounts/objects/account'
 import { GetWorldApi } from '../../../apis/football/GetWorldApi'
-import { demoCareer, openDemo } from '../functions/seed'
+import { openCareer } from '../functions/seed'
 import type { LoadState, Run } from '../objects/desk'
 
 const messageOf = (error: unknown) => error instanceof Error ? error.message : '操作未完成。'
 
-export function useCareer() {
-  const worldId = new URLSearchParams(window.location.search).get('career')?.trim() || demoCareer
+export function useCareer(account: Account, club: ClubEntry, catalog: ClubEntry[]) {
+  const worldId = account.id
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -16,13 +17,13 @@ export function useCareer() {
 
   useEffect(() => {
     let current = true
-    const request = worldId === demoCareer ? openDemo() : new GetWorldApi({ worldId }).send()
+    const request = openCareer(account, club, catalog)
     void request.then(
       snapshot => { if (current) setLoad({ status: 'ready', snapshot }) },
       error => { if (current) setLoad({ status: 'error', message: messageOf(error) }) },
     )
     return () => { current = false }
-  }, [worldId, attempt])
+  }, [account, club, catalog, attempt])
 
   const run: Run = async (work, success) => {
     if (active.current || load.status !== 'ready') return false

@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { CoachDesk } from './pages/coachDesk'
+import { Onboarding } from './pages/onboarding'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(<CoachDesk />)
+createRoot(document.getElementById('root')!).render(<Onboarding />)

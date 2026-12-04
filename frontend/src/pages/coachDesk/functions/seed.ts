@@ -1,4 +1,5 @@
 import { ApiError } from '../../../apis/ApiMessage'
+import { type Account, type ClubEntry, leagueNames } from '../../../apis/accounts/objects/account'
 import { AddSeasonApi } from '../../../apis/football/AddSeasonApi'
 import { AdvanceWorldApi } from '../../../apis/football/AdvanceWorldApi'
 import { CreateWorldApi } from '../../../apis/football/CreateWorldApi'
@@ -12,17 +13,10 @@ import type { FormationSlot, Tactic } from '../../../apis/football/objects/match
 import type { Athlete, Position, Team } from '../../../apis/football/objects/squad'
 import type { Command } from '../objects/desk'
 
-export const demoCareer = 'northshore-demo-v1'
-export const clubTacticId = 'northshore-match-plan'
+export const clubTacticId = 'club-match-plan'
 export const opponentTacticId = 'opponent-match-plan'
 const opening = '2026-08-15T08:00:00Z'
 const present = '2026-08-28T08:00:00Z'
-const teams: Team[] = [
-  { id: 'north', name: '北岸联队', board: { chairperson: '严正', ambition: 'AvoidRelegation' } },
-  { id: 'harbor', name: '港湾竞技', board: { chairperson: '霍明川', ambition: 'ChallengeForTitle' } },
-  { id: 'oldtown', name: '旧城流浪者', board: { chairperson: '唐修远', ambition: 'MidTable' } },
-  { id: 'redbridge', name: '红桥城', board: { chairperson: '程清岚', ambition: 'MidTable' } },
-]
 const names = [
   '陈一凡', '许文川', '江北辰', '韩承礼', '肖嘉树', '方远航', '何亦松', '陆星野',
   '宋予安', '顾云舟', '程越', '周澈', '梁丰', '沈清和', '白言',
@@ -63,36 +57,45 @@ function roster(team: string, index: number): Athlete[] {
   })
 }
 
-const lineups = teams.map((team, index) => roster(team.id, index))
-const setup: CareerSetup = {
-  at: opening,
-  seed: 22913,
-  athletes: lineups.flat(),
-  teams,
-  coaches: teams.map(team => ({ id: 'coach-' + team.id, name: team.id === 'north' ? '林亦航' : team.name + '主教练' })),
-  appointments: teams.map(team => ({
-    coachId: 'coach-' + team.id, teamId: team.id, startsAt: opening,
-    endsAt: null, control: team.id === 'north' ? 'Player' : 'Computer',
-  })),
-  squads: teams.flatMap((team, index) => lineups[index].map(athlete =>
-    ({ athleteId: athlete.id, teamId: team.id, startsAt: opening, endsAt: null }))),
+function buildOpening(account: Account, club: ClubEntry, catalog: ClubEntry[]) {
+  const opponents = catalog.filter(entry => entry.league === club.league && entry.id !== club.id)
+  if (opponents.length !== 3) throw new Error('这个开局需要同联赛的四支球队。')
+  const chairpeople = ['严正', '霍明川', '唐修远', '程清岚']
+  const teams: Team[] = [club, ...opponents].map((entry, index) => ({
+    id: entry.id, name: entry.name, board: { chairperson: chairpeople[index], ambition: entry.ambition },
+  }))
+  const lineups = teams.map((team, index) => roster(team.id, index))
+  const setup: CareerSetup = {
+    at: opening, seed: 22913, athletes: lineups.flat(), teams,
+    coaches: teams.map(team => ({
+      id: 'coach-' + team.id, name: team.id === club.id ? account.username : team.name + '主教练',
+    })),
+    appointments: teams.map(team => ({
+      coachId: 'coach-' + team.id, teamId: team.id, startsAt: opening,
+      endsAt: null, control: team.id === club.id ? 'Player' : 'Computer',
+    })),
+    squads: teams.flatMap((team, index) => lineups[index].map(athlete =>
+      ({ athleteId: athlete.id, teamId: team.id, startsAt: opening, endsAt: null }))),
+  }
+  const season: Season = {
+    id: club.league.toLowerCase() + '-scenario-26', name: leagueNames[club.league] + ' · 试玩赛程',
+    startsAt: opening, endsAt: '2027-06-01T08:00:00Z',
+    teams: teams.map(team => team.id), points: { win: 3, draw: 1, loss: 0 },
+  }
+  const [managed, first, second, third] = teams.map(team => team.id)
+  const rounds = [
+    ['2026-08-15T10:00:00Z', third, managed, first, second],
+    ['2026-08-22T10:00:00Z', managed, second, third, first],
+    ['2026-08-29T11:30:00Z', managed, first, second, third],
+    ['2026-09-05T10:00:00Z', managed, third, second, first],
+    ['2026-09-12T10:00:00Z', second, managed, first, third],
+  ]
+  const fixtures = rounds.flatMap(([kickoff, home, away, otherHome, otherAway], index) => [
+    { matchId: 'r' + (index + 1) + '-north', home, away, kickoff },
+    { matchId: 'r' + (index + 1) + '-other', home: otherHome, away: otherAway, kickoff },
+  ])
+  return { setup, season, fixtures }
 }
-const season: Season = {
-  id: 'coastal-26', name: '海岸超级联赛', startsAt: opening, endsAt: '2027-06-01T08:00:00Z',
-  teams: teams.map(team => team.id), points: { win: 3, draw: 1, loss: 0 },
-}
-const fixtureData = [
-  ['r1-north', 'redbridge', 'north', '2026-08-15T10:00:00Z'],
-  ['r1-other', 'harbor', 'oldtown', '2026-08-15T10:00:00Z'],
-  ['r2-north', 'north', 'oldtown', '2026-08-22T10:00:00Z'],
-  ['r2-other', 'redbridge', 'harbor', '2026-08-22T10:00:00Z'],
-  ['r3-north', 'north', 'harbor', '2026-08-29T11:30:00Z'],
-  ['r3-other', 'oldtown', 'redbridge', '2026-08-29T11:30:00Z'],
-  ['r4-north', 'north', 'redbridge', '2026-09-05T10:00:00Z'],
-  ['r4-other', 'oldtown', 'harbor', '2026-09-05T10:00:00Z'],
-  ['r5-north', 'oldtown', 'north', '2026-09-12T10:00:00Z'],
-  ['r5-other', 'harbor', 'redbridge', '2026-09-12T10:00:00Z'],
-]
 
 export const defaultTactic: Tactic = {
   id: clubTacticId,
@@ -110,15 +113,19 @@ export const defaultTactic: Tactic = {
   ],
 }
 
-let inFlight: Promise<CareerSnapshot> | undefined
+const pending = new Map<string, Promise<CareerSnapshot>>()
 
-export function openDemo(): Promise<CareerSnapshot> {
-  if (!inFlight) inFlight = bootstrap().finally(() => { inFlight = undefined })
-  return inFlight
+export function openCareer(account: Account, club: ClubEntry, catalog: ClubEntry[]): Promise<CareerSnapshot> {
+  const previous = pending.get(account.id)
+  if (previous) return previous
+  const request = bootstrap(account, club, catalog).finally(() => { pending.delete(account.id) })
+  pending.set(account.id, request)
+  return request
 }
 
-async function bootstrap(): Promise<CareerSnapshot> {
-  const worldId = demoCareer
+async function bootstrap(account: Account, club: ClubEntry, catalog: ClubEntry[]): Promise<CareerSnapshot> {
+  const worldId = account.id
+  const { setup, season, fixtures } = buildOpening(account, club, catalog)
   const fetchWorld = () => new GetWorldApi({ worldId }).send()
   let snapshot: CareerSnapshot
   try {
@@ -150,7 +157,7 @@ async function bootstrap(): Promise<CareerSnapshot> {
     }))
   }
 
-  for (const [matchId, home, away, kickoff] of fixtureData) {
+  for (const { matchId, home, away, kickoff } of fixtures) {
     if (!snapshot.state.matches.some(value => value.id === matchId) && kickoff >= snapshot.state.at) {
       await apply('demo-fixture-' + matchId, write => new ScheduleMatchApi({
         write, matchId, home, away, kickoff, seasonId: season.id,
@@ -159,9 +166,9 @@ async function bootstrap(): Promise<CareerSnapshot> {
   }
   if (!snapshot.state.training.some(value => value.id === 'demo-recovery') && snapshot.state.at < present) {
     await apply('demo-training', write => new ScheduleTrainingApi({
-      write, trainingId: 'demo-recovery', teamId: 'north', startsAt: '2026-08-28T09:00:00Z',
+      write, trainingId: 'demo-recovery', teamId: club.id, startsAt: '2026-08-28T09:00:00Z',
       endsAt: '2026-08-28T10:00:00Z', content: { Foundation: { exercise: 'Recovery' } },
-      participants: ['north-3', 'north-6', 'north-10'],
+      participants: [3, 6, 10].map(number => club.id + '-' + number),
     }))
   }
   if (snapshot.state.at < present) {
