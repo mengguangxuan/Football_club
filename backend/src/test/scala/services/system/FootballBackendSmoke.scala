@@ -88,19 +88,27 @@ object FootballBackendSmoke extends IOApp.Simple:
       _ <- reject("advanceworld", AdvanceWorldMessage(write(scheduled, "stale"), kickoff), 409)
       recorded <- send[RecordConversationMessage, WorldUpdate]("recordconversation",
         RecordConversationMessage(write(trained, "conversation"), home, homeRoster.head.id, playerStatement, coachReply))
-      reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(recorded, "calendar"), kickoff))
+      question = TalkToPlayerMessage(write(recorded, "coach-chat"), home, homeRoster.head.id, "  下一场首发你准备好了吗？  ")
+      _ <- reject("talktoplayer", question.copy(athleteId = awayRoster.head.id), 400)
+      chatted <- send[TalkToPlayerMessage, WorldUpdate]("talktoplayer", question)
+      duplicate <- send[TalkToPlayerMessage, WorldUpdate]("talktoplayer", question)
+      reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(chatted, "calendar"), kickoff))
       past <- send[GetWorldAtTimeMessage, CareerSnapshot]("getworldattime", GetWorldAtTimeMessage(world, start.plusSeconds(1800)))
       _ <- IO {
-        assert(reached.revision == recorded.revision + 2)
+        assert(reached.revision == chatted.revision + 2)
+        assert(chatted == duplicate && past.state.conversations.size == 2)
         assert(past.state.teams == setup.teams)
         assert(Team(away, "Away").asJson.hcursor.downField("board").failed)
         assert(past.state.athletes.find(_.id == substitute).exists(_.condition.fitness == 94))
         val conversation = past.state.conversations.head
         assert(conversation.playerStatement == playerStatement && conversation.coachReply == coachReply)
         assert(conversation.coach.coachId == coach && conversation.at == start)
-        val legacy = conversation.asJson.mapObject(_.add("commitment", Json.Null)
+        val legacy = conversation.asJson.mapObject(_.remove("initiatedBy").add("commitment", Json.Null)
           .add("priorMatchIds", Json.arr()))
         assert(legacy.as[CoachConversation] == Right(conversation))
+        val initiated = past.state.conversations.last
+        assert(initiated.initiatedBy.contains(ConversationSpeaker.Coach))
+        assert(initiated.coachReply == question.message && initiated.playerStatement.contains("争取上场"))
       }
       _ <- reject("startmatch", StartMatchMessage(write(reached, "invalid-start"), fixture,
         a.copy(lineup = a.lineup.copy(starters = a.lineup.starters.updated(1, a.lineup.starters.head))), b), 400)

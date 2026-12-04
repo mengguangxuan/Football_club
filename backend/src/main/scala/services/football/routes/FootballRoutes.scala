@@ -22,6 +22,7 @@ object FootballRoutes:
     APIRoute[TransferAthleteMessage, WorldUpdate],
     APIRoute[AppointCoachMessage, WorldUpdate],
     APIRoute[RecordConversationMessage, WorldUpdate],
+    APIRoute[TalkToPlayerMessage, WorldUpdate],
     APIRoute[GetWorldMessage, CareerSnapshot],
     APIRoute[GetWorldAtTimeMessage, CareerSnapshot],
     APIRoute[GetWorldHistoryMessage, CareerTimeline],

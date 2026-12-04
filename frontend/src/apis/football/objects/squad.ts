@@ -30,4 +30,5 @@ export interface Appointment {
 
 export interface Conversation {
   coach: Appointment; athleteId: string; at: string; playerStatement: string; coachReply: string
+  initiatedBy?: 'Coach' | 'Player' | null
 }
