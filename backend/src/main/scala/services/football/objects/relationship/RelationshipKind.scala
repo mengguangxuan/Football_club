@@ -7,6 +7,8 @@ enum RelationshipKind:
   case Rivalry(focus: Vector[RivalryFocus])
   case Following
   case PlayingTimeGrievance
+  case Trust, Distrust, Mentorship, PersonalConflict, TacticalDisagreement, DisciplinaryTension
+  case PerceivedFavoritism(favored: AthleteId)
 
 object RelationshipKind:
   given Encoder[RelationshipKind] = deriveEncoder

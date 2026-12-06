@@ -78,17 +78,40 @@ private[football] object RelationshipRules:
                 case _ => false
             }
         }
-        val complaints = candidates.flatMap { player =>
-          val streak = recent.takeWhile(_._2.contains(player))
-          Option.when(streak.size >= 3 && streak.size % 3 == 0)(
-            AthleteAction(player, team, state.at, AthleteActionKind.RaisePlayingTimeConcern(
-              active.coachId, streak.take(3).reverse.map(_._1)), Some(target)))
+
+        val reactions = candidates.flatMap { player =>
+          val streak = recent.takeWhile(_._2.contains(player)).map(_._1)
+          playingTimeReactions(player, team, state.at, active.coachId, streak)
         }
-        val added = complaints.map(a => Relationship(team, Player(a.athleteId), target, PlayingTimeGrievance))
-          .filterNot(grievances.contains)
-        current.copy(relationships = grievances ++ added) -> (actions ++ complaints)
+        val added = reactions.flatMap { action =>
+          val kind = action.kind match
+            case AthleteActionKind.RaisePlayingTimeConcern(_, _) => Some(PlayingTimeGrievance)
+            case AthleteActionKind.SpeakPublicly(_) => Some(Distrust)
+            case _ => None
+          kind.map(Relationship(team, Player(action.athleteId), target, _))
+        }.filterNot(grievances.contains)
+        current.copy(relationships = grievances ++ added) -> (actions ++ reactions)
       }
     }
+
+  private def playingTimeReactions(
+    athleteId: AthleteId, team: TeamId, at: java.time.Instant, coachId: CoachId, streak: Vector[MatchId]
+  ): Vector[AthleteAction] =
+    import AthleteActionKind.*
+    val coach = RelationshipPerson.Coach(coachId)
+    val kinds = streak.size match
+      case 2 => Vector(RequestMeeting(coachId))
+      case 6 => Vector(
+        RaisePlayingTimeConcern(coachId, streak.take(3).reverse),
+        SpeakPublicly(PublicStatement(PublicStatementChannel.MediaInterview, PublicStatementStance.Criticism,
+          "我连续几场坐在替补席上。我希望教练能说明，我还要做些什么才能获得出场机会。",
+          Some(coach), streak.headOption))
+      )
+      case 9 => Vector(RequestTransfer(team))
+      case count if count >= 3 && count % 3 == 0 =>
+        Vector(RaisePlayingTimeConcern(coachId, streak.take(3).reverse))
+      case _ => Vector.empty
+    kinds.map(AthleteAction(athleteId, team, at, _, Some(coach)))
 
   private[football] def changes(before: CareerState, after: CareerState): Vector[CareerEvent] =
     val old = before.relationships.groupBy(_.teamId)

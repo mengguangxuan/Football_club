@@ -70,13 +70,15 @@ object WorldFrameTable:
     SELECT json_extract(event.value, '$.AthleteActed.action') AS action
     FROM football_world_frames AS frame, json_each(frame.payload, '$.events') AS event
     WHERE frame.world_id = ? AND json_extract(event.value, '$.AthleteActed.action.teamId') = ?
+      AND (? = 0 OR json_type(event.value, '$.AthleteActed.action.kind.SpeakPublicly') IS NOT NULL)
     ORDER BY frame.revision DESC, event.key DESC LIMIT 20
     """
 
-  def athleteActions(connection: Connection, id: CareerId, team: TeamId): IO[Vector[AthleteAction]] = IO.blocking {
+  def athleteActions(connection: Connection, id: CareerId, team: TeamId, publicOnly: Boolean): IO[Vector[AthleteAction]] = IO.blocking {
     Using.resource(connection.prepareStatement(athleteActionsSql)) { statement =>
       statement.setString(1, id.value)
       statement.setString(2, team.value)
+      statement.setBoolean(3, publicOnly)
       Using.resource(statement.executeQuery()) { rows =>
         val actions = Vector.newBuilder[AthleteAction]
         while rows.next() do actions += parse[AthleteAction](rows.getString("action"))

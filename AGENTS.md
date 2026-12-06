@@ -30,7 +30,7 @@
 | `Team` | 同一套身份适用于玩家队和其他队。分别表达控制方式与模拟精度。球员归属用有时间范围的 `SquadMembership`，比赛所属的赛事赛季用 `CompetitionSeason`。 |
 | `TeamBoard` | 表达球队管理层，记录主席和执教目标。董事会目标与教练任职各自保存，招聘和解雇规则可继续在此基础上建模。 |
 | `Relationship` | 起点和终点分别可以是球员或教练。竞争、跟从、对出场安排不满可以分别记录。当前关系由生涯快照保存。 |
-| `AthleteAction` | 有限类型，附带训练、比赛或谈话对象的引用。已经发生的行动由 `CareerEvent` 记录，比赛内行动还保留 `MatchClock`。 |
+| `AthleteAction` | 有限类型，附带训练、比赛或谈话对象的引用。已经发生的行动由 `CareerEvent` 记录，比赛内行动还保留 `MatchClock`。公开发言保存原文、渠道和立场，可引用相关人物及比赛。 |
 | `Coach` | 教练有稳定身份，任教球队、任期和控制方式通过相关类型表达。历史谈话保留教练任职、球员、发生时间与原文，语义由 AI 根据上下文理解。 |
 
 领域对象放在 `objects/` 下，沿用 `athlete/`、`athleteAction/`、`relationship/`、`career/`、`coach/`、`competition/`、`matchplay/`、`tactics/`、`team/`、`training/` 等子目录。围绕主类型放置有关的小类型，每个类型和伴生对象同文件。API 专用传输类型放在 `objects/apiTypes/`。

@@ -8,10 +8,10 @@ import services.football.objects.*
 import services.football.tables.WorldFrameTable.WorldFrameTable
 import services.system.api.APIMessage
 
-final case class GetAthleteActionsMessage(worldId: CareerId, teamId: TeamId)
+final case class GetAthleteActionsMessage(worldId: CareerId, teamId: TeamId, publicOnly: Option[Boolean] = None)
     extends APIMessage[Either[CareerError, Vector[AthleteAction]]]:
   override def plan(connection: Connection): IO[Either[CareerError, Vector[AthleteAction]]] =
-    WorldFrameTable.athleteActions(connection, worldId, teamId).map(Right(_))
+    WorldFrameTable.athleteActions(connection, worldId, teamId, publicOnly.contains(true)).map(Right(_))
 
 object GetAthleteActionsMessage:
   given Encoder[GetAthleteActionsMessage] = deriveEncoder

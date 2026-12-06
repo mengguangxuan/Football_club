@@ -9,7 +9,7 @@ import services.football.api.*
 import services.football.objects.*
 import services.football.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.football.routes.FootballRoutes
-import services.football.tables.WorldFrameTable.WorldFrameTableInitializer
+import services.football.tables.WorldFrameTable.{WorldFrameTable, WorldFrameTableInitializer}
 
 object FootballBackendSmoke extends IOApp.Simple:
   private val home = TeamId("home")
@@ -163,13 +163,32 @@ object FootballBackendSmoke extends IOApp.Simple:
           Set(home, away), PointsRule(3, 1, 0))))
       reachedNext <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld",
         AdvanceWorldMessage(write(next, "second-season-opening"), secondKickoff))
-      _ <- send[TransferAthleteMessage, WorldUpdate]("transferathlete",
+      transferred <- send[TransferAthleteMessage, WorldUpdate]("transferathlete",
         TransferAthleteMessage(write(reachedNext, "transfer"), homeRoster.head.id, away))
       oldMatch <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
       newTable <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, secondSeason, None))
       _ <- IO {
         assert(oldMatch == result)
         assert(newTable.forall(_.played == 0))
+      }
+      snapshot <- send[GetWorldMessage, CareerSnapshot]("getworld", GetWorldMessage(world, Some(transferred.revision)))
+      statement = PublicStatement(PublicStatementChannel.SocialMedia, PublicStatementStance.Apology,
+        "  我应该先和队友沟通。\n对此我向大家道歉。  ", Some(RelationshipPerson.Player(homeRoster(5).id)), Some(fixture))
+      spoken = AthleteAction(homeRoster(6).id, home, snapshot.state.at, AthleteActionKind.SpeakPublicly(statement), None)
+      actionEvents = Vector(CareerEvent.AthleteActed(spoken), CareerEvent.AthleteActed(actions.head))
+      nextRevision = snapshot.revision + 1
+      _ <- database.run(connection => WorldFrameTable.append(connection, world,
+        Vector(snapshot.copy(revision = nextRevision, events = actionEvents)), "public-smoke", "{}",
+        WorldUpdate(world, nextRevision, actionEvents)))
+      public <- send[GetAthleteActionsMessage, Vector[AthleteAction]]("getathleteactions",
+        GetAthleteActionsMessage(world, home, Some(true)))
+      _ <- IO {
+        assert(public == Vector(spoken))
+        assert(statement.asJson.hcursor.get[String]("channel") == Right("SocialMedia"))
+        val rivalry: RelationshipKind = RelationshipKind.Rivalry(Vector(RivalryFocus.Possession))
+        assert(rivalry.asJson.hcursor
+          .downField("Rivalry").get[Vector[String]]("focus") == Right(Vector("Possession")))
+        assert(Json.obj("Possession" -> Json.obj()).as[RivalryFocus] == Right(RivalryFocus.Possession))
       }
     yield ()
 

@@ -88,7 +88,8 @@ object TacticalRegression:
     val state = CareerState(at, 1L, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector(appointment),
       Vector.empty, Vector.empty, matches, Vector.empty, Vector.empty)
     val (after, actions) = RelationshipRules.afterMatch(state, matches.last)
-    assert(RelationshipRules.afterMatch(state.copy(matches = matches.take(2)), matches(1))._2.isEmpty)
+    assert(RelationshipRules.afterMatch(state.copy(matches = matches.take(2)), matches(1))._2.map(_.kind) ==
+      Vector(AthleteActionKind.RequestMeeting(coachId)))
     assert(actions.map(_.kind) == Vector(AthleteActionKind.RaisePlayingTimeConcern(coachId, matches.map(_.id))))
     assert(after.relationships == Vector(Relationship(home, RelationshipPerson.Player(athleteId), RelationshipPerson.Coach(coachId),
       RelationshipKind.PlayingTimeGrievance)))
@@ -97,6 +98,17 @@ object TacticalRegression:
       state = MatchState.Finished(returned.score, Some(returned)))
     val (reconciled, afterReturn) = RelationshipRules.afterMatch(after.copy(at = next.kickoff, matches = matches :+ next), next)
     assert(reconciled.relationships.isEmpty && afterReturn.isEmpty)
+
+    val extended = matches ++ (4 to 9).map(i => matches.last.copy(id = MatchId(s"match-$i"), kickoff = at.plusSeconds(i * 3600L)))
+    val sixth = extended(5)
+    val (escalated, publicActions) = RelationshipRules.afterMatch(after.copy(at = sixth.kickoff, matches = extended.take(6)), sixth)
+    val statement = publicActions.map(_.kind).collect { case AthleteActionKind.SpeakPublicly(value) => value }.head
+    assert(statement.channel == PublicStatementChannel.MediaInterview && statement.stance == PublicStatementStance.Criticism)
+    assert(statement.matchId.contains(sixth.id) && statement.about.contains(RelationshipPerson.Coach(coachId)))
+    assert(escalated.relationships.exists(_.kind == RelationshipKind.Distrust))
+    val ninth = extended.last
+    val (_, transferActions) = RelationshipRules.afterMatch(escalated.copy(at = ninth.kickoff, matches = extended), ninth)
+    assert(transferActions.map(_.kind) == Vector(AthleteActionKind.RequestTransfer(home)))
 
   private def receivers(style: PassingStyle, focus: ProgressionFocus): Set[String] =
     seeds.flatMap { seed =>
