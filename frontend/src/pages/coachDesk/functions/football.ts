@@ -1,5 +1,5 @@
 import type { CareerState, TrainingContent } from '../../../apis/football/objects/career'
-import type { Fixture, Lineup, MatchAction, MatchDetails, MatchFrame, MatchPlan, PitchPoint, Tactic } from '../../../apis/football/objects/match'
+import type { Fixture, Lineup, MatchAction, MatchClock, MatchDetails, MatchFrame, MatchPlan, PitchPoint, Tactic } from '../../../apis/football/objects/match'
 import type { Athlete, Position } from '../../../apis/football/objects/squad'
 import { clubTacticId, opponentTacticId } from './seed'
 
@@ -62,9 +62,23 @@ export function eventLabel(action: MatchAction, athletes: Athlete[], state: Care
   if ('Recovery' in action) return playerName(athletes, action.Recovery.athleteId) + ' 夺回球权'
   if ('Progression' in action) return playerName(athletes, action.Progression.passer) + ' 传给 ' + playerName(athletes, action.Progression.receiver)
   if ('Shot' in action) return playerName(athletes, action.Shot.athleteId) + ' 射门'
+  if ('Pass' in action) return playerName(athletes, action.Pass.passer) + ' 出球'
+  if ('Stop' in action) return playerName(athletes, action.Stop.athleteId) + ' 停球'
+  if ('Carry' in action) return playerName(athletes, action.Carry.athleteId) + ' 带球'
+  if ('Shoot' in action) return playerName(athletes, action.Shoot.athleteId) + ' 射门'
+  if ('Kickoff' in action) return teamName(state, action.Kickoff.teamId) + ' 开球'
+  if ('HalfTime' in action) return '上半场结束'
   if ('Substitution' in action) return teamName(state, action.Substitution.teamId) + ' 换上 ' + action.Substitution.incoming.map(id => playerName(athletes, id)).join('、')
   if ('PlanApplied' in action) return teamName(state, action.PlanApplied.teamId) + ' 调整战术'
   return '比赛结束'
+}
+
+export function compareMatchClocks(a: MatchClock, b: MatchClock): number {
+  return a.minute - b.minute || (a.second ?? 0) - (b.second ?? 0) || a.sequence - b.sequence
+}
+
+export function matchClockLabel(clock: MatchClock): string {
+  return clock.second == null ? clock.minute + '′' : clock.minute + ':' + String(clock.second).padStart(2, '0')
 }
 
 export interface PitchMarker {

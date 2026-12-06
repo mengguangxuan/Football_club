@@ -5,166 +5,352 @@ import services.football.objects.*
 import services.football.utils.TacticalMovement.*
 
 private[football] object MatchEngine:
-  private final case class PassOption(receiver: LineupAssignment, target: PitchPoint, score: Double, bias: Int, rival: Boolean)
+  private val StepSeconds = 5
+  private val HalfSeconds = 45 * 60
+  private val Centre = PitchPoint(50, 50)
+  private val LeftPost = 46.5
+  private val RightPost = 53.5
+  private val Crossbar = 2.44
 
-  private[football] def advance(state: CareerState, fixture: Match, detail: DetailedMatch): (DetailedMatch, Vector[AthleteAction]) =
-    val homeIndex = detail.plans.lastIndexWhere(_.teamId == fixture.home)
-    val awayIndex = detail.plans.lastIndexWhere(_.teamId == fixture.away)
-    val home = detail.plans(homeIndex)
-    val away = detail.plans(awayIndex)
-    val random = new Random(state.seed ^ fixture.id.value.hashCode.toLong ^ (detail.clock.minute.toLong << 32))
-    val players = detail.participants.map(p => p.id -> p).toMap
-    val minute = (detail.clock.minute + 15).min(90)
-    val events = Vector.newBuilder[MatchEvent]
-    val frames = Vector.newBuilder[MatchFrame]
-    val actions = Vector.newBuilder[AthleteAction]
-    var score = detail.score
+  private final case class Player(plan: MatchPlan, assignment: LineupAssignment, slot: FormationSlot,
+    role: PositionInstruction, athlete: Athlete, practiced: Boolean):
+    def id: AthleteId = assignment.athleteId
+    def team: TeamId = plan.teamId
+    def keeper: Boolean = slot.position == Position.Goalkeeper
 
-    def slot(plan: MatchPlan, assignment: LineupAssignment): FormationSlot =
-      plan.tactic.formation.slots.find(_.id == assignment.slotId).get
-
-    def role(plan: MatchPlan, assignment: LineupAssignment): PositionInstruction =
-      plan.tactic.positions.find(_.slotId == assignment.slotId).getOrElse(
-        PositionInstruction(assignment.slotId, InPossessionRole.OfferSupport, OutOfPossessionRole.MaintainShape))
-
-    def outfield(plan: MatchPlan): Vector[LineupAssignment] =
-      plan.lineup.starters.filter(a => slot(plan, a).position != Position.Goalkeeper)
-
-    def skill(plan: MatchPlan, assignment: LineupAssignment, rating: AthleteAttributes => Int): Double =
-      val athlete = players(assignment.athleteId)
-      val position = slot(plan, assignment).position
-      val familiarity = athlete.profile.positions.find(_.position == position).map(_.proficiency).getOrElse(35)
-      val practiced = state.training.exists { session =>
-        session.teamId == plan.teamId && (session.state match
-          case TrainingState.Completed(effects) => effects.exists(e => e.athleteId == athlete.id && !e.leftEarly.contains(true))
-          case _ => false) && (session.content match
-          case TrainingContent.Tactical(_, id, version, slots) =>
-            id == plan.tactic.id && version == plan.tactic.version && slots.contains(assignment.slotId)
-          case _ => false)
-      }
+    def skill(rating: AthleteAttributes => Int, minute: Int): Double =
+      val familiarity = athlete.profile.positions.find(_.position == slot.position).map(_.proficiency).getOrElse(35)
       rating(athlete.attributes) * (0.55 + athlete.condition.fitness * 0.004 - minute * 0.001) +
         familiarity * 0.12 + (if practiced then 4 else 0)
 
-    def recordFrame(clock: MatchClock, attack: MatchPlan, positions: Vector[PlayerPosition], ball: PitchPoint): Unit =
-      def toHome(point: PitchPoint): PitchPoint =
-        if attack.teamId == fixture.home then point else turn(point)
-      frames += MatchFrame(clock, homeIndex, awayIndex, toHome(ball),
-        positions.map(p => p.copy(point = toHome(p.point))))
+  private enum Movement:
+    case Run(target: PitchPoint, speed: Double)
+    case Mark(target: AthleteId, markerAt: PitchPoint, targetAt: PitchPoint, speed: Double)
 
-    // Positions are expressed in the attacking team's orientation during each exchange.
-    def exchange(
-      attack: MatchPlan, defence: MatchPlan, start: MatchClock, duelMinute: Int,
-      recovered: Option[(LineupAssignment, PitchPoint)]
-    ): Option[(LineupAssignment, PitchPoint)] =
-      val attackInstructions = attack.tactic.instructions
-      val defenceInstructions = defence.tactic.instructions
-      val passer = recovered.map(_._1).getOrElse(outfield(attack).maxBy(a => skill(attack, a, _.passing)))
-      val from = recovered.map(_._2).getOrElse(slot(attack, passer).inPossession)
-      val regroup = recovered.nonEmpty && defenceInstructions.transition.onLoss == OnLoss.Regroup
-      val attackingBase = attack.lineup.starters.map { a =>
-        val base = if a == passer then from else slot(attack, a).inPossession
-        PlayerPosition(a.athleteId, base)
-      }
-      val defendingBase = defence.lineup.starters.map { a =>
-        val base = slot(defence, a).outOfPossession
-        val shifted = if slot(defence, a).position == Position.Goalkeeper then base
-          else defensive(base, defenceInstructions.outOfPossession.block, regroup)
-        PlayerPosition(a.athleteId, turn(shifted))
-      }
-      recordFrame(start, attack, attackingBase ++ defendingBase, from)
+  private final case class PassOption(receiver: Player, target: PitchPoint, score: Double, avoided: Option[AthleteId] = None)
 
-      val targets = outfield(attack).filterNot(_ == passer).map { a =>
-        a -> attacking(slot(attack, a).inPossession, role(attack, a).inPossession, from)
-      }
-      val possession = attackInstructions.inPossession
-      val options = targets.map { case (a, target) =>
-        val onRegain = recovered.fold(0.0) { _ =>
-          attackInstructions.transition.onRegain match
-            case OnRegain.Counter => (target.x - from.x) * 0.38
-            case OnRegain.Retain => -distance(from, target) * 0.28
+  private[football] def advance(state: CareerState, fixture: Match, detail: DetailedMatch): (DetailedMatch, Vector[AthleteAction]) =
+    new Segment(state, fixture, detail).play()
+
+  private final class Segment(state: CareerState, fixture: Match, detail: DetailedMatch):
+    private val homeIndex = detail.plans.lastIndexWhere(_.teamId == fixture.home)
+    private val awayIndex = detail.plans.lastIndexWhere(_.teamId == fixture.away)
+    private val athletes = detail.participants.map(player => player.id -> player).toMap
+    private val players = Vector(detail.plans(homeIndex), detail.plans(awayIndex)).flatMap { plan =>
+      plan.lineup.starters.map { assignment =>
+        val slot = plan.tactic.formation.slots.find(_.id == assignment.slotId).get
+        val role = plan.tactic.positions.find(_.slotId == slot.id).getOrElse(
+          PositionInstruction(slot.id, InPossessionRole.OfferSupport, OutOfPossessionRole.MaintainShape))
+        val practiced = state.training.exists { session =>
+          session.teamId == plan.teamId && (session.state match
+            case TrainingState.Completed(effects) =>
+              effects.exists(e => e.athleteId == assignment.athleteId && !e.leftEarly.contains(true))
+            case _ => false) && (session.content match
+            case TrainingContent.Tactical(_, id, version, slots) =>
+              id == plan.tactic.id && version == plan.tactic.version && slots.contains(slot.id)
+            case _ => false)
         }
-        val tacticalScore = skill(attack, a, _.finishing) * 0.33 + passPreference(possession.passing, from, target) +
-          focusPreference(possession.focus, target) + onRegain
-        val person = RelationshipPerson.Player(a.athleteId)
-        val ties = state.relationships.filter(r => r.teamId == attack.teamId &&
-          r.from == RelationshipPerson.Player(passer.athleteId) && r.to == person)
-        val rival = ties.exists(_.kind match
-          case RelationshipKind.Rivalry(focus) => focus.contains(RivalryFocus.Possession)
-          case _ => false
-        )
-        val bias = (if ties.exists(_.kind == RelationshipKind.Following) then 2 else 0) - (if rival then 5 else 0)
-        PassOption(a, target, tacticalScore, bias, rival)
+        Player(plan, assignment, slot, role, athletes(assignment.athleteId), practiced)
       }
-      val best = options.maxBy(_.score)
-      val selected = options.filter(_.score >= best.score - 5).maxBy(o => o.score + o.bias)
-      val receiver = selected.receiver
-      val target = selected.target
-      if best.rival && receiver != best.receiver then
-        val teammate = best.receiver.athleteId
-        actions += AthleteAction(passer.athleteId, attack.teamId, state.at,
-          AthleteActionKind.AvoidPassingTo(fixture.id, MatchClock(duelMinute, 1), teammate, receiver.athleteId),
-          Some(RelationshipPerson.Player(teammate)))
-
-      val counterPress = recovered.nonEmpty && defenceInstructions.transition.onLoss == OnLoss.CounterPress
-      val press = counterPress || (!regroup && shouldPress(defenceInstructions.outOfPossession.pressing, target))
-      val defenders = outfield(defence).map(a => a -> defendingBase.find(_.athleteId == a.athleteId).get.point)
-      val pressingTarget = if counterPress then from else target
-      val presser =
-        if !press then None
-        else
-          val best = defenders.minBy { case (a, current) =>
-            distance(current, pressingTarget) - (if role(defence, a).outOfPossession == OutOfPossessionRole.Press then 8 else 0)
-          }
-          Option.when(distance(best._2, pressingTarget) <= 30)(best._1)
-      val retreated = defenders.map { case (a, base) =>
-        val moved =
-          if presser.contains(a) then approach(base, pressingTarget, 17)
-          else if role(defence, a).outOfPossession == OutOfPossessionRole.Cover then
-            approach(base, point(target.x + 9, target.y), 9)
-          else base
-        a -> moved
-      }
-      val (marker, markerPoint) = retreated.minBy { case (_, current) => distance(current, target) }
-      val keeper = defence.lineup.starters.find(a => slot(defence, a).position == Position.Goalkeeper).get
-      val duelClock = MatchClock(duelMinute, 1)
-      presser.foreach { a =>
-        val pressed = if counterPress then passer else receiver
-        events += MatchEvent(MatchClock(duelMinute, 0), MatchAction.Pressure(defence.teamId, a.athleteId, pressed.athleteId))
-      }
-      val attackingPositions = attackingBase.map(p => p.copy(point = targets.find(_._1.athleteId == p.athleteId).fold(p.point)(_._2)))
-      val defendingPositions = defendingBase.map(p => p.copy(point = retreated.find(_._1.athleteId == p.athleteId).fold(p.point)(_._2)))
-      val positions = attackingPositions ++ defendingPositions
-      val pressure = presser.map { a =>
-        val contact = retreated.find(_._1 == a).get._2
-        (12 - distance(contact, pressingTarget)).max(0) / 65
-      }.getOrElse(0.0)
-      val distanceCost = distance(from, target) / 240
-      val marking = ((20 - distance(markerPoint, target)).max(0) - 10) / 90
-      val chance = probability(0.73 + (skill(attack, passer, _.passing) - skill(defence, marker, _.tackling)) / 210 -
-        distanceCost - marking - pressure)
-      if random.nextDouble() < chance then
-        events += MatchEvent(duelClock, MatchAction.Progression(attack.teamId, passer.athleteId, receiver.athleteId))
-        recordFrame(duelClock, attack, positions, target)
-        events += MatchEvent(duelClock.copy(sequence = 2), MatchAction.Shot(attack.teamId, receiver.athleteId))
-        val finishing = probability(0.25 + (skill(attack, receiver, _.finishing) - skill(defence, keeper, _.goalkeeping)) / 210 +
-          (target.x - 75) / 225 - math.abs(target.y - 50) / 400)
-        if random.nextDouble() < finishing then
-          events += MatchEvent(duelClock.copy(sequence = 3), MatchAction.Goal(attack.teamId, receiver.athleteId))
-          score = if attack.teamId == fixture.home then score.copy(homeGoals = score.homeGoals + 1)
-            else score.copy(awayGoals = score.awayGoals + 1)
-        None
-      else
-        events += MatchEvent(duelClock, MatchAction.Recovery(defence.teamId, marker.athleteId))
-        recordFrame(duelClock, attack, positions, markerPoint)
-        Some(marker -> turn(markerPoint))
-
-    val (attack, defence) = if random.nextBoolean() then home -> away else away -> home
-    val recovery = exchange(attack, defence, MatchClock(minute - 2, 0), minute - 1, None)
-    recovery.foreach { recovered =>
-      exchange(defence, attack, MatchClock(minute - 1, 4), minute, Some(recovered))
     }
-    val clock = MatchClock(minute, 4)
-    if minute == 90 then events += MatchEvent(clock, MatchAction.FullTime)
-    detail.copy(clock = clock, score = score, events = detail.events ++ events.result(), frames = detail.frames ++ frames.result()) -> actions.result()
+    private val byId = players.map(p => p.id -> p).toMap
+    private val byTeam = players.groupBy(_.team)
+    private val ties = state.relationships.groupBy(r => (r.teamId, r.from, r.to))
+    private val seed = state.seed ^ fixture.id.value.hashCode.toLong
+    private val openingTeam = if new Random(seed).nextBoolean() then fixture.home else fixture.away
+    private val events = Vector.newBuilder[MatchEvent]
+    private val frames = Vector.newBuilder[MatchFrame]
+    private val actions = Vector.newBuilder[AthleteAction]
+    private var second = detail.clock.minute * 60
+    private var sequence = 0
+    private var score = detail.score
+    private val until = (second + 15 * 60).min(HalfSeconds * 2)
+    private val random = new Random(seed ^ (second.toLong * 6364136223846793005L))
+    private val saved = detail.field
+    private val previousPositions = saved.map(_.players).orElse(detail.frames.lastOption.map(_.players))
+      .getOrElse(Vector.empty).map(p => p.athleteId -> p.point).toMap
+    private val previousSlots = detail.frames.lastOption.toVector.flatMap { frame =>
+      Vector(frame.homePlan, frame.awayPlan).flatMap { index =>
+        val plan = detail.plans(index)
+        plan.lineup.starters.flatMap(a => previousPositions.get(a.athleteId).map(p => (plan.teamId, a.slotId) -> p))
+      }
+    }.toMap
+    private var positions = players.map { player =>
+      player.id -> previousPositions.getOrElse(player.id,
+        previousSlots.getOrElse((player.team, player.slot.id), orient(player.team, player.slot.outOfPossession)))
+    }.toMap
+    private val initialTeam = if second < HalfSeconds then openingTeam else other(openingTeam)
+    private var possession = saved.map(_.lastPossession).getOrElse(initialTeam)
+    private var regainedAt = saved.map(_.regainedAt).getOrElse(-60)
+    private var ball = saved.map(_.ball).getOrElse {
+      detail.frames.lastOption match
+        case Some(frame) if second != HalfSeconds => MatchBall.Loose(frame.ball)
+        case _ => MatchBall.Kickoff(initialTeam)
+    } match
+      case MatchBall.Held(id, _) if !byId.contains(id) => MatchBall.Loose(previousPositions(id))
+      case current => current
 
-  private def probability(value: Double): Double = value.max(0.05).min(0.92)
+    def play(): (DetailedMatch, Vector[AthleteAction]) =
+      while second < until do
+        second += StepSeconds
+        sequence = 0
+        step()
+        if second % 60 == 0 then recordFrame()
+        if second == HalfSeconds then
+          record(MatchAction.HalfTime)
+          ball = MatchBall.Kickoff(other(openingTeam))
+      if until == HalfSeconds * 2 then record(MatchAction.FullTime)
+      val field = Option.when(until < HalfSeconds * 2)(MatchField(playerPositions, ball, possession, regainedAt))
+      detail.copy(clock = clock, score = score, events = detail.events ++ events.result(),
+        frames = detail.frames ++ frames.result(), field = field) -> actions.result()
+
+    private def other(team: TeamId): TeamId = if team == fixture.home then fixture.away else fixture.home
+    private def orient(team: TeamId, location: PitchPoint): PitchPoint =
+      if team == fixture.home then location else turn(location)
+    private def clock: MatchClock = MatchClock(second / 60, sequence, Some(second % 60))
+    private def playerPositions: Vector[PlayerPosition] = players.map(p => PlayerPosition(p.id, positions(p.id)))
+
+    private def record(action: MatchAction): Unit =
+      sequence += 1
+      events += MatchEvent(clock, action)
+
+    private def recordFrame(): Unit =
+      frames += MatchFrame(clock, homeIndex, awayIndex, ballPoint, playerPositions)
+
+    private def ballPoint: PitchPoint = ball match
+      case MatchBall.Held(id, _) => positions(id)
+      case MatchBall.Passing(_, at, _) => at
+      case MatchBall.Loose(at) => at
+      case MatchBall.Kickoff(_) => Centre
+
+    private def step(): Unit = ball match
+      case MatchBall.Kickoff(team) =>
+        kickoff(team)
+      case MatchBall.Held(id, needsControl) =>
+        val carrier = byId(id)
+        movePlayers(Some(carrier), Set(carrier.id), ballPoint)
+        playBall(carrier, needsControl)
+      case MatchBall.Passing(passer, at, target) =>
+        movePlayers(None, chasers(target, Some(passer)), target)
+        travelPass(passer, at, target)
+      case MatchBall.Loose(at) =>
+        movePlayers(None, chasers(at, None), at)
+        players.filter(p => distance(positions(p.id), at) <= 2.5)
+          .minByOption(p => distance(positions(p.id), at)).foreach { winner =>
+            takeBall(winner, needsControl = true)
+            record(MatchAction.Recovery(winner.team, winner.id))
+          }
+
+    private def kickoff(team: TeamId): Unit =
+      val taker = byTeam(team).filterNot(_.keeper).minBy(p => distance(p.slot.inPossession, Centre) -
+        p.athlete.attributes.passing * 0.12)
+      positions = players.map { p =>
+        val base = if p.team == team then p.slot.inPossession else p.slot.outOfPossession
+        p.id -> (if p.id == taker.id then Centre else orient(p.team, point(base.x.min(47), base.y)))
+      }.toMap
+      takeBall(taker, needsControl = false)
+      regainedAt = -60
+      record(MatchAction.Kickoff(team))
+      recordFrame()
+
+    private def chasers(target: PitchPoint, excluded: Option[AthleteId]): Set[AthleteId] =
+      byTeam.valuesIterator.flatMap { team =>
+        team.filterNot(p => excluded.contains(p.id)).minByOption(p => distance(positions(p.id), target)).map(_.id)
+      }.toSet
+
+    private def movePlayers(carrier: Option[Player], occupied: Set[AthleteId], target: PitchPoint): Unit =
+      val before = positions
+      val defenders = byTeam(other(possession))
+      val press = carrier.exists { p =>
+        val defence = defenders.head.plan.tactic.instructions
+        val onLoss = second - regainedAt <= 15
+        if onLoss then defence.transition.onLoss == OnLoss.CounterPress
+        else shouldPress(defence.outOfPossession.pressing, orient(defenders.head.team, before(p.id)))
+      }
+      val presser = Option.when(press)(defenders.filterNot(_.keeper).minBy { p =>
+        distance(before(p.id), target) - (if p.role.outOfPossession == OutOfPossessionRole.Press then 7 else 0)
+      }).filter(p => distance(before(p.id), target) <= 24)
+      positions = players.map { p =>
+        val from = before(p.id)
+        val speed = 3.0 + p.skill(_.pace, clock.minute) * 0.055
+        val movement =
+          if carrier.exists(_.id == p.id) then Movement.Run(from, speed)
+          else if occupied.contains(p.id) then Movement.Run(target, speed)
+          else if presser.contains(p) then Movement.Mark(carrier.get.id, from, target, speed)
+          else if p.team != possession && p.role.outOfPossession == OutOfPossessionRole.Cover && !p.keeper then
+            val opponent = byTeam(possession).filterNot(_.keeper).minBy(o => distance(from, before(o.id)))
+            val opponentAt = before(opponent.id)
+            if distance(from, opponentAt) <= 14 then Movement.Mark(opponent.id, from, opponentAt, speed * 0.8)
+            else Movement.Run(shapeTarget(p, target), speed * 0.75)
+          else Movement.Run(shapeTarget(p, target), speed * 0.75)
+        val next = movement match
+          case Movement.Run(to, rate) => approach(from, to, rate)
+          case Movement.Mark(marked, markerAt, targetAt, rate) =>
+            val gap = if carrier.exists(_.id == marked) then 1.0 else 3.0
+            val goalSide = orient(p.team, PitchPoint(0, 50))
+            approach(markerAt, approach(targetAt, goalSide, gap), rate)
+        p.id -> next
+      }.toMap
+      presser.filter(p => distance(before(p.id), target) > 6 && distance(positions(p.id), target) <= 6)
+        .foreach(p => record(MatchAction.Pressure(p.team, p.id, carrier.get.id)))
+
+    private def shapeTarget(player: Player, ballAt: PitchPoint): PitchPoint =
+      val relativeBall = orient(player.team, ballAt)
+      val instructions = player.plan.tactic.instructions
+      val slot = player.slot
+      val relative =
+        if player.keeper then
+          val base = slot.outOfPossession
+          point(base.x.min(10), 50 + (relativeBall.y - 50) * 0.12)
+        else if player.team == possession then
+          val base = attacking(slot.inPossession, player.role.inPossession, relativeBall)
+          point(base.x + (relativeBall.x - 50) * 0.38, base.y)
+        else
+          val regrouping = second - regainedAt <= 15 && instructions.transition.onLoss == OnLoss.Regroup
+          val base = defensive(slot.outOfPossession, instructions.outOfPossession.block, regrouping)
+          point(base.x + (relativeBall.x - 50) * 0.30, base.y + (relativeBall.y - base.y) * 0.13)
+      orient(player.team, relative)
+
+    private def takeBall(player: Player, needsControl: Boolean): Unit =
+      if player.team != possession then
+        possession = player.team
+        regainedAt = second
+      ball = MatchBall.Held(player.id, needsControl)
+
+    private def playBall(player: Player, needsControl: Boolean): Unit =
+      val from = positions(player.id)
+      val defenders = byTeam(other(player.team))
+      val marker = defenders.minBy(p => distance(positions(p.id), from))
+      val gap = distance(positions(marker.id), from)
+      val tackle = (0.16 + (marker.skill(_.tackling, clock.minute) - player.skill(_.positioning, clock.minute)) / 260)
+        .max(0.04).min(0.45)
+      if gap < 3.5 && random.nextDouble() < tackle then
+        takeBall(marker, needsControl = true)
+        record(MatchAction.Recovery(marker.team, marker.id))
+      else if needsControl then
+        takeBall(player, needsControl = false)
+        record(MatchAction.Stop(player.team, player.id))
+      else
+        val relative = orient(player.team, from)
+        val angleCost = math.abs(relative.y - 50)
+        val shootingPosition = relative.x >= 78 && angleCost <= 24
+        val willingness = 0.22 + (relative.x - 78) / 45 + player.skill(_.finishing, clock.minute) / 260 - angleCost / 100
+        if shootingPosition && random.nextDouble() < willingness then shoot(player, from, gap)
+        else
+          val clearAhead = point(relative.x + 7, relative.y + ((50 - relative.y) * 0.13))
+          val carryTo = orient(player.team, clearAhead)
+          val openAhead = defenders.forall(p => distance(positions(p.id), carryTo) > 4.5)
+          val carryChance = player.plan.tactic.instructions.inPossession.passing match
+            case PassingStyle.Short => 0.34
+            case PassingStyle.Mixed => 0.44
+            case PassingStyle.Direct => 0.40
+          if !player.keeper && relative.x < 96 && openAhead && random.nextDouble() < carryChance then
+            carry(player, from, carryTo)
+          else pass(player, from, choosePass(player, from))
+
+    private def choosePass(player: Player, from: PitchPoint): PassOption =
+      val instructions = player.plan.tactic.instructions
+      val orientedFrom = orient(player.team, from)
+      val defenders = byTeam(other(player.team))
+      val candidates = byTeam(player.team).filterNot(p => p.id == player.id || p.keeper).map { receiver =>
+        val current = positions(receiver.id)
+        val projected = approach(current, shapeTarget(receiver, from), 5)
+        val target = orient(player.team, projected)
+        val advance = target.x - orientedFrom.x
+        val freedom = defenders.map(p => distance(positions(p.id), projected)).min.min(15)
+        val transition = if second - regainedAt > 15 then 0.0 else instructions.transition.onRegain match
+          case OnRegain.Counter => advance * 0.34
+          case OnRegain.Retain => -distance(from, projected) * 0.25
+        val score = passPreference(instructions.inPossession.passing, orientedFrom, target) +
+          focusPreference(instructions.inPossession.focus, target) + advance * 0.12 +
+          freedom * 0.52 + receiver.skill(_.finishing, clock.minute) * 0.15 + transition
+        PassOption(receiver, projected, score)
+      }
+      val best = candidates.maxBy(_.score)
+      val selected = candidates.filter(_.score >= best.score - 5).maxBy { option =>
+        val relations = relationships(player, option.receiver)
+        option.score + (if relations.contains(RelationshipKind.Following) then 2 else 0) -
+          (if rivals(relations) then 5 else 0)
+      }
+      selected.copy(avoided = Option.when(selected.receiver != best.receiver && rivals(relationships(player, best.receiver)))(best.receiver.id))
+
+    private def relationships(player: Player, receiver: Player): Vector[RelationshipKind] =
+      ties.getOrElse((player.team, RelationshipPerson.Player(player.id), RelationshipPerson.Player(receiver.id)),
+        Vector.empty).map(_.kind)
+
+    private def rivals(relations: Vector[RelationshipKind]): Boolean = relations.exists {
+      case RelationshipKind.Rivalry(focus) => focus.contains(RivalryFocus.Possession)
+      case _ => false
+    }
+
+    private def carry(player: Player, from: PitchPoint, to: PitchPoint): Unit =
+      val length = distance(from, to)
+      val direction = PitchDirection((to.x - from.x) / length, (to.y - from.y) / length)
+      positions = positions.updated(player.id, approach(from, to, 3.3 + player.skill(_.pace, clock.minute) / 28))
+      record(MatchAction.Carry(player.team, player.id, direction))
+
+    private def pass(player: Player, from: PitchPoint, selected: PassOption): Unit =
+      val ability = player.skill(_.passing, clock.minute)
+      val error = (100 - ability).max(10) / 42 + distance(from, selected.target) / 65
+      val target = point(selected.target.x + random.nextGaussian() * error,
+        selected.target.y + random.nextGaussian() * error)
+      ball = MatchBall.Passing(player.id, from, target)
+      record(MatchAction.Pass(player.team, player.id, target))
+      selected.avoided.foreach { teammate =>
+        actions += AthleteAction(player.id, player.team, state.at,
+          AthleteActionKind.AvoidPassingTo(fixture.id, clock, teammate, selected.receiver.id),
+          Some(RelationshipPerson.Player(teammate)))
+      }
+
+    private def travelPass(passer: AthleteId, at: PitchPoint, target: PitchPoint): Unit =
+      val next = approach(at, target, 28)
+      val defenders = byTeam(other(possession))
+      val marker = defenders.minBy(p => segmentDistance(positions(p.id), at, next))
+      val gap = segmentDistance(positions(marker.id), at, next)
+      val intercept = (0.30 + marker.skill(_.tackling, clock.minute) / 180 - gap * 0.10).max(0.05)
+      if gap <= 3.2 && random.nextDouble() < intercept then
+        takeBall(marker, needsControl = true)
+        record(MatchAction.Recovery(marker.team, marker.id))
+      else if next != target then ball = MatchBall.Passing(passer, next, target)
+      else
+        val receiver = players.filterNot(_.id == passer).minBy(p => distance(positions(p.id), target))
+        if distance(positions(receiver.id), target) <= 4 then
+          val attacking = receiver.team == possession
+          takeBall(receiver, needsControl = true)
+          if attacking then record(MatchAction.Progression(receiver.team, passer, receiver.id))
+          else record(MatchAction.Recovery(receiver.team, receiver.id))
+        else ball = MatchBall.Loose(target)
+
+    private def shoot(player: Player, from: PitchPoint, pressure: Double): Unit =
+      val defending = other(player.team)
+      val keeper = byTeam(defending).find(_.keeper).get
+      val relative = orient(player.team, from)
+      val ability = player.skill(_.finishing, clock.minute)
+      val spread = (108 - ability).max(15) / 33 + (100 - relative.x) / 25 + (5 - pressure).max(0) / 3
+      val aim = if orient(player.team, positions(keeper.id)).y >= 50 then 47.7 else 52.3
+      val target = orient(player.team, PitchPoint(100, aim + random.nextGaussian() * spread))
+      val height = (1.0 + random.nextGaussian() * spread * 0.43).max(0)
+      record(MatchAction.Shoot(player.team, player.id, ShotTarget(target.x, target.y, height)))
+      recordFrame()
+      val onTarget = target.y >= LeftPost && target.y <= RightPost && height <= Crossbar
+      val keeperPoint = positions(keeper.id)
+      val save = (0.52 + keeper.skill(_.goalkeeping, clock.minute) / 225 -
+        math.abs(keeperPoint.y - target.y) / 11 - height / 12).max(0.12).min(0.88)
+      if onTarget && random.nextDouble() >= save then
+        score = if player.team == fixture.home then score.copy(homeGoals = score.homeGoals + 1)
+          else score.copy(awayGoals = score.awayGoals + 1)
+        record(MatchAction.Goal(player.team, player.id))
+        ball = MatchBall.Kickoff(defending)
+      else
+        if !onTarget then positions = positions.updated(keeper.id, orient(defending, PitchPoint(6, 50)))
+        takeBall(keeper, needsControl = false)
+        if onTarget then record(MatchAction.Recovery(keeper.team, keeper.id))
+
+  private def segmentDistance(point: PitchPoint, from: PitchPoint, to: PitchPoint): Double =
+    val dx = to.x - from.x
+    val dy = to.y - from.y
+    val length = dx * dx + dy * dy
+    if length == 0 then distance(point, from)
+    else
+      val fraction = (((point.x - from.x) * dx + (point.y - from.y) * dy) / length).max(0).min(1)
+      distance(point, PitchPoint(from.x + dx * fraction, from.y + dy * fraction))

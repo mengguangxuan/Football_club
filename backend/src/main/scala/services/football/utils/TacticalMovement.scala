@@ -35,7 +35,7 @@ private[football] object TacticalMovement:
     val length = distance(from, to)
     val advance = to.x - from.x
     style match
-      case PassingStyle.Short => -length * 0.56 + advance * 0.10
+      case PassingStyle.Short => -length * 0.76 + advance * 0.06
       case PassingStyle.Mixed => -length * 0.24 + advance * 0.25
       case PassingStyle.Direct => -length * 0.12 + advance * 0.55
 

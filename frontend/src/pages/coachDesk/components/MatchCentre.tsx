@@ -5,7 +5,7 @@ import { ResolveMatchSummaryApi } from '../../../apis/football/ResolveMatchSumma
 import { StartMatchApi } from '../../../apis/football/StartMatchApi'
 import type { CareerState } from '../../../apis/football/objects/career'
 import type { Fixture, Lineup, MatchPlan, MatchSelection, Tactic } from '../../../apis/football/objects/match'
-import { clubGames, currentTactic, dateTime, defaultLineup, detailsOf, eventLabel, formationMarkers, live, played, playerName, replayMarkers, scoreOf, squadOf, teamName } from '../functions/football'
+import { clubGames, compareMatchClocks, currentTactic, dateTime, defaultLineup, detailsOf, eventLabel, formationMarkers, live, matchClockLabel, played, playerName, replayMarkers, scoreOf, squadOf, teamName } from '../functions/football'
 import type { Run } from '../objects/desk'
 import { Crest, Empty, PanelHeader, Pitch } from './Visuals'
 
@@ -98,7 +98,7 @@ function FixtureBoard({ state, team, fixture, tactic, lineup, busy, run, isNext,
       <div className="p-5">
         <Pitch markers={markers} ball={frame?.ball} labels={!frame} />
         {frame ? <div className="mt-3 flex items-center gap-3 text-sm text-muted">
-          <span className="w-12 font-mono text-accent">{frame.clock.minute}′</span>
+          <span className="w-12 font-mono text-accent">{matchClockLabel(frame.clock)}</span>
           <input aria-label="比赛回放帧" className="min-w-0 flex-1 accent-accent" type="range" min={0} max={frames.length - 1} value={index}
             onChange={event => setFrameIndex(Number(event.target.value))} />
           <button className="secondary" type="button" onClick={() => setFrameIndex(null)} disabled={index === frames.length - 1}>最新帧</button>
@@ -118,17 +118,16 @@ function FixtureBoard({ state, team, fixture, tactic, lineup, busy, run, isNext,
     <div className="space-y-5">
       {inPlay && currentPlan && <Substitutions state={state} fixture={fixture} plan={currentPlan} roster={matchRoster} busy={busy} run={run} />}
       <section className="panel">
-        <PanelHeader title="关键事件" description={events.length ? events.length + ' 条比赛记录' : undefined} />
+        <PanelHeader title="比赛事件" description={events.length ? events.length + ' 条比赛记录' : undefined} />
         <div className="max-h-[470px] overflow-y-auto px-5 pb-5">
           {events.length ? [...events].reverse().map((event, eventIndex) => <button type="button"
             className="flex w-full items-start gap-3 border-t border-line py-3 text-left text-sm hover:text-accent"
             key={eventIndex}
             onClick={() => {
-              const after = frames.findIndex(value => value.clock.minute > event.clock.minute ||
-                (value.clock.minute === event.clock.minute && value.clock.sequence > event.clock.sequence))
+              const after = frames.findIndex(value => compareMatchClocks(value.clock, event.clock) > 0)
               if (frames.length) setFrameIndex(after < 0 ? frames.length - 1 : Math.max(0, after - 1))
             }}>
-            <span className="w-8 shrink-0 font-mono text-accent">{event.clock.minute}′</span>
+            <span className="w-12 shrink-0 font-mono text-accent">{matchClockLabel(event.clock)}</span>
             <span className={'Goal' in event.action ? 'font-bold text-accent' : 'text-slate-200'}>{eventLabel(event.action, matchRoster, state)}</span>
           </button>) : <Empty>球场事件会在比赛推进后显示。</Empty>}
         </div>

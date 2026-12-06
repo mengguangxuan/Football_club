@@ -22,7 +22,7 @@ export interface Lineup {
   substitutes: string[]
 }
 export interface MatchSelection { tacticId: string; tacticVersion: number; lineup: Lineup }
-export interface MatchClock { minute: number; sequence: number }
+export interface MatchClock { minute: number; sequence: number; second?: number | null }
 export interface MatchPlan {
   teamId: string; coach: Appointment | null; effectiveAt: MatchClock; tactic: Tactic; lineup: Lineup
 }
@@ -38,6 +38,12 @@ export type MatchAction =
   | { Pressure: { teamId: string; presser: string; target: string } }
   | { Progression: { teamId: string; passer: string; receiver: string } }
   | { Shot: { teamId: string; athleteId: string } }
+  | { Pass: { teamId: string; passer: string; target: PitchPoint } }
+  | { Stop: { teamId: string; athleteId: string } }
+  | { Carry: { teamId: string; athleteId: string; direction: { dx: number; dy: number } } }
+  | { Shoot: { teamId: string; athleteId: string; target: PitchPoint & { z: number } } }
+  | { Kickoff: { teamId: string } }
+  | { HalfTime: Record<string, never> }
   | { Goal: { teamId: string; athleteId: string } }
   | { FullTime: Record<string, never> }
 

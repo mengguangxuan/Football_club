@@ -153,11 +153,29 @@ object FootballBackendSmoke extends IOApp.Simple:
             assert(detail.clock.minute == 90)
             assert(detail.frames.head.homePlan == 0 && detail.frames.last.homePlan == 2)
             assert(detail.substitutionsHome == 1)
+            assert(detail.frames.map(_.clock.minute).distinct.size >= 90)
+            assert(detail.events.count(_.action == MatchAction.HalfTime) == 1)
+            assert(detail.events.last.action == MatchAction.FullTime)
+            val goals = detail.events.collect { case MatchEvent(_, MatchAction.Goal(team, _)) => team }
+            assert(goals.count(_ == home) == score.homeGoals && goals.count(_ == away) == score.awayGoals)
+            val shots = detail.events.collect { case MatchEvent(_, MatchAction.Shoot(team, _, target)) => team -> target }
+            assert(shots.nonEmpty, "A full match should produce shots")
+            assert(shots.forall { case (team, target) =>
+              target.x == (if team == home then 100 else 0) && target.z >= 0
+            })
             assert(table.find(_.teamId == home).exists(row => row.played == 1 && row.goalsFor == score.homeGoals))
           case _ => throw new AssertionError("Match did not finish with replay details")
         assert(history.frames.map(_.revision) == (0L to finished.revision).toVector)
         assert(history.frames.last.state.conversations == past.state.conversations)
         assert(history.frames.find(_.revision == played.revision).contains(firstSnapshot))
+        val firstDetail = firstSnapshot.state.matches.find(_.id == fixture).get.state match
+          case MatchState.Playing(detail) => detail
+          case _ => throw new AssertionError("Expected an active match after the first segment")
+        assert(firstDetail.field.exists(_.players.size == 22))
+        assert(firstDetail.events.exists(_.clock.second.contains(5)))
+        val oldClock = Json.obj("minute" -> Json.fromInt(14), "sequence" -> Json.fromInt(1))
+        assert(oldClock.as[MatchClock] == Right(MatchClock(14, 1)))
+        assert(firstDetail.asJson.mapObject(_.remove("field")).as[DetailedMatch] == Right(firstDetail.copy(field = None)))
       }
       secondSeason = SeasonId("second-season")
       secondKickoff = start.plusSeconds(172800)

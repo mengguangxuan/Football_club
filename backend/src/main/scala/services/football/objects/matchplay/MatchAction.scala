@@ -10,6 +10,12 @@ enum MatchAction:
   case Pressure(teamId: TeamId, presser: AthleteId, target: AthleteId)
   case Progression(teamId: TeamId, passer: AthleteId, receiver: AthleteId)
   case Shot(teamId: TeamId, athleteId: AthleteId)
+  case Pass(teamId: TeamId, passer: AthleteId, target: PitchPoint)
+  case Stop(teamId: TeamId, athleteId: AthleteId)
+  case Carry(teamId: TeamId, athleteId: AthleteId, direction: PitchDirection)
+  case Shoot(teamId: TeamId, athleteId: AthleteId, target: ShotTarget)
+  case Kickoff(teamId: TeamId)
+  case HalfTime
   case Goal(teamId: TeamId, athleteId: AthleteId)
   case FullTime
 
