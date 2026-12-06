@@ -26,6 +26,7 @@ object FootballRoutes:
     APIRoute[GetWorldMessage, CareerSnapshot],
     APIRoute[GetWorldAtTimeMessage, CareerSnapshot],
     APIRoute[GetWorldHistoryMessage, CareerTimeline],
+    APIRoute[GetAthleteActionsMessage, Vector[AthleteAction]],
     APIRoute[GetMatchMessage, Match],
     APIRoute[GetStandingsMessage, Vector[Standing]]
   )

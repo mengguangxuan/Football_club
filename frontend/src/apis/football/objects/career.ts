@@ -1,3 +1,4 @@
+import type { Relationship } from './dressingRoom'
 import type { Fixture, Tactic } from './match'
 import type { Appointment, Athlete, Coach, Conversation, Membership, Team } from './squad'
 
@@ -6,7 +7,7 @@ export type TrainingContent =
   | { Tactical: { exercise: 'BuildUp' | 'Overlap' | 'CoverTransition'; tacticId: string; version: number; slots: string[] } }
 export type TrainingState =
   | { Scheduled: Record<string, never> }
-  | { Completed: { effects: { athleteId: string; fitnessBefore: number; fitnessAfter: number }[] } }
+  | { Completed: { effects: { athleteId: string; fitnessBefore: number; fitnessAfter: number; leftEarly?: boolean | null }[] } }
 export interface Training {
   id: string; teamId: string; coach: Appointment; startsAt: string; endsAt: string
   content: TrainingContent; participants: string[]; state: TrainingState
@@ -26,7 +27,7 @@ export interface CareerSetup {
 }
 export interface CareerState extends CareerSetup {
   seasons: Season[]; tactics: Tactic[]; matches: Fixture[]
-  training: Training[]; conversations: Conversation[]
+  training: Training[]; conversations: Conversation[]; relationships: Relationship[]
 }
 export interface CareerSnapshot { revision: number; state: CareerState }
 export interface CareerWrite { worldId: string; expectedRevision: number; operationId: string }

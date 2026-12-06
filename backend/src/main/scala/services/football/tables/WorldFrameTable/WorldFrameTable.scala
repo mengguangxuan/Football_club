@@ -7,7 +7,7 @@ import io.circe.syntax.*
 import java.sql.{Connection, ResultSet}
 import java.time.Instant
 import scala.util.Using
-import services.football.objects.{CareerSnapshot, CareerId}
+import services.football.objects.{AthleteAction, CareerId, CareerSnapshot, TeamId}
 import services.football.objects.apiTypes.WorldUpdate
 
 object WorldFrameTable:
@@ -62,6 +62,25 @@ object WorldFrameTable:
         val frames = Vector.newBuilder[CareerSnapshot]
         while rows.next() do frames += parse[CareerSnapshot](rows.getString(1))
         frames.result()
+      }
+    }
+  }
+
+  private val athleteActionsSql = """
+    SELECT json_extract(event.value, '$.AthleteActed.action') AS action
+    FROM football_world_frames AS frame, json_each(frame.payload, '$.events') AS event
+    WHERE frame.world_id = ? AND json_extract(event.value, '$.AthleteActed.action.teamId') = ?
+    ORDER BY frame.revision DESC, event.key DESC LIMIT 20
+    """
+
+  def athleteActions(connection: Connection, id: CareerId, team: TeamId): IO[Vector[AthleteAction]] = IO.blocking {
+    Using.resource(connection.prepareStatement(athleteActionsSql)) { statement =>
+      statement.setString(1, id.value)
+      statement.setString(2, team.value)
+      Using.resource(statement.executeQuery()) { rows =>
+        val actions = Vector.newBuilder[AthleteAction]
+        while rows.next() do actions += parse[AthleteAction](rows.getString("action"))
+        actions.result()
       }
     }
   }

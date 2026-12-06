@@ -5,7 +5,9 @@ import services.football.objects.*
 import services.football.utils.TacticalMovement.*
 
 private[football] object MatchEngine:
-  private[football] def advance(state: CareerState, fixture: Match, detail: DetailedMatch): DetailedMatch =
+  private final case class PassOption(receiver: LineupAssignment, target: PitchPoint, score: Double, bias: Int, rival: Boolean)
+
+  private[football] def advance(state: CareerState, fixture: Match, detail: DetailedMatch): (DetailedMatch, Vector[AthleteAction]) =
     val homeIndex = detail.plans.lastIndexWhere(_.teamId == fixture.home)
     val awayIndex = detail.plans.lastIndexWhere(_.teamId == fixture.away)
     val home = detail.plans(homeIndex)
@@ -15,6 +17,7 @@ private[football] object MatchEngine:
     val minute = (detail.clock.minute + 15).min(90)
     val events = Vector.newBuilder[MatchEvent]
     val frames = Vector.newBuilder[MatchFrame]
+    val actions = Vector.newBuilder[AthleteAction]
     var score = detail.score
 
     def slot(plan: MatchPlan, assignment: LineupAssignment): FormationSlot =
@@ -33,7 +36,7 @@ private[football] object MatchEngine:
       val familiarity = athlete.profile.positions.find(_.position == position).map(_.proficiency).getOrElse(35)
       val practiced = state.training.exists { session =>
         session.teamId == plan.teamId && (session.state match
-          case TrainingState.Completed(effects) => effects.exists(_.athleteId == athlete.id)
+          case TrainingState.Completed(effects) => effects.exists(e => e.athleteId == athlete.id && !e.leftEarly.contains(true))
           case _ => false) && (session.content match
           case TrainingContent.Tactical(_, id, version, slots) =>
             id == plan.tactic.id && version == plan.tactic.version && slots.contains(assignment.slotId)
@@ -74,15 +77,33 @@ private[football] object MatchEngine:
         a -> attacking(slot(attack, a).inPossession, role(attack, a).inPossession, from)
       }
       val possession = attackInstructions.inPossession
-      val (receiver, target) = targets.maxBy { case (a, target) =>
+      val options = targets.map { case (a, target) =>
         val onRegain = recovered.fold(0.0) { _ =>
           attackInstructions.transition.onRegain match
             case OnRegain.Counter => (target.x - from.x) * 0.38
             case OnRegain.Retain => -distance(from, target) * 0.28
         }
-        skill(attack, a, _.finishing) * 0.33 + passPreference(possession.passing, from, target) +
+        val tacticalScore = skill(attack, a, _.finishing) * 0.33 + passPreference(possession.passing, from, target) +
           focusPreference(possession.focus, target) + onRegain
+        val person = RelationshipPerson.Player(a.athleteId)
+        val ties = state.relationships.filter(r => r.teamId == attack.teamId &&
+          r.from == RelationshipPerson.Player(passer.athleteId) && r.to == person)
+        val rival = ties.exists(_.kind match
+          case RelationshipKind.Rivalry(focus) => focus.contains(RivalryFocus.Possession)
+          case _ => false
+        )
+        val bias = (if ties.exists(_.kind == RelationshipKind.Following) then 2 else 0) - (if rival then 5 else 0)
+        PassOption(a, target, tacticalScore, bias, rival)
       }
+      val best = options.maxBy(_.score)
+      val selected = options.filter(_.score >= best.score - 5).maxBy(o => o.score + o.bias)
+      val receiver = selected.receiver
+      val target = selected.target
+      if best.rival && receiver != best.receiver then
+        val teammate = best.receiver.athleteId
+        actions += AthleteAction(passer.athleteId, attack.teamId, state.at,
+          AthleteActionKind.AvoidPassingTo(fixture.id, MatchClock(duelMinute, 1), teammate, receiver.athleteId),
+          Some(RelationshipPerson.Player(teammate)))
 
       val counterPress = recovered.nonEmpty && defenceInstructions.transition.onLoss == OnLoss.CounterPress
       val press = counterPress || (!regroup && shouldPress(defenceInstructions.outOfPossession.pressing, target))
@@ -144,6 +165,6 @@ private[football] object MatchEngine:
     }
     val clock = MatchClock(minute, 4)
     if minute == 90 then events += MatchEvent(clock, MatchAction.FullTime)
-    detail.copy(clock = clock, score = score, events = detail.events ++ events.result(), frames = detail.frames ++ frames.result())
+    detail.copy(clock = clock, score = score, events = detail.events ++ events.result(), frames = detail.frames ++ frames.result()) -> actions.result()
 
   private def probability(value: Double): Double = value.max(0.05).min(0.92)

@@ -16,7 +16,7 @@ final case class AdvanceWorldMessage(
 ) extends APIMessage[Either[CareerError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    WorldWrites(connection, write, request)(state => TrainingRules.advance(state, target))
+    WorldWrites.withEvents(connection, write, request)(state => TrainingRules.advance(state, target))
 
 object AdvanceWorldMessage:
   given Encoder[AdvanceWorldMessage] = deriveEncoder

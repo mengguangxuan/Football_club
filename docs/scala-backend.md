@@ -23,6 +23,7 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 | 开赛，调整用人和布阵，推进详细比赛 | `StartMatchMessage`、`ChangeMatchPlanMessage`、`AdvanceMatchMessage` |
 | 直接结算一场赛果 | `ResolveMatchSummaryMessage` |
 | 调整球员归属、教练任职，记录一次谈话 | `TransferAthleteMessage`、`AppointCoachMessage`、`RecordConversationMessage` |
+| 查询近期球员行动 | `GetAthleteActionsMessage` |
 | 查询当前状态、历史帧、比赛回放和积分 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage` |
 
 创建时提供 `worldId`、`operationId` 和 `setup`。之后的写操作在 `write` 字段里传存档 ID、预期版本和本次操作 ID。例如：

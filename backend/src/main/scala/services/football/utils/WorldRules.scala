@@ -43,8 +43,8 @@ private[football] object WorldRules:
       _ <- requireThat(noOverlap(input.squads.groupBy(_.athleteId).values.map(_.map(s => s.startsAt -> s.endsAt))), "Overlapping athlete memberships")
       _ <- requireThat(noOverlap(input.appointments.groupBy(_.teamId).values.map(_.map(a => a.startsAt -> a.endsAt))), "Overlapping team appointments")
       _ <- requireThat(noOverlap(input.appointments.groupBy(_.coachId).values.map(_.map(a => a.startsAt -> a.endsAt))), "Overlapping coach appointments")
-    yield CareerState(input.at, input.seed, input.athletes, input.teams, input.coaches, input.squads,
-      input.appointments, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty)
+    yield RelationshipRules.initialize(CareerState(input.at, input.seed, input.athletes, input.teams, input.coaches, input.squads,
+      input.appointments, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty))
 
   private def unique[A](values: Vector[A]): Boolean = values.distinct.size == values.size
 

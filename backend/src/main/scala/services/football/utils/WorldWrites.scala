@@ -12,6 +12,12 @@ private[football] object WorldWrites:
   private[football] def apply(
     connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String = identity
   )(transition: CareerState => Either[CareerError, Vector[(CareerState, CareerEvent)]]): IO[Either[CareerError, WorldUpdate]] =
+    withEvents(connection, write, request, normalizeStoredRequest)(state =>
+      transition(state).map(_.map { case (after, event) => after -> Vector(event) }))
+
+  private[football] def withEvents(
+    connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String = identity
+  )(transition: CareerState => Either[CareerError, Vector[(CareerState, Vector[CareerEvent])]]): IO[Either[CareerError, WorldUpdate]] =
     if !validOperation(write.worldId, write.operationId) then IO.pure(Left(InvalidInput("Invalid world or operation ID")))
     else
       val key = request.noSpaces
@@ -44,7 +50,7 @@ private[football] object WorldWrites:
               WorldRules.setup(setup) match
                 case Left(error) => IO.pure(Left(error))
                 case Right(state) =>
-                  persist(connection, worldId, operationId, key, 0, Vector(state -> CareerEvent.Created))
+                  persist(connection, worldId, operationId, key, 0, Vector(state -> Vector(CareerEvent.Created)))
           }
       }
 
@@ -55,10 +61,10 @@ private[football] object WorldWrites:
     Either.cond(previous == current, result, Conflict("Operation ID already belongs to another request"))
 
   private def persist(connection: Connection, id: CareerId, operationId: String, key: String, first: Long,
-    steps: Vector[(CareerState, CareerEvent)]
+    steps: Vector[(CareerState, Vector[CareerEvent])]
   ): IO[Either[CareerError, WorldUpdate]] =
-    val frames = steps.zipWithIndex.map { case ((state, event), index) =>
-      CareerSnapshot(first + index, Vector(event), state)
+    val frames = steps.zipWithIndex.map { case ((state, events), index) =>
+      CareerSnapshot(first + index, events, state)
     }
     val update = WorldUpdate(id, frames.last.revision, frames.flatMap(_.events))
     WorldFrameTable.append(connection, id, frames, operationId, key, update).as(Right(update))

@@ -5,10 +5,11 @@ import type { CareerState } from '../../../apis/football/objects/career'
 import type { Athlete, Conversation } from '../../../apis/football/objects/squad'
 import { dateTime, playerName } from '../functions/football'
 import type { Run } from '../objects/desk'
+import { RoomDynamics } from './RoomDynamics'
 import { Empty, PanelHeader } from './Visuals'
 
-export function Room({ state, team, roster, busy, run }: {
-  state: CareerState; team: string; roster: Athlete[]; busy: boolean; run: Run
+export function Room({ state, team, roster, busy, run, worldId, revision }: {
+  state: CareerState; team: string; roster: Athlete[]; busy: boolean; run: Run; worldId: string; revision: number
 }) {
   const [selected, select] = useState('')
   const history = state.conversations.filter(value => value.coach.teamId === team)
@@ -18,7 +19,8 @@ export function Room({ state, team, roster, busy, run }: {
   const canTalk = roster.some(player => player.id === athleteId)
   const name = playerName(state.athletes, athleteId)
 
-  return <div className="grid items-start gap-5 lg:grid-cols-[minmax(200px,0.75fr)_minmax(0,2fr)]">
+  return <div className="space-y-5">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(200px,0.75fr)_minmax(0,2fr)]">
     <section className="panel">
       <PanelHeader title="球员" />
       <div className="max-h-[560px] space-y-1 overflow-y-auto px-3 pb-3">
@@ -31,6 +33,8 @@ export function Room({ state, team, roster, busy, run }: {
     </section>
     <ConversationPanel key={athleteId} name={name} athleteId={athleteId} team={team}
       history={history.filter(entry => entry.athleteId === athleteId)} canTalk={canTalk} busy={busy} run={run} />
+    </div>
+    <RoomDynamics state={state} team={team} worldId={worldId} revision={revision} roster={new Set(roster.map(player => player.id))} />
   </div>
 }
 

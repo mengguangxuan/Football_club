@@ -4,7 +4,7 @@ import io.circe.parser.decode
 import io.circe.syntax.*
 import java.time.{Instant, LocalDate}
 import services.football.objects.*
-import services.football.utils.{MatchEngine, TacticalMovement}
+import services.football.utils.{MatchEngine, RelationshipRules, TacticalMovement}
 
 object TacticalRegression:
   private val seeds = (1L to 48L).map(_ * 100003L)
@@ -28,6 +28,9 @@ object TacticalRegression:
     assert(receivers(PassingStyle.Short, ProgressionFocus.Left) == Set("home-left-near"))
 
     val base = PitchPoint(55, 78)
+    verifyRivalry()
+    verifyPlayingTimeConcerns()
+
     val moved = TacticalMovement.attacking(base, InPossessionRole.Overlap, PitchPoint(45, 50))
     assert(moved.x > base.x && moved.y > base.y)
     assert(TacticalMovement.defensive(base, DefensiveBlock.High, regrouping = false).x >
@@ -50,6 +53,51 @@ object TacticalRegression:
       simulate(seed, PassingStyle.Short, ProgressionFocus.Right, OnLoss.Regroup))
     assert(!regroupRuns.exists(_.events.exists(_.action.isInstanceOf[MatchAction.Pressure])))
 
+  private def verifyRivalry(): Unit =
+    val passer = AthleteId("home-carrier")
+    val rival = AthleteId("home-right-near")
+    val relationship = Relationship(TeamId("home"), RelationshipPerson.Player(passer), RelationshipPerson.Player(rival),
+      RelationshipKind.Rivalry(Vector(RivalryFocus.Possession)))
+    val comparable = seeds.flatMap { seed =>
+      simulateExchange(seed, PassingStyle.Short, ProgressionFocus.Flanks, OnLoss.Regroup, Vector(relationship))._2
+    }
+    assert(comparable.exists(_.kind match
+      case AthleteActionKind.AvoidPassingTo(_, _, teammate, instead) =>
+        teammate == rival && instead == AthleteId("home-left-near")
+      case _ => false
+    ))
+    assert(seeds.forall(seed =>
+      simulateExchange(seed, PassingStyle.Short, ProgressionFocus.Right, OnLoss.Regroup, Vector(relationship))._2.isEmpty))
+
+  private def verifyPlayingTimeConcerns(): Unit =
+    val home = TeamId("home")
+    val away = TeamId("away")
+    val at = Instant.parse("2026-08-01T12:00:00Z")
+    val coachId = CoachId("coach")
+    val athleteId = AthleteId("bench")
+    val appointment = CoachAppointment(coachId, home, at.minusSeconds(86400), None, CoachControl.Player)
+    val (detail, _) = simulateExchange(1L, PassingStyle.Mixed, ProgressionFocus.Balanced, OnLoss.Regroup, Vector.empty)
+    val first = detail.plans.head
+    val plans = detail.plans.updated(0, first.copy(coach = Some(appointment),
+      lineup = first.lineup.copy(substitutes = Vector(athleteId))))
+    val bench = detail.copy(plans = plans)
+    val matches = (1 to 3).map { i =>
+      Match(MatchId(s"match-$i"), SeasonId("season"), home, away, at.minusSeconds((3L - i) * 3600),
+        MatchState.Finished(bench.score, Some(bench)))
+    }.toVector
+    val state = CareerState(at, 1L, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector(appointment),
+      Vector.empty, Vector.empty, matches, Vector.empty, Vector.empty)
+    val (after, actions) = RelationshipRules.afterMatch(state, matches.last)
+    assert(RelationshipRules.afterMatch(state.copy(matches = matches.take(2)), matches(1))._2.isEmpty)
+    assert(actions.map(_.kind) == Vector(AthleteActionKind.RaisePlayingTimeConcern(coachId, matches.map(_.id))))
+    assert(after.relationships == Vector(Relationship(home, RelationshipPerson.Player(athleteId), RelationshipPerson.Coach(coachId),
+      RelationshipKind.PlayingTimeGrievance)))
+    val returned = bench.copy(appearances = bench.appearances + athleteId)
+    val next = matches.last.copy(id = MatchId("match-4"), kickoff = at.plusSeconds(3600),
+      state = MatchState.Finished(returned.score, Some(returned)))
+    val (reconciled, afterReturn) = RelationshipRules.afterMatch(after.copy(at = next.kickoff, matches = matches :+ next), next)
+    assert(reconciled.relationships.isEmpty && afterReturn.isEmpty)
+
   private def receivers(style: PassingStyle, focus: ProgressionFocus): Set[String] =
     seeds.flatMap { seed =>
       simulate(seed, style, focus, OnLoss.Regroup).events.collect {
@@ -58,6 +106,11 @@ object TacticalRegression:
     }.toSet
 
   private def simulate(seed: Long, style: PassingStyle, focus: ProgressionFocus, onLoss: OnLoss): DetailedMatch =
+    simulateExchange(seed, style, focus, onLoss, Vector.empty)._1
+
+  private def simulateExchange(seed: Long, style: PassingStyle, focus: ProgressionFocus, onLoss: OnLoss,
+    relationships: Vector[Relationship]
+  ): (DetailedMatch, Vector[AthleteAction]) =
     val at = Instant.parse("2026-08-01T12:00:00Z")
     val home = TeamId("home")
     val away = TeamId("away")
@@ -88,4 +141,4 @@ object TacticalRegression:
     val fixture = Match(MatchId("tactical"), SeasonId("season"), home, away, at, MatchState.Playing(initial))
     val state = CareerState(at, seed, athletes, Vector(Team(home, "Home"), Team(away, "Away")), Vector.empty,
       Vector.empty, Vector.empty, Vector.empty, Vector(tactic), Vector(fixture), Vector.empty, Vector.empty)
-    MatchEngine.advance(state, fixture, initial)
+    MatchEngine.advance(state.copy(relationships = relationships), fixture, initial)

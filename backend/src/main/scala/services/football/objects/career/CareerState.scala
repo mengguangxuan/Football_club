@@ -1,6 +1,6 @@
 package services.football.objects
 
-import io.circe.{Decoder, Encoder}
+import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
 final case class CareerState(
@@ -15,9 +15,13 @@ final case class CareerState(
   tactics: Vector[Tactic],
   matches: Vector[Match],
   training: Vector[TrainingSession],
-  conversations: Vector[CoachConversation]
+  conversations: Vector[CoachConversation],
+  relationships: Vector[Relationship] = Vector.empty
 )
 
 object CareerState:
   given Encoder[CareerState] = deriveEncoder
-  given Decoder[CareerState] = deriveDecoder
+  given Decoder[CareerState] = deriveDecoder[CareerState].prepare { cursor =>
+    if cursor.downField("relationships").succeeded then cursor
+    else cursor.withFocus(_.mapObject(_.add("relationships", Json.arr())))
+  }

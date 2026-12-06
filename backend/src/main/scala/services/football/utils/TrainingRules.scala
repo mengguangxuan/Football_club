@@ -22,7 +22,7 @@ private[football] object TrainingRules:
           requireThat(slots.nonEmpty && state.tactics.exists(t => t.id == tactic && t.version == version && slots.subsetOf(t.formation.slots.map(_.id).toSet)), "Unknown tactic, version or slots")
     yield state.copy(training = state.training :+ TrainingSession(id, team, appointment, starts, ends, content, participants, TrainingState.Scheduled))
 
-  private[football] def advance(state: CareerState, target: Instant): Either[CareerError, Vector[(CareerState, CareerEvent)]] =
+  private[football] def advance(state: CareerState, target: Instant): Either[CareerError, Vector[(CareerState, Vector[CareerEvent])]] =
     val dueFixture = state.matches.filter(m => m.state == MatchState.Scheduled && !m.kickoff.isAfter(target))
       .map(_.kickoff).minOption
     for
@@ -32,26 +32,29 @@ private[football] object TrainingRules:
     yield
       val sessions = state.training.filter(t => t.state == TrainingState.Scheduled && !t.endsAt.isAfter(target))
         .sortBy(t => (t.endsAt, t.id.value))
-      val history = sessions.foldLeft(Vector.empty[(CareerState, CareerEvent)]) { (frames, session) =>
+      val history = sessions.foldLeft(Vector.empty[(CareerState, Vector[CareerEvent])]) { (frames, session) =>
         val previous = frames.lastOption.map(_._1).getOrElse(state)
-        frames :+ (complete(previous, session) -> CareerEvent.TrainingCompleted(session.id))
+        val prepared = RelationshipRules.establish(previous, session.teamId)
+        val departure = RelationshipRules.onTraining(prepared, session)
+        val events = Vector(CareerEvent.TrainingCompleted(session.id)) ++
+          RelationshipRules.changes(previous, prepared) ++ departure.map(CareerEvent.AthleteActed.apply)
+        frames :+ (complete(prepared, session, departure.map(_.athleteId)) -> events)
       }
       val latest = history.lastOption.map(_._1).getOrElse(state)
       if latest.at == target then history
-      else history :+ (latest.copy(at = target) -> CareerEvent.CalendarAdvanced)
+      else history :+ (latest.copy(at = target) -> Vector(CareerEvent.CalendarAdvanced))
 
-  private def complete(state: CareerState, session: TrainingSession): CareerState =
+  private def complete(state: CareerState, session: TrainingSession, departed: Option[AthleteId]): CareerState =
     val adjustment = session.content match
       case TrainingContent.Foundation(FoundationExercise.Recovery) => 14
       case TrainingContent.Foundation(FoundationExercise.Conditioning) => -12
       case TrainingContent.Foundation(FoundationExercise.Technique) => -5
       case TrainingContent.Tactical(_, _, _, _) => -7
     val effects = state.athletes.collect {
-      case player if session.participants.contains(player.id) &&
-          member(state, session.teamId, player.id, session.startsAt) &&
-          member(state, session.teamId, player.id, session.endsAt) && available(player, session.startsAt) =>
+      case player if RelationshipRules.takesPart(state, session, player) =>
         val before = player.condition.fitness
-        TrainingEffect(player.id, before, (before + adjustment).max(0).min(100))
+        val applied = if departed.contains(player.id) then adjustment / 2 else adjustment
+        TrainingEffect(player.id, before, (before + applied).max(0).min(100), Option.when(departed.contains(player.id))(true))
     }
     val fitness = effects.map(effect => effect.athleteId -> effect.fitnessAfter).toMap
     val athletes = state.athletes.map { player =>

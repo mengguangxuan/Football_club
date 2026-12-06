@@ -49,7 +49,11 @@ object FootballBackendSmoke extends IOApp.Simple:
       }
 
     def write(update: WorldUpdate, operation: String): WorldWrite = WorldWrite(world, update.revision, operation)
-    val homeRoster = roster(home)
+    val homeRoster = roster(home).zipWithIndex.map {
+      case (player, 5) => player.copy(attributes = player.attributes.copy(passing = 85), condition = AthleteCondition(60, None))
+      case (player, 6) => player.copy(attributes = player.attributes.copy(passing = 84))
+      case (player, _) => player
+    }
     val awayRoster = roster(away)
     val athletes = homeRoster ++ awayRoster
     val board = TeamBoard("Chairperson", BoardAmbition.AvoidRelegation)
@@ -84,7 +88,7 @@ object FootballBackendSmoke extends IOApp.Simple:
         ScheduleMatchMessage(write(saved, "fixture"), fixture, season, home, away, kickoff))
       trained <- send[ScheduleTrainingMessage, WorldUpdate]("scheduletraining",
         ScheduleTrainingMessage(write(scheduled, "training"), trainingId, home, start.plusSeconds(60),
-          start.plusSeconds(1800), TrainingContent.Foundation(FoundationExercise.Recovery), Set(substitute)))
+          start.plusSeconds(1800), TrainingContent.Foundation(FoundationExercise.Recovery), Set(substitute, homeRoster(5).id, homeRoster(6).id)))
       _ <- reject("advanceworld", AdvanceWorldMessage(write(scheduled, "stale"), kickoff), 409)
       recorded <- send[RecordConversationMessage, WorldUpdate]("recordconversation",
         RecordConversationMessage(write(trained, "conversation"), home, homeRoster.head.id, playerStatement, coachReply))
@@ -94,12 +98,22 @@ object FootballBackendSmoke extends IOApp.Simple:
       duplicate <- send[TalkToPlayerMessage, WorldUpdate]("talktoplayer", question)
       reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(chatted, "calendar"), kickoff))
       past <- send[GetWorldAtTimeMessage, CareerSnapshot]("getworldattime", GetWorldAtTimeMessage(world, start.plusSeconds(1800)))
+      actions <- send[GetAthleteActionsMessage, Vector[AthleteAction]]("getathleteactions", GetAthleteActionsMessage(world, home))
+      awayActions <- send[GetAthleteActionsMessage, Vector[AthleteAction]]("getathleteactions", GetAthleteActionsMessage(world, away))
       _ <- IO {
         assert(reached.revision == chatted.revision + 2)
         assert(chatted == duplicate && past.state.conversations.size == 2)
         assert(past.state.teams == setup.teams)
         assert(Team(away, "Away").asJson.hcursor.downField("board").failed)
         assert(past.state.athletes.find(_.id == substitute).exists(_.condition.fitness == 94))
+        assert(past.state.athletes.find(_.id == homeRoster(5).id).exists(_.condition.fitness == 67))
+        assert(past.state.relationships.exists(r => r.from == RelationshipPerson.Player(homeRoster(5).id) &&
+          r.to == RelationshipPerson.Player(homeRoster(6).id) && r.kind.isInstanceOf[RelationshipKind.Rivalry]))
+        val legacyState = past.state.asJson.mapObject(_.remove("relationships"))
+        assert(legacyState.as[CareerState] == Right(past.state.copy(relationships = Vector.empty)))
+        assert(actions == Vector(AthleteAction(homeRoster(5).id, home, start.plusSeconds(930),
+          AthleteActionKind.LeaveTrainingEarly(trainingId), Some(RelationshipPerson.Player(homeRoster(6).id)))))
+        assert(awayActions.isEmpty && past.events.contains(CareerEvent.AthleteActed(actions.head)))
         val conversation = past.state.conversations.head
         assert(conversation.playerStatement == playerStatement && conversation.coachReply == coachReply)
         assert(conversation.coach.coachId == coach && conversation.at == start)
