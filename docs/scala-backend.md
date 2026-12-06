@@ -51,11 +51,16 @@ Scala 领域层将执教存档的状态和历史称为 `CareerState`、`CareerSn
 {
   "inPossession": { "passing": "Short", "focus": "Right" },
   "outOfPossession": { "block": "Mid", "pressing": "WideReception" },
-  "transition": { "onRegain": "Counter", "onLoss": "Regroup" }
+  "transition": { "onRegain": "Counter", "onLoss": "Regroup" },
+  "mentality": "Balanced",
+  "width": "Standard",
+  "adaptToScore": true
 }
 ```
 
 同一槽位可以分别指定有球和无球职责。例如 `{"slotId":"rb","inPossession":"Overlap","outOfPossession":"Cover"}`。有球与无球各有基准站位，回放记录该回合角色实际移动后的坐标。逼抢会产生 `Pressure` 事件。夺回球权后会尝试一段转换，对手此时应用丢球后的指令。
+
+`mentality` 控制阵线推进和处理球时承担的风险，`width` 控制左右站位间距。启用 `adaptToScore` 后，越接近终场，落后时越主动，领先时越保守。缺省为平衡心态、标准宽度、关闭比分调整。传球会预判接球者移动，并比较防守者和球到达传球线路的时间。无球队员按职责提供接应、逼抢或补位。[Google Research Football 代码来源与许可](licenses/google-research-football.md)
 
 旧战术数据读取时会映射为新结构。例如原来的 `Wide` 读取为混合传球与偏重两翼，原来的 `HighPress` 读取为高位阵线与接球时逼抢。旧的单项位置职责也有对应映射。既有比赛回放使用此前已保存的事件和坐标。
 

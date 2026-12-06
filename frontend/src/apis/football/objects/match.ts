@@ -14,6 +14,9 @@ export interface Tactic {
     inPossession: { passing: 'Short' | 'Mixed' | 'Direct'; focus: 'Balanced' | 'Left' | 'Centre' | 'Right' | 'Flanks' }
     outOfPossession: { block: 'High' | 'Mid' | 'Low'; pressing: 'OnReception' | 'WideReception' | 'HoldShape' }
     transition: { onRegain: 'Counter' | 'Retain'; onLoss: 'CounterPress' | 'Regroup' }
+    mentality?: 'Cautious' | 'Balanced' | 'Attacking' | null
+    width?: 'Narrow' | 'Standard' | 'Wide' | null
+    adaptToScore?: boolean | null
   }
   positions: { slotId: string; inPossession: InPossessionRole; outOfPossession: OutOfPossessionRole }[]
 }

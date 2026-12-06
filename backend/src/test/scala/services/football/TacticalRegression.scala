@@ -4,7 +4,7 @@ import io.circe.parser.decode
 import io.circe.syntax.*
 import java.time.{Instant, LocalDate}
 import services.football.objects.*
-import services.football.utils.{MatchEngine, RelationshipRules, TacticalMovement}
+import services.football.utils.{CoachTactics, MatchEngine, RelationshipRules, TacticalMovement}
 
 object TacticalRegression:
   private val seeds = (1L to 48L).map(_ * 100003L)
@@ -22,11 +22,13 @@ object TacticalRegression:
       Right(PositionInstruction("rb", InPossessionRole.OfferSupport, OutOfPossessionRole.Cover)))
     assert(decode[TeamInstructions](
       """{"inPossession":null,"buildUp":"Wide","defence":"HighPress","transition":"Counter"}""").isLeft)
+    verifyCoachTactics(expected)
 
     val shortRight = passTargets(PassingStyle.Short, ProgressionFocus.Right)
     val directRight = passTargets(PassingStyle.Direct, ProgressionFocus.Right)
     val shortLeft = passTargets(PassingStyle.Short, ProgressionFocus.Left)
-    assert(shortRight.nonEmpty && directRight.nonEmpty && shortLeft.nonEmpty)
+    assert(shortRight.nonEmpty && directRight.nonEmpty && shortLeft.nonEmpty,
+      s"Expected early pass targets for each plan: short right ${shortRight.size}, direct right ${directRight.size}, short left ${shortLeft.size}")
     assert(mean(shortRight.map(_.y)) > 60 && mean(shortLeft.map(_.y)) < 40, "Pass targets should favor the chosen flank")
     val directDepth = mean(directRight.map(_.x))
     val shortDepth = mean(shortRight.map(_.x))
@@ -58,12 +60,35 @@ object TacticalRegression:
     val regroupRuns = seeds.map(seed =>
       simulate(seed, PassingStyle.Short, ProgressionFocus.Right, OnLoss.Regroup))
     assert(!regroupRuns.exists(_.events.exists(_.action.isInstanceOf[MatchAction.Pressure])), "Regroup with HoldShape should avoid pressing")
-    assert(transitionRuns.exists(_.events.exists(_.action.isInstanceOf[MatchAction.Carry])))
-    assert(transitionRuns.exists(_.events.exists(_.action.isInstanceOf[MatchAction.Stop])))
+    assert(transitionRuns.exists(_.events.exists(_.action.isInstanceOf[MatchAction.Carry])), "Expected at least one carry")
+    assert(transitionRuns.exists(_.events.exists(_.action.isInstanceOf[MatchAction.Stop])), "Expected at least one stop")
     assert(transitionRuns.exists(_.events.sliding(2).exists {
       case Vector(a, b) => a.action.isInstanceOf[MatchAction.Progression] && b.action.isInstanceOf[MatchAction.Stop]
       case _ => false
     }), "A completed pass should sometimes be followed by controlling the ball")
+
+  private def verifyCoachTactics(base: TeamInstructions): Unit =
+    import CoachTactics.*
+    val oldInstructions = base.asJson.mapObject(_.remove("mentality").remove("width").remove("adaptToScore"))
+    assert(oldInstructions.as[TeamInstructions] == Right(base))
+    val fixed = base.copy(mentality = Some(Mentality.Cautious), width = Some(TeamWidth.Narrow), adaptToScore = Some(false))
+    val adaptive = fixed.copy(adaptToScore = Some(true))
+    assert(mentality(fixed, -1, 85) == mentality(fixed, 1, 85))
+    assert(mentality(adaptive, -1, 85) > mentality(adaptive, -1, 10))
+    assert(mentality(adaptive, 1, 85) < mentality(adaptive, 1, 10))
+    assert(mentality(adaptive, 0, 85) == mentality(fixed, 0, 85))
+
+    val slot = PitchPoint(55, 78)
+    val at = PitchPoint(50, 50)
+    val narrow = formationAnchor(slot, at, fixed, 0.0, attacking = true)
+    val wide = formationAnchor(slot, at, fixed.copy(width = Some(TeamWidth.Wide)), 0.0, attacking = true)
+    assert(wide.y > narrow.y)
+    assert(formationAnchor(slot, at, fixed, 0.6, attacking = true).x > narrow.x)
+
+    val target = PitchPoint(85, 50)
+    val covered = laneDanger(at, target, Vector(Runner(PitchPoint(74, 52), 7)), 28)
+    val clear = laneDanger(at, target, Vector(Runner(PitchPoint(74, 70), 7)), 28)
+    assert(covered > clear)
 
   private def verifyRivalry(): Unit =
     val passer = AthleteId("home-carrier")
@@ -71,7 +96,8 @@ object TacticalRegression:
     val relationship = Relationship(TeamId("home"), RelationshipPerson.Player(passer), RelationshipPerson.Player(rival),
       RelationshipKind.Rivalry(Vector(RivalryFocus.Possession)))
     val comparable = seeds.flatMap { seed =>
-      simulateExchange(seed, PassingStyle.Short, ProgressionFocus.Flanks, OnLoss.Regroup, Vector(relationship))._2
+      simulateExchange(seed, PassingStyle.Short, ProgressionFocus.Flanks, OnLoss.Regroup, Vector(relationship),
+        openFlanks)._2
     }
     assert(comparable.exists(_.kind match
       case AthleteActionKind.AvoidPassingTo(_, _, teammate, instead) =>
@@ -95,7 +121,8 @@ object TacticalRegression:
         initial.copy(clock = MatchClock(15, 0), field = Some(field.copy(players = positions,
           ball = MatchBall.Passing(passer, PitchPoint(42, 22), target)))))
     assert(detail.events.take(2).map(_.action) ==
-      Vector(MatchAction.Progression(home, passer, receiver), MatchAction.Stop(home, receiver)))
+      Vector(MatchAction.Progression(home, passer, receiver), MatchAction.Stop(home, receiver)),
+      s"In-flight pass should resume and be controlled: ${detail.events.take(2)}")
     assert(detail.events.take(2).map(_.clock.second) == Vector(Some(5), Some(10)))
 
   private def verifyPlayingTimeConcerns(): Unit =
@@ -143,11 +170,21 @@ object TacticalRegression:
 
   private def passTargets(style: PassingStyle, focus: ProgressionFocus): Seq[PitchPoint] =
     seeds.flatMap { seed =>
-      simulate(seed, style, focus, OnLoss.Regroup).events.collectFirst {
+      simulateExchange(seed, style, focus, OnLoss.Regroup, Vector.empty, openFlanks)._1.events.collectFirst {
         case MatchEvent(clock, MatchAction.Pass(TeamId("home"), AthleteId("home-carrier"), target))
           if clock.minute == 0 && clock.second.contains(5) => target
       }
     }
+
+  private def openFlanks(initial: DetailedMatch): DetailedMatch =
+    val away = initial.plans.last.lineup.starters.map(_.athleteId).toSet
+    val field = initial.field.get
+    val players = field.players.map { player =>
+      if away.contains(player.athleteId) then
+        player.copy(point = PitchPoint(player.point.x.max(80), 50 + (player.point.y - 50) * 0.25))
+      else player
+    }
+    initial.copy(field = Some(field.copy(players = players)))
 
   private def simulate(seed: Long, style: PassingStyle, focus: ProgressionFocus, onLoss: OnLoss): DetailedMatch =
     simulateExchange(seed, style, focus, onLoss, Vector.empty)._1

@@ -10,6 +10,8 @@ import { Empty, PanelHeader, Pitch } from './Visuals'
 type Phase = 'inPossession' | 'outOfPossession'
 type Option<T extends string> = readonly [T, string]
 const labels = {
+  mentality: [['Cautious', '稳健'], ['Balanced', '均衡'], ['Attacking', '进取']] as const,
+  width: [['Narrow', '收窄'], ['Standard', '标准'], ['Wide', '拉宽']] as const,
   passing: [['Short', '短传'], ['Mixed', '混合传球'], ['Direct', '直接向前']] as const,
   focus: [['Balanced', '均衡推进'], ['Left', '主攻左路'], ['Centre', '主攻中路'], ['Right', '主攻右路'], ['Flanks', '主攻两翼']] as const,
   block: [['High', '高位防线'], ['Mid', '中位防线'], ['Low', '低位防线']] as const,
@@ -90,6 +92,17 @@ export function Tactics({ tactic, lineup, roster, fixture, teamId, busy, run, is
     <section className="panel">
       <PanelHeader title="全队指令" />
       <div className="space-y-5 px-5 pb-5">
+        <div className="space-y-3 border-b border-line pb-4"><h3 className="eyebrow">球队部署</h3>
+          <Select label="攻防心态" value={draft.instructions.mentality ?? 'Balanced'} options={labels.mentality}
+            onChange={mentality => setDraft({ ...draft, instructions: { ...draft.instructions, mentality } })} />
+          <Select label="阵型宽度" value={draft.instructions.width ?? 'Standard'} options={labels.width}
+            onChange={width => setDraft({ ...draft, instructions: { ...draft.instructions, width } })} />
+          <label className="flex items-center gap-2 text-sm text-muted">
+            <input type="checkbox" className="size-4 accent-accent" checked={draft.instructions.adaptToScore ?? false}
+              onChange={event => setDraft({ ...draft, instructions: { ...draft.instructions, adaptToScore: event.target.checked } })} />
+            根据比分与时间调整攻防心态
+          </label>
+        </div>
         <div className="space-y-3 border-b border-line pb-4"><h3 className="eyebrow">有球阶段</h3>
           <Select label="传球方式" value={draft.instructions.inPossession.passing} options={labels.passing}
             onChange={passing => setDraft({ ...draft, instructions: { ...draft.instructions, inPossession: { ...draft.instructions.inPossession, passing } } })} />

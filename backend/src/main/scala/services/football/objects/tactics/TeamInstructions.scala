@@ -7,7 +7,10 @@ import java.util.Locale
 final case class TeamInstructions(
   inPossession: PossessionInstructions,
   outOfPossession: DefensiveInstructions,
-  transition: TransitionInstructions
+  transition: TransitionInstructions,
+  mentality: Option[Mentality] = None,
+  width: Option[TeamWidth] = None,
+  adaptToScore: Option[Boolean] = None
 )
 
 object TeamInstructions:

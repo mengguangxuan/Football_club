@@ -74,6 +74,8 @@ object FootballBackendSmoke extends IOApp.Simple:
       Vector(PositionInstruction("s10", InPossessionRole.Overlap, OutOfPossessionRole.Cover)))
     val a = selection(homeRoster)
     val b = selection(awayRoster)
+    val revised = tactic.copy(version = 2, instructions = tactic.instructions.copy(
+      mentality = Some(Mentality.Attacking), width = Some(TeamWidth.Wide), adaptToScore = Some(true)))
     val substitute = homeRoster.last.id
     val trainingId = TrainingId("recovery")
     val playerStatement = "Will I start?"
@@ -142,9 +144,10 @@ object FootballBackendSmoke extends IOApp.Simple:
         assert(firstPlayback.last.clock.minute == 15 && firstPlayback.last.clock.second.contains(0))
       }
       _ <- reject("advancematch", firstMove.copy(matchId = MatchId("other")), 409)
+      revisedWorld <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(played, "revised-tactic"), revised))
       changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), substitutes = Vector.empty)
       changed <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
-        ChangeMatchPlanMessage(write(played, "substitute"), fixture, home, a.copy(lineup = changedLineup)))
+        ChangeMatchPlanMessage(write(revisedWorld, "substitute"), fixture, home, a.copy(tacticVersion = 2, lineup = changedLineup)))
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(changed, "illegal-return"), fixture, home, a), 400)
       finished <- (2 to 6).foldLeft(IO.pure(changed)) { (previous, number) =>
         previous.flatMap(update => send[AdvanceMatchMessage, WorldUpdate]("advancematch",
@@ -166,6 +169,7 @@ object FootballBackendSmoke extends IOApp.Simple:
           case MatchState.Finished(score, Some(detail)) =>
             assert(detail.clock.minute == 90)
             assert(detail.frames.head.homePlan == 0 && detail.frames.last.homePlan == 2)
+            assert(detail.plans(2).tactic == revised)
             assert(detail.substitutionsHome == 1)
             assert(detail.frames.map(_.clock.minute).distinct.size >= 90)
             assert(detail.frames.size < allPlayback.size)

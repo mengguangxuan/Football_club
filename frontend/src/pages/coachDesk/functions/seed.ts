@@ -116,7 +116,7 @@ export const defaultTactic: Tactic = {
 
 const controlTactic: Tactic = {
   ...defaultTactic, id: opponentTacticId,
-  instructions: { ...defaultTactic.instructions, inPossession: { passing: 'Direct', focus: 'Flanks' } },
+  instructions: { ...defaultTactic.instructions, inPossession: { passing: 'Direct', focus: 'Flanks' }, adaptToScore: true },
 }
 
 const pending = new Map<string, Promise<CareerSnapshot>>()
