@@ -9,6 +9,7 @@ import java.time.Instant
 import scala.util.Using
 import services.football.objects.{AthleteAction, CareerId, CareerSnapshot, TeamId}
 import services.football.objects.apiTypes.WorldUpdate
+import services.football.tables.MatchReplayTable.MatchReplayTable
 
 object WorldFrameTable:
   private val latestSql = """
@@ -16,10 +17,11 @@ object WorldFrameTable:
     """
 
   def latest(connection: Connection, id: CareerId): IO[Option[CareerSnapshot]] = IO.blocking {
-    Using.resource(connection.prepareStatement(latestSql)) { statement =>
+    val snapshot = Using.resource(connection.prepareStatement(latestSql)) { statement =>
       statement.setString(1, id.value)
       Using.resource(statement.executeQuery())(readFrame)
     }
+    MatchReplayTable.restore(connection, id, snapshot.toVector).headOption
   }
 
   private val atRevisionSql = """
@@ -27,11 +29,12 @@ object WorldFrameTable:
     """
 
   def atRevision(connection: Connection, id: CareerId, revision: Long): IO[Option[CareerSnapshot]] = IO.blocking {
-    Using.resource(connection.prepareStatement(atRevisionSql)) { statement =>
+    val snapshot = Using.resource(connection.prepareStatement(atRevisionSql)) { statement =>
       statement.setString(1, id.value)
       statement.setLong(2, revision)
       Using.resource(statement.executeQuery())(readFrame)
     }
+    MatchReplayTable.restore(connection, id, snapshot.toVector).headOption
   }
 
   private val atTimeSql = """
@@ -41,12 +44,13 @@ object WorldFrameTable:
     """
 
   def atTime(connection: Connection, id: CareerId, at: Instant): IO[Option[CareerSnapshot]] = IO.blocking {
-    Using.resource(connection.prepareStatement(atTimeSql)) { statement =>
+    val snapshot = Using.resource(connection.prepareStatement(atTimeSql)) { statement =>
       statement.setString(1, id.value)
       statement.setLong(2, at.getEpochSecond)
       statement.setInt(3, at.getNano)
       Using.resource(statement.executeQuery())(readFrame)
     }
+    MatchReplayTable.restore(connection, id, snapshot.toVector).headOption
   }
 
   private val historySql = """
@@ -54,7 +58,7 @@ object WorldFrameTable:
     """
 
   def history(connection: Connection, id: CareerId, after: Long, limit: Int): IO[Vector[CareerSnapshot]] = IO.blocking {
-    Using.resource(connection.prepareStatement(historySql)) { statement =>
+    val snapshots = Using.resource(connection.prepareStatement(historySql)) { statement =>
       statement.setString(1, id.value)
       statement.setLong(2, after)
       statement.setInt(3, limit)
@@ -64,6 +68,7 @@ object WorldFrameTable:
         frames.result()
       }
     }
+    MatchReplayTable.restore(connection, id, snapshots)
   }
 
   private val athleteActionsSql = """
@@ -116,15 +121,15 @@ object WorldFrameTable:
         statement.setLong(2, frame.revision)
         statement.setLong(3, frame.state.at.getEpochSecond)
         statement.setInt(4, frame.state.at.getNano)
-        statement.setString(5, frame.asJson.noSpaces)
+        statement.setString(5, MatchReplayTable.strip(frame).asJson.noSpaces)
         statement.setString(6, if isLast then operationId else null)
         statement.setString(7, if isLast then requestKey else null)
         statement.setString(8, if isLast then update.asJson.noSpaces else null)
         statement.addBatch()
       }
       statement.executeBatch()
-      ()
     }
+    MatchReplayTable.append(connection, id, frames)
   }
 
   private def parse[A: Decoder](json: String): A = decode[A](json).fold(error => throw error, identity)

@@ -3,6 +3,7 @@ package services.football.tables.WorldFrameTable
 import cats.effect.IO
 import java.sql.Connection
 import scala.util.Using
+import services.football.tables.MatchReplayTable.MatchReplayTableInitializer
 
 object WorldFrameTableInitializer:
   private val initializeSql = """
@@ -31,4 +32,4 @@ object WorldFrameTableInitializer:
       statement.executeUpdate(timelineIndexSql)
       ()
     }
-  }
+  } *> MatchReplayTableInitializer.initialize(connection)
