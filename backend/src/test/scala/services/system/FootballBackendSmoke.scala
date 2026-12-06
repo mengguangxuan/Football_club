@@ -134,6 +134,13 @@ object FootballBackendSmoke extends IOApp.Simple:
       retry <- send[AdvanceMatchMessage, WorldUpdate]("advancematch", firstMove)
       _ <- IO(assert(retry == played))
       firstSnapshot <- send[GetWorldMessage, CareerSnapshot]("getworld", GetWorldMessage(world, Some(played.revision)))
+      firstPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
+        GetMatchPlaybackMessage(world, fixture, 0, 15))
+      _ <- IO {
+        assert(firstPlayback.size == 181)
+        assert(firstPlayback.head.clock.minute == 0 && firstPlayback.head.clock.second.contains(0))
+        assert(firstPlayback.last.clock.minute == 15 && firstPlayback.last.clock.second.contains(0))
+      }
       _ <- reject("advancematch", firstMove.copy(matchId = MatchId("other")), 409)
       changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), substitutes = Vector.empty)
       changed <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
@@ -144,9 +151,16 @@ object FootballBackendSmoke extends IOApp.Simple:
           AdvanceMatchMessage(write(update, s"move-$number"), fixture)))
       }
       result <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
+      laterPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
+        GetMatchPlaybackMessage(world, fixture, 15, 90))
+      allPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
+        GetMatchPlaybackMessage(world, fixture, 0, 90))
       table <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, season, None))
       history <- send[GetWorldHistoryMessage, CareerTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
       _ <- IO {
+        assert(allPlayback == firstPlayback ++ laterPlayback)
+        val seconds = allPlayback.map(frame => frame.clock.minute * 60 + frame.clock.second.getOrElse(0))
+        assert(seconds == (0 to 5400 by 5).toVector)
         services.football.TacticalRegression.verify()
         result.state match
           case MatchState.Finished(score, Some(detail)) =>
@@ -154,6 +168,7 @@ object FootballBackendSmoke extends IOApp.Simple:
             assert(detail.frames.head.homePlan == 0 && detail.frames.last.homePlan == 2)
             assert(detail.substitutionsHome == 1)
             assert(detail.frames.map(_.clock.minute).distinct.size >= 90)
+            assert(detail.frames.size < allPlayback.size)
             assert(detail.events.count(_.action == MatchAction.HalfTime) == 1)
             assert(detail.events.last.action == MatchAction.FullTime)
             val goals = detail.events.collect { case MatchEvent(_, MatchAction.Goal(team, _)) => team }

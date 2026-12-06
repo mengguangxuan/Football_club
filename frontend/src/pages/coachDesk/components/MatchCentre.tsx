@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AdvanceMatchApi } from '../../../apis/football/AdvanceMatchApi'
 import { ChangeMatchPlanApi } from '../../../apis/football/ChangeMatchPlanApi'
 import { ResolveMatchSummaryApi } from '../../../apis/football/ResolveMatchSummaryApi'
@@ -7,10 +7,11 @@ import type { CareerState } from '../../../apis/football/objects/career'
 import type { Fixture, Lineup, MatchPlan, MatchSelection, Tactic } from '../../../apis/football/objects/match'
 import { clubGames, compareMatchClocks, currentTactic, dateTime, defaultLineup, detailsOf, eventLabel, formationMarkers, live, matchClockLabel, played, playerName, replayMarkers, scoreOf, squadOf, teamName } from '../functions/football'
 import type { Run } from '../objects/desk'
+import { useMatchPlayback } from '../hooks/useMatchPlayback'
 import { Crest, Empty, PanelHeader, Pitch } from './Visuals'
 
-export function MatchCentre({ state, team, primary, tactic, lineup, busy, run, onAdvance, onEditRoster }: {
-  state: CareerState; team: string; primary?: Fixture; tactic?: Tactic; lineup?: Lineup; busy: boolean; run: Run
+export function MatchCentre({ worldId, state, team, primary, tactic, lineup, busy, run, onAdvance, onEditRoster }: {
+  worldId: string; state: CareerState; team: string; primary?: Fixture; tactic?: Tactic; lineup?: Lineup; busy: boolean; run: Run
   onAdvance: () => void; onEditRoster: () => void
 }) {
   const [chosen, setChosen] = useState(primary?.id ?? '')
@@ -29,22 +30,38 @@ export function MatchCentre({ state, team, primary, tactic, lineup, busy, run, o
         </select>
       </label>
     </section>
-    <FixtureBoard key={fixture.id} state={state} team={team} fixture={fixture} tactic={tactic}
+    <FixtureBoard key={worldId + ':' + fixture.id} worldId={worldId} state={state} team={team} fixture={fixture} tactic={tactic}
       lineup={lineup} busy={busy} run={run} onAdvance={onAdvance} onEditRoster={onEditRoster}
       isNext={fixture.id === primary?.id} />
   </div>
 }
 
-function FixtureBoard({ state, team, fixture, tactic, lineup, busy, run, isNext, onAdvance, onEditRoster }: {
-  state: CareerState; team: string; fixture: Fixture; tactic?: Tactic; lineup?: Lineup
+const playbackFrameMs = 200
+
+function FixtureBoard({ worldId, state, team, fixture, tactic, lineup, busy, run, isNext, onAdvance, onEditRoster }: {
+  worldId: string; state: CareerState; team: string; fixture: Fixture; tactic?: Tactic; lineup?: Lineup
   busy: boolean; run: Run; isNext: boolean; onAdvance: () => void; onEditRoster: () => void
 }) {
   const [frameIndex, setFrameIndex] = useState<number | null>(null)
+  const [mode, setMode] = useState<'full' | 'key'>('key')
+  const [playing, setPlaying] = useState(false)
   const details = detailsOf(fixture)
-  const score = scoreOf(fixture)
-  const frames = details?.frames ?? []
+  const events = details?.events ?? []
+  const playback = useMatchPlayback(worldId, fixture.id, details?.clock.minute ?? 0, mode === 'full')
+  const fullReplay = mode === 'full' && playback.frames.length > 0
+  const frames = fullReplay ? playback.frames : details?.frames ?? []
   const index = Math.min(frameIndex ?? frames.length - 1, frames.length - 1)
   const frame = frames[index]
+  const score = fullReplay && frame ? { homeGoals: 0, awayGoals: 0 } : scoreOf(fixture)
+  if (fullReplay && frame && score) {
+    for (const event of events) {
+      if (compareMatchClocks(event.clock, frame.clock) > 0) break
+      if ('Goal' in event.action) {
+        if (event.action.Goal.teamId === fixture.home) score.homeGoals++
+        else score.awayGoals++
+      }
+    }
+  }
   const clubRoster = squadOf(state, team)
   const inPlay = live(fixture)
   const finished = played(fixture)
@@ -53,6 +70,27 @@ function FixtureBoard({ state, team, fixture, tactic, lineup, busy, run, isNext,
   const matchRoster = details?.participants ?? state.athletes
   const canStart = nextReady && !!tactic && lineup?.starters.length === 11 &&
     !!currentTactic(state, true) && squadOf(state, fixture.home === team ? fixture.away : fixture.home).length >= 11
+
+  useEffect(() => {
+    if (!playing || !fullReplay || index >= frames.length - 1) return
+    const timer = window.setTimeout(() => {
+      setFrameIndex(index + 1)
+      if (index + 1 === frames.length - 1) setPlaying(false)
+    }, playbackFrameMs)
+    return () => window.clearTimeout(timer)
+  }, [playing, fullReplay, index, frames.length])
+
+  function selectMode(next: 'full' | 'key') {
+    if (mode === next) return
+    setMode(next)
+    setPlaying(false)
+    setFrameIndex(next === 'full' ? 0 : null)
+  }
+
+  function seek(next: number | null) {
+    setPlaying(false)
+    setFrameIndex(next)
+  }
 
   async function start() {
     if (!tactic || !lineup || !canStart) return
@@ -83,7 +121,6 @@ function FixtureBoard({ state, team, fixture, tactic, lineup, busy, run, isNext,
   const markers = frame && details ? replayMarkers(frame, details.plans, matchRoster)
     : currentPlan ? formationMarkers(currentPlan.tactic, currentPlan.lineup, matchRoster, 'inPossession')
     : tactic && lineup ? formationMarkers(tactic, lineup, clubRoster, 'inPossession') : []
-  const events = details?.events ?? []
   return <div className="grid items-start gap-5 xl:grid-cols-[1.6fr_1fr]">
     <section className="panel min-w-0">
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 rounded-t-2xl border-b border-line bg-inset px-5 py-5 text-center">
@@ -96,18 +133,41 @@ function FixtureBoard({ state, team, fixture, tactic, lineup, busy, run, isNext,
         </div>
       </div>
       <div className="p-5">
-        <Pitch markers={markers} ball={frame?.ball} labels={!frame} />
-        {frame ? <div className="mt-3 flex items-center gap-3 text-sm text-muted">
+        <Pitch markers={markers} ball={frame?.ball} labels={!frame} animate={playing} />
+        {!!details?.frames.length && <div role="group" aria-label="回放模式" className="mt-3 flex flex-wrap items-center gap-2">
+          <button type="button" aria-pressed={mode === 'full'} className={mode === 'full' ? 'primary' : 'secondary'}
+            onClick={() => selectMode('full')}>完整回放</button>
+          <button type="button" aria-pressed={mode === 'key'} className={mode === 'key' ? 'primary' : 'secondary'}
+            onClick={() => selectMode('key')}>关键帧</button>
+        </div>}
+        {mode === 'full' && playback.loading && <p className="mt-3 text-sm text-muted" role="status">正在加载比赛回放…</p>}
+        {mode === 'full' && playback.error && <div className="mt-3 flex items-center gap-2 text-sm" role="alert">
+          <span>回放加载失败。</span><button className="secondary" type="button" onClick={playback.retry}>重试</button>
+        </div>}
+        {mode === 'full' && !fullReplay && !playback.loading && !playback.error &&
+          <p className="mt-3 text-sm text-muted">这场比赛只保存了关键帧。</p>}
+        {fullReplay && playback.frames[0].clock.minute > 0 &&
+          <p className="mt-3 text-sm text-muted">完整回放从 {matchClockLabel(playback.frames[0].clock)} 开始。</p>}
+        {frame ? <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted">
+          {fullReplay && <button type="button" className="secondary" onClick={() => {
+            if (playing) setPlaying(false)
+            else {
+              if (index === frames.length - 1) setFrameIndex(0)
+              setPlaying(true)
+            }
+          }} disabled={frames.length < 2}>{playing ? '暂停' : '播放'}</button>}
           <span className="w-12 font-mono text-accent">{matchClockLabel(frame.clock)}</span>
-          <input aria-label="比赛回放帧" className="min-w-0 flex-1 accent-accent" type="range" min={0} max={frames.length - 1} value={index}
-            onChange={event => setFrameIndex(Number(event.target.value))} />
-          <button className="secondary" type="button" onClick={() => setFrameIndex(null)} disabled={index === frames.length - 1}>最新帧</button>
+          <input aria-label="比赛回放进度" className="min-w-0 flex-1 accent-accent" type="range" min={0} max={frames.length - 1} value={index}
+            onChange={event => seek(Number(event.target.value))} />
+          <button className="secondary" type="button" onClick={() => seek(null)} disabled={index === frames.length - 1}>最新帧</button>
         </div> : <p className="mt-3 text-sm text-muted">
           {finished ? '该场只结算了赛果。' : inPlay ? '推进比赛后可查看关键帧。' : '赛前站位 · 有球'}
         </p>}
         {!finished && <div className="mt-5 flex flex-wrap items-center gap-2">
-          {inPlay ? <button className="primary" disabled={busy} onClick={() => void run(
-            send => send(write => new AdvanceMatchApi({ write, matchId: fixture.id })), '已推进比赛。').then(ok => { if (ok) setFrameIndex(null) })}>推进比赛</button>
+          {inPlay ? <button className="primary" disabled={busy} onClick={() => {
+            if (mode === 'key') seek(null)
+            void run(send => send(write => new AdvanceMatchApi({ write, matchId: fixture.id })), '已推进比赛。')
+          }}>推进比赛</button>
             : nextReady ? <button className="primary" disabled={busy || !canStart} onClick={() => void start()}>开球</button>
             : isNext && <button className="primary" disabled={busy || fixture.kickoff <= state.at} onClick={onAdvance}>推进至比赛日</button>}
           {!inPlay && <button className="secondary" onClick={onEditRoster}>查看首发</button>}
@@ -124,8 +184,9 @@ function FixtureBoard({ state, team, fixture, tactic, lineup, busy, run, isNext,
             className="flex w-full items-start gap-3 border-t border-line py-3 text-left text-sm hover:text-accent"
             key={eventIndex}
             onClick={() => {
-              const after = frames.findIndex(value => compareMatchClocks(value.clock, event.clock) > 0)
-              if (frames.length) setFrameIndex(after < 0 ? frames.length - 1 : Math.max(0, after - 1))
+              const target = fullReplay ? { ...event.clock, sequence: Number.MAX_SAFE_INTEGER } : event.clock
+              const after = frames.findIndex(value => compareMatchClocks(value.clock, target) > 0)
+              if (frames.length) seek(after < 0 ? frames.length - 1 : Math.max(0, after - 1))
             }}>
             <span className="w-12 shrink-0 font-mono text-accent">{matchClockLabel(event.clock)}</span>
             <span className={'Goal' in event.action ? 'font-bold text-accent' : 'text-slate-200'}>{eventLabel(event.action, matchRoster, state)}</span>

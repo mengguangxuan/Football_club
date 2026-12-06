@@ -6,6 +6,7 @@ import java.sql.Connection
 import services.football.objects.*
 import services.football.objects.CareerError.*
 import services.football.objects.apiTypes.{WorldUpdate, WorldWrite}
+import services.football.tables.MatchPlaybackTable.MatchPlaybackTable
 import services.football.tables.WorldFrameTable.WorldFrameTable
 
 private[football] object WorldWrites:
@@ -18,6 +19,19 @@ private[football] object WorldWrites:
   private[football] def withEvents(
     connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String = identity
   )(transition: CareerState => Either[CareerError, Vector[(CareerState, Vector[CareerEvent])]]): IO[Either[CareerError, WorldUpdate]] =
+    writeChanges(connection, write, request, normalizeStoredRequest)(state =>
+      transition(state).map(_ -> ()))((_, _) => IO.unit)
+
+  private[football] def withMatchPlayback(connection: Connection, write: WorldWrite, request: Json, matchId: MatchId):
+    IO[Either[CareerError, WorldUpdate]] =
+    writeChanges(connection, write, request, identity)(state =>
+      MatchRules.advance(state, matchId).map { case (step, playback) => Vector(step) -> playback }
+    )((revision, playback) => MatchPlaybackTable.append(connection, write.worldId, matchId, revision, playback))
+
+  private def writeChanges[A](
+    connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String
+  )(transition: CareerState => Either[CareerError, (Vector[(CareerState, Vector[CareerEvent])], A)])
+   (afterPersist: (Long, A) => IO[Unit]): IO[Either[CareerError, WorldUpdate]] =
     if !validOperation(write.worldId, write.operationId) then IO.pure(Left(InvalidInput("Invalid world or operation ID")))
     else
       val key = request.noSpaces
@@ -31,7 +45,11 @@ private[football] object WorldWrites:
             case Some(frame) =>
               transition(frame.state) match
                 case Left(error) => IO.pure(Left(error))
-                case Right(steps) => persist(connection, write.worldId, write.operationId, key, frame.revision + 1, steps)
+                case Right((steps, extra)) =>
+                  persist(connection, write.worldId, write.operationId, key, frame.revision + 1, steps).flatTap {
+                    case Right(update) => afterPersist(update.revision, extra)
+                    case Left(_) => IO.unit
+                  }
           }
       }
 

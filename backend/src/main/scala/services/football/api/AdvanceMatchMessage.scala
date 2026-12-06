@@ -7,7 +7,7 @@ import io.circe.syntax.*
 import java.sql.Connection
 import services.football.objects.*
 import services.football.objects.apiTypes.{WorldUpdate, WorldWrite}
-import services.football.utils.{MatchRules, WorldWrites}
+import services.football.utils.WorldWrites
 import services.system.api.APIMessage
 
 final case class AdvanceMatchMessage(
@@ -16,7 +16,7 @@ final case class AdvanceMatchMessage(
 ) extends APIMessage[Either[CareerError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    WorldWrites.withEvents(connection, write, request)(state => MatchRules.advance(state, matchId).map(step => Vector(step)))
+    WorldWrites.withMatchPlayback(connection, write, request, matchId)
 
 object AdvanceMatchMessage:
   given Encoder[AdvanceMatchMessage] = deriveEncoder

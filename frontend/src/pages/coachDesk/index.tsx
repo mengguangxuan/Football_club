@@ -102,7 +102,7 @@ function Desk({ snapshot, worldId, busy, run, notice, dismiss, signOut }: {
         {page === 'overview' && <Overview state={state} team={team} fixture={fixture} tactic={tactic} lineup={lineup} roster={roster}
           standings={table?.key === standingsKey ? table.rows : null} standingsError={!season || (table?.key === standingsKey && table.rows === null)}
           navigate={navigate} onContinue={() => void advance()} busy={busy} />}
-        {page === 'match' && <MatchCentre state={state} team={team} primary={fixture} tactic={tactic} lineup={lineup}
+        {page === 'match' && <MatchCentre worldId={worldId} state={state} team={team} primary={fixture} tactic={tactic} lineup={lineup}
           busy={busy} run={run} onAdvance={() => void advance()} onEditRoster={() => navigate('squad')} />}
         {page === 'squad' && <Squad state={state} roster={roster} tactic={tactic} lineup={lineup}
           change={value => setDraft({ key: draftKey, lineup: value })} />}

@@ -29,7 +29,8 @@ private[football] object MatchEngine:
 
   private final case class PassOption(receiver: Player, target: PitchPoint, score: Double, avoided: Option[AthleteId] = None)
 
-  private[football] def advance(state: CareerState, fixture: Match, detail: DetailedMatch): (DetailedMatch, Vector[AthleteAction]) =
+  private[football] def advance(state: CareerState, fixture: Match, detail: DetailedMatch):
+    (DetailedMatch, Vector[AthleteAction], Vector[MatchFrame]) =
     new Segment(state, fixture, detail).play()
 
   private final class Segment(state: CareerState, fixture: Match, detail: DetailedMatch):
@@ -60,6 +61,7 @@ private[football] object MatchEngine:
     private val openingTeam = if new Random(seed).nextBoolean() then fixture.home else fixture.away
     private val events = Vector.newBuilder[MatchEvent]
     private val frames = Vector.newBuilder[MatchFrame]
+    private val playback = Vector.newBuilder[MatchFrame]
     private val actions = Vector.newBuilder[AthleteAction]
     private var second = detail.clock.minute * 60
     private var sequence = 0
@@ -90,19 +92,23 @@ private[football] object MatchEngine:
       case MatchBall.Held(id, _) if !byId.contains(id) => MatchBall.Loose(previousPositions(id))
       case current => current
 
-    def play(): (DetailedMatch, Vector[AthleteAction]) =
+    def play(): (DetailedMatch, Vector[AthleteAction], Vector[MatchFrame]) =
+      if second == 0 then playback += captureFrame()
       while second < until do
         second += StepSeconds
         sequence = 0
         step()
-        if second % 60 == 0 then recordFrame()
+        val current = captureFrame()
+        playback += current
+        if second % 60 == 0 then frames += current
         if second == HalfSeconds then
           record(MatchAction.HalfTime)
           ball = MatchBall.Kickoff(other(openingTeam))
       if until == HalfSeconds * 2 then record(MatchAction.FullTime)
       val field = Option.when(until < HalfSeconds * 2)(MatchField(playerPositions, ball, possession, regainedAt))
-      detail.copy(clock = clock, score = score, events = detail.events ++ events.result(),
-        frames = detail.frames ++ frames.result(), field = field) -> actions.result()
+      val updated = detail.copy(clock = clock, score = score, events = detail.events ++ events.result(),
+        frames = detail.frames ++ frames.result(), field = field)
+      (updated, actions.result(), playback.result())
 
     private def other(team: TeamId): TeamId = if team == fixture.home then fixture.away else fixture.home
     private def orient(team: TeamId, location: PitchPoint): PitchPoint =
@@ -114,8 +120,10 @@ private[football] object MatchEngine:
       sequence += 1
       events += MatchEvent(clock, action)
 
-    private def recordFrame(): Unit =
-      frames += MatchFrame(clock, homeIndex, awayIndex, ballPoint, playerPositions)
+    private def captureFrame(): MatchFrame =
+      MatchFrame(clock, homeIndex, awayIndex, ballPoint, playerPositions)
+
+    private def recordFrame(): Unit = frames += captureFrame()
 
     private def ballPoint: PitchPoint = ball match
       case MatchBall.Held(id, _) => positions(id)

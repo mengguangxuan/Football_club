@@ -50,13 +50,14 @@ private[football] object MatchRules:
         substitutionsAway = if isHome then detail.substitutionsAway else used + incoming.size, events = events)
       replace(state, fixture.copy(state = MatchState.Playing(revised)))
 
-  private[football] def advance(state: CareerState, id: MatchId): Either[CareerError, (CareerState, Vector[CareerEvent])] =
+  private[football] def advance(state: CareerState, id: MatchId):
+    Either[CareerError, ((CareerState, Vector[CareerEvent]), Vector[MatchFrame])] =
     for
       fixture <- find(state, id)
       detail <- current(fixture)
     yield
       val prepared = RelationshipRules.establish(RelationshipRules.establish(state, fixture.home), fixture.away)
-      val (stepped, actions) = MatchEngine.advance(prepared, fixture, detail)
+      val (stepped, actions, playback) = MatchEngine.advance(prepared, fixture, detail)
       val finished = stepped.clock.minute >= 90
       val next =
         if finished then MatchState.Finished(stepped.score, Some(stepped))
@@ -74,8 +75,9 @@ private[football] object MatchRules:
         })
       val (finalState, complaints) = if finished then RelationshipRules.afterMatch(after, fixture)
         else after -> Vector.empty[AthleteAction]
-      finalState -> (Vector(event) ++ RelationshipRules.changes(state, finalState) ++
-        (actions ++ complaints).map(CareerEvent.AthleteActed.apply))
+      val events = Vector(event) ++ RelationshipRules.changes(state, finalState) ++
+        (actions ++ complaints).map(CareerEvent.AthleteActed.apply)
+      (finalState -> events) -> playback
 
   private[football] def summary(state: CareerState, id: MatchId): Either[CareerError, CareerState] =
     ready(state, id).map { fixture =>

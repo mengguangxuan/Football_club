@@ -192,4 +192,5 @@ object TacticalRegression:
     val fixture = Match(MatchId("tactical"), SeasonId("season"), home, away, at, MatchState.Playing(initial))
     val state = CareerState(at, seed, athletes, Vector(Team(home, "Home"), Team(away, "Away")), Vector.empty,
       Vector.empty, Vector.empty, Vector.empty, Vector(tactic), Vector(fixture), Vector.empty, Vector.empty)
-    MatchEngine.advance(state.copy(relationships = relationships), fixture, initial)
+    val (detail, actions, _) = MatchEngine.advance(state.copy(relationships = relationships), fixture, initial)
+    detail -> actions
