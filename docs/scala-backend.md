@@ -104,6 +104,19 @@ sbt "runMain services.system.ImportPremierLeague data/import/premier-league-2026
 
 `StartImportedCareerMessage` 验证所选球队后，从数据库为新账号建立独立生涯。积分榜以前置积分为基数，只累加存档里的新赛果。导入器校验 20 支球队及全季 380 场的区间总量。本次使用 API-Football 的当前阵容、截至 2026 年 12 月 3 日的积分表和 openfootball 后续赛程。未来开球时间以数据源公布的时间为准，可能随现实改期。游戏能力值、球队目标和未提供的身体状态由游戏模型初始化。[阵容接口](https://www.api-football.com/news/post/how-to-get-all-data-from-a-league-with-api-football) · [积分表，维基百科，CC BY-SA 4.0](https://en.wikipedia.org/wiki/2026%E2%80%9327_Premier_League#League_table) · [赛程，openfootball](https://github.com/openfootball/football.json/blob/master/2026-27/en.1.json)
 
+## 导入引援资料
+
+`squad` 服务的 `recruitment_clubs` 和 `recruitment_roster_players` 保存西甲、意甲、德甲和法甲的球队与名单。球队记录包含联赛、赛季、球队编号和阵容采集日期。名单记录包含球员编号、姓名，以及来源有提供的年龄、位置大类和球衣号码。球员沿用英超开局所用的 `api-football-<编号>` 身份格式。后续引援查询可按赛季、联赛和球队编号关联两张表。新生涯的可选范围仍由完整开局数据决定。
+
+从 `backend/` 下载并导入，日期改为实际采集日。用同一个日期重新运行下载命令会复用已下载的阵容。
+
+```powershell
+python -B tools/download_recruitment_squads.py --date 2026-12-11 --key-file ../API_football.md
+sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-2026-2026-12-11/squads.json"
+```
+
+2026–27 赛季参赛球队取自 openfootball，阵容取自 API-Football 的当前名单接口。导入器在一个事务内按赛季和联赛更新名单，并保留采集日期较新的已导入资料。下载缓存、密钥和本地数据库按项目约定由 Git 忽略。 [参赛球队数据](https://github.com/openfootball/football.json/tree/master/2026-27) · [当前阵容接口](https://www.api-football.com/news/post/football-players-squads)
+
 ## 当前范围
 
 每次请求模拟 15 分钟。GRF 在内部逐步推进，完整回放按比赛时间每 5 秒采样一次，关键帧按分钟和进球采样。前端通过 `getmatchplayback` 按需读取追加的回放片段。GRF 事件目前显示进球队伍、球权易手及半全场。开球布阵用于初始化球员站位和角色，临场换人替换该位置对应的名单球员。球队战术指令和个体能力目前还未映射到 GRF。其他比赛可以直接结算赛果。接着登记另一届赛事即可延续存档。

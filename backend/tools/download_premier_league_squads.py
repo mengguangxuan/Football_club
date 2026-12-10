@@ -2,11 +2,10 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
-import re
 from time import sleep
 from urllib.request import Request, urlopen
+from api_football import read_key
 
 
 def main():
@@ -16,13 +15,10 @@ def main():
     root = Path(__file__).resolve().parents[1]
     cache = root / "data" / "import"
     cache.mkdir(parents=True, exist_ok=True)
-    key = os.environ.get("API_FOOTBALL_KEY", "").strip()
-    if not key and args.key_file:
-        keys = set(re.findall(r"(?i)\b[0-9a-f]{32}\b", args.key_file.read_text(encoding="utf-8-sig")))
-        if len(keys) == 1:
-            key = keys.pop()
-    if not re.fullmatch(r"(?i)[0-9a-f]{32}", key):
-        parser.error("Set API_FOOTBALL_KEY or supply a local --key-file.")
+    try:
+        key = read_key(args.key_file)
+    except ValueError as error:
+        parser.error(str(error))
     clubs = json.loads((root / "tools" / "premier_league_clubs.json").read_text(encoding="utf-8"))
 
     def download(club):

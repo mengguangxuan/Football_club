@@ -18,6 +18,8 @@ import services.career.tables.WorldFrameTable.WorldFrameTableInitializer
 import services.dressingroom.routes.DressingRoomRoutes
 import services.matches.routes.MatchRoutes
 import services.squad.routes.SquadRoutes
+import services.squad.tables.RecruitmentClubTable.RecruitmentClubTableInitializer
+import services.squad.tables.RecruitmentRosterTable.RecruitmentRosterTableInitializer
 import services.system.api.APIRoute
 import services.training.routes.TrainingRoutes
 
@@ -33,7 +35,8 @@ object Main extends IOApp:
       _ <- database.initialize(connection =>
         WorldFrameTableInitializer.initialize(connection) *> AccountTableInitializer.initialize(connection) *>
           SessionTableInitializer.initialize(connection) *> ClubCatalogTableInitializer.initialize(connection) *>
-          OpeningTableInitializer.initialize(connection))
+          OpeningTableInitializer.initialize(connection) *> RecruitmentClubTableInitializer.initialize(connection) *>
+          RecruitmentRosterTableInitializer.initialize(connection))
       _ <- server(port, database).use { http =>
         IO.println(s"Football backend listening on http://127.0.0.1:${http.getAddress.getPort}") *> IO.never[Unit]
       }

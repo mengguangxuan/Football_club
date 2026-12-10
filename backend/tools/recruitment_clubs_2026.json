@@ -1,0 +1,30 @@
+{
+  "LaLiga": [
+    [531, "Athletic Club"], [727, "CA Osasuna"], [530, "Club Atlético de Madrid"], [542, "Deportivo Alavés"],
+    [797, "Elche CF"], [529, "FC Barcelona"], [546, "Getafe CF"], [539, "Levante UD"],
+    [535, "Málaga CF"], [538, "RC Celta de Vigo"], [544, "RC Deportivo La Coruña"], [540, "RCD Espanyol de Barcelona"],
+    [728, "Rayo Vallecano de Madrid"], [543, "Real Betis Balompié"], [541, "Real Madrid CF"], [4665, "Real Racing Club de Santander"],
+    [548, "Real Sociedad de Fútbol"], [536, "Sevilla FC"], [532, "Valencia CF"], [533, "Villarreal CF"]
+  ],
+  "SerieA": [
+    [489, "AC Milan"], [1579, "AC Monza"], [502, "ACF Fiorentina"], [497, "AS Roma"],
+    [499, "Atalanta BC"], [500, "Bologna FC 1909"], [490, "Cagliari Calcio"], [895, "Como 1907"],
+    [505, "FC Internazionale Milano"], [512, "Frosinone Calcio"], [495, "Genoa CFC"], [496, "Juventus FC"],
+    [523, "Parma Calcio 1913"], [487, "SS Lazio"], [492, "SSC Napoli"], [503, "Torino FC"],
+    [867, "US Lecce"], [488, "US Sassuolo Calcio"], [494, "Udinese Calcio"], [517, "Venezia FC"]
+  ],
+  "Bundesliga": [
+    [192, "1. FC Köln"], [182, "1. FC Union Berlin"], [164, "1. FSV Mainz 05"], [168, "Bayer 04 Leverkusen"],
+    [165, "Borussia Dortmund"], [163, "Borussia Mönchengladbach"], [169, "Eintracht Frankfurt"], [170, "FC Augsburg"],
+    [157, "FC Bayern München"], [174, "FC Schalke 04"], [175, "Hamburger SV"], [173, "RB Leipzig"],
+    [160, "SC Freiburg"], [185, "SC Paderborn 07"], [1660, "SV 07 Elversberg"], [162, "SV Werder Bremen"],
+    [167, "TSG 1899 Hoffenheim"], [172, "VfB Stuttgart"]
+  ],
+  "Ligue1": [
+    [108, "AJ Auxerre"], [91, "AS Monaco FC"], [77, "Angers SCO"], [110, "ES Troyes AC"],
+    [97, "FC Lorient"], [111, "Le Havre AC"], [1298, "Le Mans FC"], [79, "Lille OSC"],
+    [84, "OGC Nice"], [80, "Olympique Lyonnais"], [81, "Olympique de Marseille"], [114, "Paris FC"],
+    [85, "Paris Saint-Germain FC"], [95, "RC Strasbourg Alsace"], [116, "Racing Club de Lens"], [106, "Stade Brestois 29"],
+    [94, "Stade Rennais FC 1901"], [96, "Toulouse FC"]
+  ]
+}
