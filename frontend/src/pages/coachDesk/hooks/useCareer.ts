@@ -3,7 +3,7 @@ import { ApiError } from '../../../apis/ApiMessage'
 import type { Account, ClubEntry } from '../../../apis/accounts/objects/account'
 import { GetWorldApi } from '../../../apis/career/GetWorldApi'
 import { openCareer } from '../functions/seed'
-import type { LoadState, Run } from '../objects/desk'
+import type { LoadState, Notice, Run } from '../objects/desk'
 
 const messageOf = (error: unknown) => error instanceof Error ? error.message : '操作未完成。'
 
@@ -12,7 +12,7 @@ export function useCareer(account: Account, club: ClubEntry, catalog: ClubEntry[
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; message: string } | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const active = useRef(false)
 
   useEffect(() => {
