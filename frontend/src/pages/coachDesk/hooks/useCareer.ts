@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../../apis/ApiMessage'
 import type { Account, ClubEntry } from '../../../apis/accounts/objects/account'
-import { GetWorldApi } from '../../../apis/football/GetWorldApi'
+import { GetWorldApi } from '../../../apis/career/GetWorldApi'
 import { openCareer } from '../functions/seed'
 import type { LoadState, Run } from '../objects/desk'
 

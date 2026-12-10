@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { GetAthleteActionsApi } from '../../../apis/football/GetAthleteActionsApi'
-import type { CareerState } from '../../../apis/football/objects/career'
-import type { AthleteActionKind, AthleteAction, PublicStatementChannel, PublicStatementStance, RelationshipKind, RelationshipPerson, RivalryFocus } from '../../../apis/football/objects/dressingRoom'
+import { GetAthleteActionsApi } from '../../../apis/dressingroom/GetAthleteActionsApi'
+import type { CareerState } from '../../../apis/career/objects/career'
+import type { AthleteActionKind, AthleteAction, PublicStatementChannel, PublicStatementStance, RelationshipKind, RelationshipPerson, RivalryFocus } from '../../../apis/dressingroom/objects/dressingRoom'
 import { dateTime, playerName } from '../functions/football'
 import { PanelHeader } from './Visuals'
 

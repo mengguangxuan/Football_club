@@ -1,4 +1,4 @@
-import type { Athlete, Appointment, Position } from './squad'
+import type { Athlete, Appointment, Position } from '../../squad/objects/squad'
 
 export interface PitchPoint { x: number; y: number }
 export interface FormationSlot {

@@ -1,4 +1,4 @@
-import type { BoardAmbition } from '../../football/objects/squad'
+import type { BoardAmbition } from '../../squad/objects/squad'
 
 export interface Account { id: string; username: string; clubId: string | null }
 export interface AccountSession { account: Account; token: string }

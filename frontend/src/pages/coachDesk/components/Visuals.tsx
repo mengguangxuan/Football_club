@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { PitchPoint } from '../../../apis/football/objects/match'
+import type { PitchPoint } from '../../../apis/matches/objects/match'
 import type { PitchMarker } from '../functions/football'
 
 const crests: Record<string, { glyph: string; color: string }> = {

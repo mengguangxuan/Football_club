@@ -1,5 +1,5 @@
 import type { ApiMessage } from '../../../apis/ApiMessage'
-import type { CareerSnapshot, CareerUpdate, CareerWrite } from '../../../apis/football/objects/career'
+import type { CareerSnapshot, CareerUpdate, CareerWrite } from '../../../apis/career/objects/career'
 
 export type DeskPage = 'overview' | 'match' | 'squad' | 'tactics' | 'training' | 'room'
 export type LoadState =

@@ -1,6 +1,7 @@
-import type { CareerState, TrainingContent } from '../../../apis/football/objects/career'
-import type { Fixture, Lineup, MatchAction, MatchClock, MatchDetails, MatchFrame, MatchPlan, PitchPoint, Tactic } from '../../../apis/football/objects/match'
-import type { Athlete, Position } from '../../../apis/football/objects/squad'
+import type { CareerState } from '../../../apis/career/objects/career'
+import type { TrainingContent } from '../../../apis/training/objects/training'
+import type { Fixture, Lineup, MatchAction, MatchClock, MatchDetails, MatchFrame, MatchPlan, PitchPoint, Tactic } from '../../../apis/matches/objects/match'
+import type { Athlete, Position } from '../../../apis/squad/objects/squad'
 import { clubTacticId, opponentTacticId } from './seed'
 
 export const dateLabel = (date: string, options?: Intl.DateTimeFormatOptions) =>

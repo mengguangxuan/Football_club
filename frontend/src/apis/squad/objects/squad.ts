@@ -27,8 +27,3 @@ export interface Appointment {
   coachId: string; teamId: string; startsAt: string; endsAt: string | null
   control: 'Player' | 'Computer'
 }
-
-export interface Conversation {
-  coach: Appointment; athleteId: string; at: string; playerStatement: string; coachReply: string
-  initiatedBy?: 'Coach' | 'Player' | null
-}

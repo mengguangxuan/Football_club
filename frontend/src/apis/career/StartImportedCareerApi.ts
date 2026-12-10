@@ -1,5 +1,5 @@
 import { ApiMessage } from '../ApiMessage'
-import type { Tactic } from './objects/match'
+import type { Tactic } from '../matches/objects/match'
 
 type Request = { tactics: Tactic[] }
 

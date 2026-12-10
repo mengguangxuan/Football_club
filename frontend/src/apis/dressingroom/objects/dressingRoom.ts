@@ -1,4 +1,5 @@
-import type { MatchClock } from './match'
+import type { MatchClock } from '../../matches/objects/match'
+import type { Appointment } from '../../squad/objects/squad'
 
 export type RelationshipPerson = { Player: { id: string } } | { Coach: { id: string } }
 export type RivalryFocus = 'Possession' | 'TacticalRole' | 'PlayingTime' | 'SetPieceDuty' | 'Leadership'
@@ -54,4 +55,9 @@ export interface AthleteAction {
   occurredAt: string
   kind: AthleteActionKind
   relatedTo?: RelationshipPerson | null
+}
+
+export interface Conversation {
+  coach: Appointment; athleteId: string; at: string; playerStatement: string; coachReply: string
+  initiatedBy?: 'Coach' | 'Player' | null
 }

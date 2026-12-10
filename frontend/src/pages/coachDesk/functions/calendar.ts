@@ -1,6 +1,6 @@
-import { AdvanceWorldApi } from '../../../apis/football/AdvanceWorldApi'
-import { ResolveMatchSummaryApi } from '../../../apis/football/ResolveMatchSummaryApi'
-import type { CareerState } from '../../../apis/football/objects/career'
+import { AdvanceWorldApi } from '../../../apis/career/AdvanceWorldApi'
+import { ResolveMatchSummaryApi } from '../../../apis/matches/ResolveMatchSummaryApi'
+import type { CareerState } from '../../../apis/career/objects/career'
 import type { Transaction } from '../objects/desk'
 
 export async function advanceCalendar(state: CareerState, team: string, target: string, send: Transaction) {

@@ -1,6 +1,6 @@
-import type { CareerState } from '../../../apis/football/objects/career'
-import type { Lineup, Tactic } from '../../../apis/football/objects/match'
-import type { Athlete } from '../../../apis/football/objects/squad'
+import type { CareerState } from '../../../apis/career/objects/career'
+import type { Lineup, Tactic } from '../../../apis/matches/objects/match'
+import type { Athlete } from '../../../apis/squad/objects/squad'
 import { formationMarkers, isAvailable, positionLabels } from '../functions/football'
 import { Empty, PanelHeader, Pitch } from './Visuals'
 

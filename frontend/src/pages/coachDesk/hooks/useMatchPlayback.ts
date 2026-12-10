@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { GetMatchPlaybackApi } from '../../../apis/football/GetMatchPlaybackApi'
-import type { MatchFrame } from '../../../apis/football/objects/match'
+import { GetMatchPlaybackApi } from '../../../apis/matches/GetMatchPlaybackApi'
+import type { MatchFrame } from '../../../apis/matches/objects/match'
 
 export function useMatchPlayback(worldId: string, matchId: string, minute: number, enabled: boolean) {
   const [cached, setCached] = useState<{ through: number; frames: MatchFrame[] }>({ through: 0, frames: [] })
