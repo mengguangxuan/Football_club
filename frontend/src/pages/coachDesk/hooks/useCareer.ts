@@ -1,14 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../../apis/ApiMessage'
-import type { Account, ClubEntry } from '../../../apis/accounts/objects/account'
 import { GetWorldApi } from '../../../apis/career/GetWorldApi'
-import { openCareer } from '../functions/seed'
+import { StartImportedCareerApi } from '../../../apis/career/StartImportedCareerApi'
+import { controlTactic, defaultTactic } from '../functions/tactics'
 import type { LoadState, Notice, Run } from '../objects/desk'
 
 const messageOf = (error: unknown) => error instanceof Error ? error.message : '操作未完成。'
 
-export function useCareer(account: Account, club: ClubEntry, catalog: ClubEntry[]) {
-  const worldId = account.id
+async function openCareer(worldId: string) {
+  const fetchWorld = () => new GetWorldApi({ worldId }).send()
+  try {
+    return await fetchWorld()
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error
+  }
+  const started = await new StartImportedCareerApi({ tactics: [defaultTactic, controlTactic] }).send()
+  return started ? fetchWorld() : null
+}
+
+export function useCareer(worldId: string) {
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -17,13 +27,12 @@ export function useCareer(account: Account, club: ClubEntry, catalog: ClubEntry[
 
   useEffect(() => {
     let current = true
-    const request = openCareer(account, club, catalog)
-    void request.then(
-      snapshot => { if (current) setLoad({ status: 'ready', snapshot }) },
+    void openCareer(worldId).then(
+      snapshot => { if (current) setLoad(snapshot ? { status: 'ready', snapshot } : { status: 'unavailable' }) },
       error => { if (current) setLoad({ status: 'error', message: messageOf(error) }) },
     )
     return () => { current = false }
-  }, [account, club, catalog, attempt])
+  }, [worldId, attempt])
 
   const run: Run = async (work, success) => {
     if (active.current || load.status !== 'ready') return false
@@ -57,7 +66,7 @@ export function useCareer(account: Account, club: ClubEntry, catalog: ClubEntry[
   }
 
   return {
-    load, busy, notice, run, worldId,
+    load, busy, notice, run,
     retry: () => { setLoad({ status: 'loading' }); setAttempt(value => value + 1) },
     dismiss: () => setNotice(null),
   }

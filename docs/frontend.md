@@ -17,9 +17,9 @@ npm run dev
 
 `src/apis/` 按后端服务分为 `accounts`、`career`、`matches`、`training`、`dressingroom` 和 `squad`。调用器放在所属服务目录，接口用到的类型放在该服务的 `objects/` 下。页面自己的状态类型仍由页面管理。`ApiMessage.ts` 和 `session.ts` 提供各服务共用的请求与会话处理。
 
-注册或登录后，首次进入的玩家从英超、西甲、意甲、德甲、法甲各四家俱乐部中选队。试玩开局会创建本联赛的四队存档、初始战术和模拟结果。再次登录直接读取该账号的 SQLite 存档。先前未关联账号的演示存档仍保留在数据库中。
+注册或登录后，选队页按英超、西甲、意甲、德甲、法甲展示目录。缺少开局数据的联赛会标为「暂未开放」。选择已开放的球队后，后端从导入数据创建生涯。
 
-本机导入真实英超数据后，英超新存档优先使用导入的 20 队开局。已有生涯继续使用创建时的数据。其他联赛以及尚未导入真实数据的部署使用试玩开局。
+本机导入真实英超数据后，英超新生涯使用导入的 20 队开局。已有生涯直接读取当前 SQLite 存档，包括此前用试玩数据创建的生涯。
 
 俱乐部名单参考各联赛的官方目录。[英超](https://www.premierleague.com/en/news/4365156) · [西甲](https://www.laliga.com/en-GB/laliga-easports/clubs) · [意甲](https://en.legaseriea.it/serie-a/standings?lang=en) · [德甲](https://www.bundesliga.com/en/bundesliga/clubs) · [法甲](https://ligue1.com/en/calendar/ligue1)
 

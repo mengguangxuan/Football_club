@@ -4,27 +4,29 @@ import cats.effect.IO
 import io.circe.{Decoder, Json}
 import io.circe.syntax.*
 import java.time.Instant
-import services.career.objects.{CareerId, CareerSetup, CareerSnapshot}
+import services.career.objects.{CareerId, CareerSetup, CareerSnapshot, CompetitionSeason, ImportedOpening, PointsRule, SeasonId}
 import services.squad.objects.{BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, Team, TeamId}
-import services.accounts.objects.{Account, ClubEntry, ClubLeague}
-import services.accounts.objects.apiTypes.AccountSession
+import services.accounts.objects.{Account, ClubLeague}
+import services.accounts.objects.apiTypes.{AccountSession, ClubOption}
 import services.accounts.routes.AccountRoutes
-import services.accounts.tables.AccountTable.AccountTableInitializer
+import services.accounts.tables.AccountTable.{AccountTable, AccountTableInitializer}
 import services.accounts.tables.ClubCatalogTable.ClubCatalogTableInitializer
 import services.accounts.tables.SessionTable.SessionTableInitializer
 import services.career.api.CreateWorldMessage
 import services.career.api.GetWorldMessage
 import services.career.routes.CareerRoutes
+import services.career.tables.OpeningTable.{OpeningTable, OpeningTableInitializer}
 
 private[system] object AccountBackendSmoke:
   private val public = AccountRoutes.publicMessages.map(route => route.name -> route).toMap
   private val secured = AccountRoutes.signedInMessages.map(route => route.name -> route).toMap
+  private val starts = CareerRoutes.signedInMessages.map(route => route.name -> route).toMap
   private val careers = CareerRoutes.apiMessages.map(route => route.name -> route).toMap
 
   private[system] def run(database: Database): IO[Unit] =
     def initialize = database.initialize(connection =>
       AccountTableInitializer.initialize(connection) *> SessionTableInitializer.initialize(connection) *>
-        ClubCatalogTableInitializer.initialize(connection))
+        ClubCatalogTableInitializer.initialize(connection) *> OpeningTableInitializer.initialize(connection))
 
     def body[A: Decoder](response: (Int, Json)): A =
       assert(response._1 == 200, response.toString)
@@ -36,6 +38,9 @@ private[system] object AccountBackendSmoke:
       database.run(connection => RouteAccess.signedIn(secured(name), input.noSpaces, Some(token), connection))
     def career(name: String, token: Option[String], input: Json) =
       database.run(connection => RouteAccess.career(careers(name), input.noSpaces, token, connection))
+    def startCareer(token: String) =
+      val input = Json.obj("tactics" -> Json.arr())
+      database.run(connection => RouteAccess.signedIn(starts("startimportedcareer"), input.noSpaces, Some(token), connection))
 
     val credential = Json.obj("username" -> "coach_test".asJson, "password" -> "fake-smoke-password".asJson)
     val choice = Json.obj("clubId" -> "man-utd".asJson, "accountId" -> "spoofed".asJson)
@@ -46,14 +51,19 @@ private[system] object AccountBackendSmoke:
     val setup = CareerSetup(at, 1, Vector.empty, Vector(Team(united, "Manchester United"), Team(arsenal, "Arsenal")),
       Vector(Coach(coach, "Test coach")), Vector.empty,
       Vector(CoachAppointment(coach, united, at, None, CoachControl.Player)))
+    val season = CompetitionSeason(SeasonId("account-smoke"), "Account smoke", at, at.plusSeconds(86400),
+      Set(united, arsenal), PointsRule(3, 1, 0))
+    val opening = ImportedOpening("account-smoke", setup, season, Vector.empty)
+    val closedClub = Json.obj("clubId" -> "barcelona".asJson)
 
     for
       _ <- initialize *> initialize
-      catalog <- open("listclubs", Json.obj()).map(body[Vector[ClubEntry]])
+      catalog <- open("listclubs", Json.obj()).map(body[Vector[ClubOption]])
       _ <- IO {
         assert(catalog.groupBy(_.league).keySet == ClubLeague.values.toSet)
         assert(catalog.size == 20 && catalog.groupBy(_.league).values.forall(_.size == 4))
         assert(catalog.find(_.id == "man-utd").exists(_.ambition == BoardAmbition.AvoidRelegation))
+        assert(catalog.forall(!_.available))
       }
       registered <- open("register", credential).map(body[AccountSession])
       world = CareerId(registered.account.id)
@@ -61,7 +71,13 @@ private[system] object AccountBackendSmoke:
       anonymous <- career("getworld", None, worldQuery)
       unchosen <- career("createworld", Some(registered.token), CreateWorldMessage(world, "start", setup).asJson)
       invalid <- account("chooseclub", registered.token, Json.obj("clubId" -> "unknown".asJson))
-      _ <- IO(assert(anonymous._1 == 401 && unchosen._1 == 403 && invalid._1 == 400))
+      unavailable <- account("chooseclub", registered.token, choice)
+      _ <- IO(assert(anonymous._1 == 401 && unchosen._1 == 403 && invalid._1 == 400 && unavailable._1 == 409))
+      _ <- database.run(connection => OpeningTable.insert(connection, opening))
+      openedCatalog <- open("listclubs", Json.obj()).map(body[Vector[ClubOption]])
+      unsupported <- account("chooseclub", registered.token, closedClub)
+      _ <- IO(assert(openedCatalog.filter(_.available).map(_.id).toSet == Set("man-utd", "arsenal") &&
+        unsupported._1 == 409))
       selected <- account("chooseclub", registered.token, choice).map(body[Account])
       changed <- account("chooseclub", registered.token, Json.obj("clubId" -> "arsenal".asJson))
       wrongTeam <- career("createworld", Some(registered.token), CreateWorldMessage(world, "wrong",
@@ -71,7 +87,10 @@ private[system] object AccountBackendSmoke:
       created <- career("createworld", Some(registered.token), CreateWorldMessage(world, "start", setup).asJson)
       _ <- IO(assert(created._1 == 200))
       other <- open("register", credential.mapObject(_.add("username", "coach_other".asJson))).map(body[AccountSession])
-      _ <- account("chooseclub", other.token, choice)
+      _ <- database.run(connection => AccountTable.selectClub(connection, other.account.id, "barcelona", None))
+      noOpening <- startCareer(other.token).map(body[Boolean])
+      recovered <- account("chooseclub", other.token, choice).map(body[Account])
+      _ <- IO(assert(!noOpening && recovered.clubId.contains("man-utd")))
       denied <- career("getworld", Some(other.token), worldQuery)
       wrongPassword <- open("login", credential.mapObject(_.add("password", "incorrect-password".asJson)))
       loggedIn <- open("login", credential).map(body[AccountSession])

@@ -3,14 +3,14 @@ package services.accounts.routes
 import io.circe.Json
 import services.accounts.api.*
 import services.accounts.objects.*
-import services.accounts.objects.apiTypes.AccountSession
+import services.accounts.objects.apiTypes.{AccountSession, ClubOption}
 import services.system.api.APIRoute
 
 object AccountRoutes:
   val publicMessages: Vector[APIRoute] = Vector(
     APIRoute.withErrors[RegisterMessage, AccountSession, AccountError](failure),
     APIRoute.withErrors[LoginMessage, AccountSession, AccountError](failure),
-    APIRoute.withErrors[ListClubsMessage, Vector[ClubEntry], AccountError](failure)
+    APIRoute.withErrors[ListClubsMessage, Vector[ClubOption], AccountError](failure)
   )
 
   val signedInMessages: Vector[APIRoute] = Vector(

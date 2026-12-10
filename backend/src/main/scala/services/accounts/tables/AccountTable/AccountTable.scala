@@ -38,12 +38,13 @@ object AccountTable:
     }
   }
 
-  private val selectClubSql = "UPDATE accounts SET club_id = ? WHERE id = ? AND club_id IS NULL"
+  private val selectClubSql = "UPDATE accounts SET club_id = ? WHERE id = ? AND club_id IS ?"
 
-  def selectClub(connection: Connection, id: String, clubId: String): IO[Boolean] = IO.blocking {
+  def selectClub(connection: Connection, id: String, clubId: String, previousClub: Option[String]): IO[Boolean] = IO.blocking {
     Using.resource(connection.prepareStatement(selectClubSql)) { statement =>
       statement.setString(1, clubId)
       statement.setString(2, id)
+      statement.setString(3, previousClub.orNull)
       statement.executeUpdate() == 1
     }
   }

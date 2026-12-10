@@ -2,7 +2,7 @@ import type { CareerState } from '../../../apis/career/objects/career'
 import type { TrainingContent } from '../../../apis/training/objects/training'
 import type { Fixture, Lineup, MatchAction, MatchClock, MatchDetails, MatchFrame, MatchPlan, PitchPoint, Tactic } from '../../../apis/matches/objects/match'
 import type { Athlete, Position } from '../../../apis/squad/objects/squad'
-import { clubTacticId, opponentTacticId } from './seed'
+import { clubTacticId, opponentTacticId } from './tactics'
 
 export const dateLabel = (date: string, options?: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', ...options }).format(new Date(date))

@@ -17,6 +17,15 @@ import services.matches.tables.MatchReplayTable.MatchReplayTable
 object WorldFrameTable:
   export WorldFrameWrites.{create, write, writeChanges, writeEvents}
 
+  private val existsSql = "SELECT 1 FROM football_world_frames WHERE world_id = ? LIMIT 1"
+
+  def exists(connection: Connection, id: CareerId): IO[Boolean] = IO.blocking {
+    Using.resource(connection.prepareStatement(existsSql)) { statement =>
+      statement.setString(1, id.value)
+      Using.resource(statement.executeQuery())(_.next())
+    }
+  }
+
   private val latestSql = """
     SELECT payload FROM football_world_frames WHERE world_id = ? ORDER BY revision DESC LIMIT 1
     """

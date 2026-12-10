@@ -41,7 +41,7 @@ sbt run
 
 `GET /health` 用于检查服务。业务请求使用 `POST /api/<name>` 和 `application/json`。路由名从消息类型去掉末尾的 `Message` 再转小写，例如 `GetMatchMessage` 对应 `/api/getmatch`。时间使用 ISO 8601，ID 在 JSON 中用字符串表示。
 
-注册与登录调用 `RegisterMessage` 或 `LoginMessage`，传入 `username`、`password`，取得账号资料与会话令牌。公开的 `ListClubsMessage` 返回可选俱乐部。已登录的请求带 `Authorization: Bearer <token>`。新账号通过 `ChooseClubMessage` 提交一次 `clubId`，再以账号 ID 作为 `worldId` 创建自己的存档。路由校验存档归属和初始执教球队。用 `GetAccountMessage` 读取账号资料，用 `LogoutMessage` 撤销当前会话。
+注册与登录调用 `RegisterMessage` 或 `LoginMessage`，传入 `username`、`password`，取得账号资料与会话令牌。公开的 `ListClubsMessage` 返回俱乐部目录，并用 `available` 标明是否有开局数据。已登录的请求带 `Authorization: Bearer <token>`。新账号通过 `ChooseClubMessage` 选择已开放的球队，再用 `StartImportedCareerMessage` 建立生涯。先前选择了未开放球队且尚未建立存档的账号可以重新选队。路由校验存档归属和初始执教球队。用 `GetAccountMessage` 读取账号资料，用 `LogoutMessage` 撤销当前会话。
 
 | 操作 | API 消息 |
 | --- | --- |

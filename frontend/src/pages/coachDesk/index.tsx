@@ -1,4 +1,3 @@
-import type { Account, ClubEntry } from '../../apis/accounts/objects/account'
 import type { CareerSnapshot } from '../../apis/career/objects/career'
 import { CareerLoadStatus } from './components/CareerLoadStatus'
 import { DeskHeader, DeskHeading } from './components/DeskHeader'
@@ -10,17 +9,17 @@ import { Room } from './components/Room'
 import { Squad } from './components/Squad'
 import { Tactics } from './components/Tactics'
 import { Training } from './components/Training'
-import { defaultTactic } from './functions/seed'
+import { defaultTactic } from './functions/tactics'
 import { useCareer } from './hooks/useCareer'
 import { useDesk } from './hooks/useDesk'
 import type { Notice, Run } from './objects/desk'
 
-export function CoachDesk({ account, club, catalog, signOut }: {
-  account: Account; club: ClubEntry; catalog: ClubEntry[]; signOut: () => void
+export function CoachDesk({ worldId, league, chooseClub, signOut }: {
+  worldId: string; league: string; chooseClub: () => void; signOut: () => void
 }) {
-  const { load, busy, notice, run, worldId, retry, dismiss } = useCareer(account, club, catalog)
+  const { load, busy, notice, run, retry, dismiss } = useCareer(worldId)
   if (load.status !== 'ready') {
-    return <CareerLoadStatus load={load} retry={retry} signOut={signOut} />
+    return <CareerLoadStatus load={load} league={league} retry={retry} chooseClub={chooseClub} signOut={signOut} />
   }
   return <Desk snapshot={load.snapshot} worldId={worldId} busy={busy} run={run} notice={notice} dismiss={dismiss} signOut={signOut} />
 }

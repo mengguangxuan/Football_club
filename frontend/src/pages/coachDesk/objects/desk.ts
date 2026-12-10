@@ -5,6 +5,7 @@ export type DeskPage = 'overview' | 'match' | 'squad' | 'tactics' | 'training' |
 export type LoadState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
+  | { status: 'unavailable' }
   | { status: 'ready'; snapshot: CareerSnapshot }
 export type Notice = { tone: 'success' | 'error'; message: string }
 export type Command = (request: CareerWrite) => ApiMessage<unknown, CareerUpdate>
