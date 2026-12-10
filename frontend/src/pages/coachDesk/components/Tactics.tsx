@@ -30,7 +30,9 @@ export function Tactics({ tactic, lineup, roster, fixture, teamId, busy, run, is
   const [slotId, setSlot] = useState(tactic.formation.slots[0]?.id ?? '')
   const instruction = draft.positions.find(item => item.slotId === slotId)
   const currentSlot = draft.formation.slots.find(item => item.id === slotId)
-  const active = fixture && live(fixture) ? [...(detailsOf(fixture)?.plans ?? [])].reverse().find(plan => plan.teamId === teamId) : undefined
+  const detail = fixture && live(fixture) ? detailsOf(fixture) : undefined
+  const active = [...(detail?.plans ?? [])].reverse().find(plan => plan.teamId === teamId)
+  const applyLive = active && detail?.simulation !== 'Grf'
   const changed = JSON.stringify(draft) !== JSON.stringify(tactic)
   const valid = draft.formation.slots.every(slot => [slot.inPossession, slot.outOfPossession]
     .every(point => [point.x, point.y].every(value => Number.isFinite(value) && value >= 0 && value <= 100)))
@@ -50,13 +52,13 @@ export function Tactics({ tactic, lineup, roster, fixture, teamId, busy, run, is
     const next = { ...draft, version: isNew ? 1 : tactic.version + 1 }
     await run(async send => {
       await send(write => new SaveTacticApi({ write, tactic: next }))
-      if (active && fixture) {
+      if (applyLive && active && fixture) {
         await send(write => new ChangeMatchPlanApi({
           write, matchId: fixture.id, teamId,
           selection: { tacticId: next.id, tacticVersion: next.version, lineup: active.lineup },
         }))
       }
-    }, active ? '战术已保存并在本场生效。' : '战术方案已保存。')
+    }, applyLive ? '战术已保存并在本场生效。' : '战术方案已保存。')
   }
 
   return <div className="grid items-start gap-5 xl:grid-cols-[1.4fr_1fr]">
@@ -122,7 +124,7 @@ export function Tactics({ tactic, lineup, roster, fixture, teamId, busy, run, is
             onChange={onLoss => setDraft({ ...draft, instructions: { ...draft.instructions, transition: { ...draft.instructions.transition, onLoss } } })} />
         </div>
         <button className="primary w-full" disabled={busy || !valid || (!changed && !isNew)} onClick={() => void save()}>
-          {active ? '保存并应用本场' : '保存战术'}
+          {applyLive ? '保存并应用本场' : active ? '保存供下场使用' : '保存战术'}
         </button>
       </div>
     </section>

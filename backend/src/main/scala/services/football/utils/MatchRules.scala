@@ -1,5 +1,6 @@
 package services.football.utils
 
+import cats.effect.IO
 import services.football.objects.*
 import services.football.objects.CareerError.*
 import services.football.utils.WorldRules.*
@@ -18,7 +19,8 @@ private[football] object MatchRules:
       val participants = (players(homePlan.lineup) ++ players(awayPlan.lineup)).toSet
       val starters = (home.lineup.starters ++ away.lineup.starters).map(_.athleteId).toSet
       val detail = DetailedMatch(clock, MatchResult(0, 0), Vector(homePlan, awayPlan),
-        state.athletes.filter(a => participants.contains(a.id)), starters, 0, 0, Vector.empty, Vector.empty)
+        state.athletes.filter(a => participants.contains(a.id)), starters, 0, 0, Vector.empty, Vector.empty,
+        simulation = Some(MatchSimulation.Grf))
       replace(state, fixture.copy(state = MatchState.Playing(detail)))
 
   private[football] def revise(state: CareerState, id: MatchId, team: TeamId, selection: MatchSelection): Either[CareerError, CareerState] =
@@ -28,6 +30,8 @@ private[football] object MatchRules:
       previous <- detail.plans.findLast(_.teamId == team).toRight(InvalidInput("Team does not play in this match"))
       clock = detail.clock.copy(sequence = detail.clock.sequence + 1)
       next <- plan(state, team, clock, selection)
+      _ <- requireThat(detail.simulation.isEmpty || next.tactic == previous.tactic,
+        "GRF 比赛使用开球时的布阵。新战术可以保存并在下一场使用。")
       _ <- requireThat(players(next.lineup).toSet.subsetOf(detail.participants.map(_.id).toSet), "Select from the registered match squad")
       eligible = players(previous.lineup).toSet
       _ <- requireThat(players(next.lineup).toSet.subsetOf(eligible), "Departed players may not return")
@@ -50,19 +54,33 @@ private[football] object MatchRules:
         substitutionsAway = if isHome then detail.substitutionsAway else used + incoming.size, events = events)
       replace(state, fixture.copy(state = MatchState.Playing(revised)))
 
-  private[football] def advance(state: CareerState, id: MatchId):
-    Either[CareerError, ((CareerState, Vector[CareerEvent]), Vector[MatchFrame])] =
-    for
-      fixture <- find(state, id)
-      detail <- current(fixture)
-    yield
-      val prepared = RelationshipRules.establish(RelationshipRules.establish(state, fixture.home), fixture.away)
-      val (stepped, actions, playback) = MatchEngine.advance(prepared, fixture, detail)
+  private[football] def advance(state: CareerState, id: MatchId, snapshot: Option[String]):
+    IO[Either[CareerError, ((CareerState, Vector[CareerEvent]), Vector[MatchFrame], Option[String])]] =
+    (for fixture <- find(state, id); detail <- current(fixture) yield fixture -> detail) match
+      case Left(error) => IO.pure(Left(error))
+      case Right((fixture, detail)) =>
+        val prepared = RelationshipRules.establish(RelationshipRules.establish(state, fixture.home), fixture.away)
+        val run = detail.simulation match
+          case Some(MatchSimulation.Grf) =>
+            GrfMatchEngine.advance(prepared.seed, fixture, detail, snapshot).map(_.map { (stepped, playback, saved) =>
+              (stepped, Vector.empty[AthleteAction], playback, saved)
+            })
+          case None =>
+            IO.delay {
+              val (stepped, actions, playback) = MatchEngine.advance(prepared, fixture, detail)
+              Right((stepped, actions, playback, None))
+            }
+        run.map(_.map { (stepped, actions, playback, saved) =>
+          (settle(state, prepared, fixture, stepped, actions), playback, saved)
+        })
+
+  private def settle(state: CareerState, prepared: CareerState, fixture: Match, stepped: DetailedMatch,
+    actions: Vector[AthleteAction]): (CareerState, Vector[CareerEvent]) =
       val finished = stepped.clock.minute >= 90
       val next =
         if finished then MatchState.Finished(stepped.score, Some(stepped))
         else MatchState.Playing(stepped)
-      val event = if finished then CareerEvent.MatchFinished(id) else CareerEvent.MatchChanged(id)
+      val event = if finished then CareerEvent.MatchFinished(fixture.id) else CareerEvent.MatchChanged(fixture.id)
       val updated = replace(prepared, fixture.copy(state = next))
       val after =
         if !finished then updated
@@ -77,7 +95,7 @@ private[football] object MatchRules:
         else after -> Vector.empty[AthleteAction]
       val events = Vector(event) ++ RelationshipRules.changes(state, finalState) ++
         (actions ++ complaints).map(CareerEvent.AthleteActed.apply)
-      (finalState -> events) -> playback
+      finalState -> events
 
   private[football] def summary(state: CareerState, id: MatchId): Either[CareerError, CareerState] =
     ready(state, id).map { fixture =>

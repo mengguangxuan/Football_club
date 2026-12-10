@@ -56,8 +56,9 @@ function FixtureBoard({ worldId, state, team, fixture, tactic, lineup, busy, run
   if (fullReplay && frame && score) {
     for (const event of events) {
       if (compareMatchClocks(event.clock, frame.clock) > 0) break
-      if ('Goal' in event.action) {
-        if (event.action.Goal.teamId === fixture.home) score.homeGoals++
+      const goal = 'Goal' in event.action ? event.action.Goal : 'TeamGoal' in event.action ? event.action.TeamGoal : undefined
+      if (goal) {
+        if (goal.teamId === fixture.home) score.homeGoals++
         else score.awayGoals++
       }
     }
@@ -189,7 +190,7 @@ function FixtureBoard({ worldId, state, team, fixture, tactic, lineup, busy, run
               if (frames.length) seek(after < 0 ? frames.length - 1 : Math.max(0, after - 1))
             }}>
             <span className="w-12 shrink-0 font-mono text-accent">{matchClockLabel(event.clock)}</span>
-            <span className={'Goal' in event.action ? 'font-bold text-accent' : 'text-slate-200'}>{eventLabel(event.action, matchRoster, state)}</span>
+            <span className={'Goal' in event.action || 'TeamGoal' in event.action ? 'font-bold text-accent' : 'text-slate-200'}>{eventLabel(event.action, matchRoster, state)}</span>
           </button>) : <Empty>球场事件会在比赛推进后显示。</Empty>}
         </div>
       </section>

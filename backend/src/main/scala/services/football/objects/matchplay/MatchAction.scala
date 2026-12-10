@@ -17,6 +17,7 @@ enum MatchAction:
   case Kickoff(teamId: TeamId)
   case HalfTime
   case Goal(teamId: TeamId, athleteId: AthleteId)
+  case TeamGoal(teamId: TeamId)
   case FullTime
 
 object MatchAction:

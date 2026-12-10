@@ -3,6 +3,7 @@ package services.football.tables.WorldFrameTable
 import cats.effect.IO
 import java.sql.Connection
 import scala.util.Using
+import services.football.tables.MatchEngineStateTable.MatchEngineStateTableInitializer
 import services.football.tables.MatchPlaybackTable.MatchPlaybackTableInitializer
 import services.football.tables.MatchReplayTable.MatchReplayTableInitializer
 
@@ -33,4 +34,5 @@ object WorldFrameTableInitializer:
       statement.executeUpdate(timelineIndexSql)
       ()
     }
-  } *> MatchReplayTableInitializer.initialize(connection) *> MatchPlaybackTableInitializer.initialize(connection)
+  } *> MatchReplayTableInitializer.initialize(connection) *> MatchPlaybackTableInitializer.initialize(connection) *>
+    MatchEngineStateTableInitializer.initialize(connection)

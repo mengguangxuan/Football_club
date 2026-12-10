@@ -9,6 +9,22 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 服务默认监听 `127.0.0.1:8080`。可以用 `sbt "run 8081"` 改端口，用环境变量 `FOOTBALL_DB_PATH` 指定 SQLite 文件。默认使用 `data/football.sqlite3`。账号各自持有一个单人生涯存档。俱乐部目录在启动时从 `club-catalog.json` 导入 SQLite，包含五大联赛各四家俱乐部。
 
+## 详细比赛引擎
+
+新开球的详细比赛默认使用 Google Research Football（GRF）。Scala 在后台调用无界面的 Python 进程。GRF 使用双方的开球布阵和位置角色，由内置 AI 操控球员。部署和冒烟测试都需要可运行的 GRF 环境。
+
+将 [GRF 源码](https://github.com/google-research/football) 克隆到 `backend/football/`。已验证的上游提交为 `3d9e754720a95621bba6475c4d3b0d56fe919014`。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh`。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf`。
+
+在 Windows 上从 PowerShell 启动 Scala 时，设置下列环境变量。将 `<用户>` 替换为 WSL 的用户名。
+
+```powershell
+$env:FOOTBALL_GRF_WSL_DISTRO = 'Ubuntu-24.04'
+$env:FOOTBALL_GRF_PYTHON = '/home/<用户>/touchline-grf/venv/bin/python'
+sbt run
+```
+
+使用原生 Python 环境时，只需将 `FOOTBALL_GRF_PYTHON` 指向装有 GRF 的解释器。继续未踢完的比赛时应使用相同的 GRF 版本。一次推进在同一个数据库事务中保存赛况、追加回放并更新续跑状态。每场进行中的 GRF 比赛只保留一份原生续跑状态，终场后释放。接入前已开球的详细比赛可用原引擎推进至终场。
+
 ## API
 
 `GET /health` 用于检查服务。业务请求使用 `POST /api/<name>` 和 `application/json`。路由名从消息类型去掉末尾的 `Message` 再转小写，例如 `GetMatchMessage` 对应 `/api/getmatch`。时间使用 ISO 8601，ID 在 JSON 中用字符串表示。
@@ -78,6 +94,6 @@ sbt "runMain services.system.ImportPremierLeague data/import/premier-league-2026
 
 ## 当前范围
 
-详细比赛每次请求模拟 15 分钟，场上每 5 秒结算一次动作。球权、传球在途的位置和目标、球员站位会保存到下一次推进。球员按比赛方案和场上情况传球、停球、带球、射门，或在无球时跑位和盯人。传球瞄准球场上的点，球可以被途中拦截。射门目标包含球门线上的平面坐标与以米计的高度。关键帧按分钟和开球、射门采样。完整回放保存每步站位，按比赛每 15 分钟追加一批，前端切换到完整回放时通过 `getmatchplayback` 按需读取。详细开赛由调用方提交双方比赛方案。其他比赛可以直接结算赛果。接着登记另一届赛事即可延续存档，球员、球队、教练和已记录的历史仍可查询。
+每次请求模拟 15 分钟。GRF 在内部逐步推进，完整回放按比赛时间每 5 秒采样一次，关键帧按分钟和进球采样。前端通过 `getmatchplayback` 按需读取追加的回放片段。GRF 事件目前显示进球队伍、球权易手及半全场。开球布阵用于初始化球员站位和角色，临场换人替换该位置对应的名单球员。球队战术指令和个体能力目前还未映射到 GRF。其他比赛可以直接结算赛果。接着登记另一届赛事即可延续存档。
 
 通过 `TalkToPlayerMessage` 可以主动向本队球员发消息。后端用本地规则生成回复，保存教练任职、球员、时间、双方原文和发起方。谈话可从生涯状态中的 `conversations` 读取。Codex 球员反应、电脑自动排阵、合同财务和自动生成赛程属于后续工作。

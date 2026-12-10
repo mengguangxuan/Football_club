@@ -13,7 +13,8 @@ final case class DetailedMatch(
   substitutionsAway: Int,
   events: Vector[MatchEvent],
   frames: Vector[MatchFrame],
-  field: Option[MatchField] = None
+  field: Option[MatchField] = None,
+  simulation: Option[MatchSimulation] = None
 )
 
 object DetailedMatch:

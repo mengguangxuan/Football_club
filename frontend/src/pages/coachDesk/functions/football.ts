@@ -58,6 +58,7 @@ export const trainingLabel = (content: TrainingContent) => 'Foundation' in conte
 
 export function eventLabel(action: MatchAction, athletes: Athlete[], state: CareerState): string {
   if ('Goal' in action) return playerName(athletes, action.Goal.athleteId) + ' 进球'
+  if ('TeamGoal' in action) return teamName(state, action.TeamGoal.teamId) + ' 进球'
   if ('Pressure' in action) return playerName(athletes, action.Pressure.presser) + ' 上抢 ' + playerName(athletes, action.Pressure.target)
   if ('Recovery' in action) return playerName(athletes, action.Recovery.athleteId) + ' 夺回球权'
   if ('Progression' in action) return playerName(athletes, action.Progression.passer) + ' 传给 ' + playerName(athletes, action.Progression.receiver)

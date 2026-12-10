@@ -135,25 +135,33 @@ object FootballBackendSmoke extends IOApp.Simple:
       played <- send[AdvanceMatchMessage, WorldUpdate]("advancematch", firstMove)
       retry <- send[AdvanceMatchMessage, WorldUpdate]("advancematch", firstMove)
       _ <- IO(assert(retry == played))
+      engineState <- hasEngineState(database)
+      _ <- IO(assert(engineState, "GRF should persist a continuation state"))
       firstSnapshot <- send[GetWorldMessage, CareerSnapshot]("getworld", GetWorldMessage(world, Some(played.revision)))
       firstPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
         GetMatchPlaybackMessage(world, fixture, 0, 15))
       _ <- IO {
         assert(firstPlayback.size == 181)
+        assert(firstPlayback.forall(_.players.size == 22))
+        assert(firstPlayback.map(_.ball).distinct.size > 1)
         assert(firstPlayback.head.clock.minute == 0 && firstPlayback.head.clock.second.contains(0))
         assert(firstPlayback.last.clock.minute == 15 && firstPlayback.last.clock.second.contains(0))
       }
       _ <- reject("advancematch", firstMove.copy(matchId = MatchId("other")), 409)
       revisedWorld <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(played, "revised-tactic"), revised))
+      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(revisedWorld, "grf-live-tactic"), fixture, home,
+        a.copy(tacticVersion = 2)), 400)
       changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), substitutes = Vector.empty)
       changed <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
-        ChangeMatchPlanMessage(write(revisedWorld, "substitute"), fixture, home, a.copy(tacticVersion = 2, lineup = changedLineup)))
+        ChangeMatchPlanMessage(write(revisedWorld, "substitute"), fixture, home, a.copy(lineup = changedLineup)))
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(changed, "illegal-return"), fixture, home, a), 400)
       finished <- (2 to 6).foldLeft(IO.pure(changed)) { (previous, number) =>
         previous.flatMap(update => send[AdvanceMatchMessage, WorldUpdate]("advancematch",
           AdvanceMatchMessage(write(update, s"move-$number"), fixture)))
       }
       result <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
+      closedEngineState <- hasEngineState(database)
+      _ <- IO(assert(!closedEngineState, "A finished match needs no continuation state"))
       laterPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
         GetMatchPlaybackMessage(world, fixture, 15, 90))
       allPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
@@ -169,19 +177,15 @@ object FootballBackendSmoke extends IOApp.Simple:
           case MatchState.Finished(score, Some(detail)) =>
             assert(detail.clock.minute == 90)
             assert(detail.frames.head.homePlan == 0 && detail.frames.last.homePlan == 2)
-            assert(detail.plans(2).tactic == revised)
+            assert(detail.plans(2).tactic == tactic)
             assert(detail.substitutionsHome == 1)
+            assert(laterPlayback.forall(_.players.exists(_.athleteId == substitute)))
             assert(detail.frames.map(_.clock.minute).distinct.size >= 90)
             assert(detail.frames.size < allPlayback.size)
             assert(detail.events.count(_.action == MatchAction.HalfTime) == 1)
             assert(detail.events.last.action == MatchAction.FullTime)
-            val goals = detail.events.collect { case MatchEvent(_, MatchAction.Goal(team, _)) => team }
+            val goals = detail.events.collect { case MatchEvent(_, MatchAction.TeamGoal(team)) => team }
             assert(goals.count(_ == home) == score.homeGoals && goals.count(_ == away) == score.awayGoals)
-            val shots = detail.events.collect { case MatchEvent(_, MatchAction.Shoot(team, _, target)) => team -> target }
-            assert(shots.nonEmpty, "A full match should produce shots")
-            assert(shots.forall { case (team, target) =>
-              target.x == (if team == home then 100 else 0) && target.z >= 0
-            })
             assert(table.find(_.teamId == home).exists(row => row.played == 1 && row.goalsFor == score.homeGoals))
           case _ => throw new AssertionError("Match did not finish with replay details")
         assert(history.frames.map(_.revision) == (0L to finished.revision).toVector)
@@ -190,11 +194,11 @@ object FootballBackendSmoke extends IOApp.Simple:
         val firstDetail = firstSnapshot.state.matches.find(_.id == fixture).get.state match
           case MatchState.Playing(detail) => detail
           case _ => throw new AssertionError("Expected an active match after the first segment")
-        assert(firstDetail.field.exists(_.players.size == 22))
-        assert(firstDetail.events.exists(_.clock.second.contains(5)))
+        assert(firstDetail.simulation.contains(MatchSimulation.Grf))
         val oldClock = Json.obj("minute" -> Json.fromInt(14), "sequence" -> Json.fromInt(1))
         assert(oldClock.as[MatchClock] == Right(MatchClock(14, 1)))
-        assert(firstDetail.asJson.mapObject(_.remove("field")).as[DetailedMatch] == Right(firstDetail.copy(field = None)))
+        assert(firstDetail.asJson.mapObject(_.remove("field").remove("simulation")).as[DetailedMatch] ==
+          Right(firstDetail.copy(field = None, simulation = None)))
       }
       secondSeason = SeasonId("second-season")
       secondKickoff = start.plusSeconds(172800)
@@ -233,6 +237,16 @@ object FootballBackendSmoke extends IOApp.Simple:
         assert(Json.obj("Possession" -> Json.obj()).as[RivalryFocus] == Right(RivalryFocus.Possession))
       }
     yield ()
+
+  private def hasEngineState(database: Database): IO[Boolean] = database.run { connection => IO.blocking {
+    Using.resource(connection.prepareStatement("""
+      SELECT 1 FROM football_match_engine_state WHERE world_id = ? AND match_id = ? AND length(snapshot) > 0
+      """)) { statement =>
+      statement.setString(1, world.value)
+      statement.setString(2, fixture.value)
+      Using.resource(statement.executeQuery())(_.next())
+    }
+  }}
 
   private def verifyReplayStorage(database: Database, first: CareerSnapshot, finished: Match): IO[Unit] =
     val legacyWorld = CareerId("legacy-replay")

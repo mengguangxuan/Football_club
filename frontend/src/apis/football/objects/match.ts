@@ -48,12 +48,14 @@ export type MatchAction =
   | { Kickoff: { teamId: string } }
   | { HalfTime: Record<string, never> }
   | { Goal: { teamId: string; athleteId: string } }
+  | { TeamGoal: { teamId: string } }
   | { FullTime: Record<string, never> }
 
 export interface MatchDetails {
   clock: MatchClock; score: Score; plans: MatchPlan[]; participants: Athlete[]
   appearances: string[]; substitutionsHome: number; substitutionsAway: number
   events: { clock: MatchClock; action: MatchAction }[]; frames: MatchFrame[]
+  simulation?: 'Grf' | null
 }
 export type MatchState =
   | { Scheduled: Record<string, never> }
