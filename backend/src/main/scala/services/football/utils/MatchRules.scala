@@ -56,46 +56,41 @@ private[football] object MatchRules:
 
   private[football] def advance(state: CareerState, id: MatchId, snapshot: Option[String]):
     IO[Either[CareerError, ((CareerState, Vector[CareerEvent]), Vector[MatchFrame], Option[String])]] =
-    (for fixture <- find(state, id); detail <- current(fixture) yield fixture -> detail) match
+    val active = for
+      fixture <- find(state, id)
+      detail <- current(fixture)
+      _ <- Either.cond(detail.simulation.contains(MatchSimulation.Grf), (),
+        InvalidState("这场比赛使用了已停用的本地引擎，已记录的比分和回放仍可查看。"))
+    yield fixture -> detail
+    active match
       case Left(error) => IO.pure(Left(error))
       case Right((fixture, detail)) =>
         val prepared = RelationshipRules.establish(RelationshipRules.establish(state, fixture.home), fixture.away)
-        val run = detail.simulation match
-          case Some(MatchSimulation.Grf) =>
-            GrfMatchEngine.advance(prepared.seed, fixture, detail, snapshot).map(_.map { (stepped, playback, saved) =>
-              (stepped, Vector.empty[AthleteAction], playback, saved)
-            })
-          case None =>
-            IO.delay {
-              val (stepped, actions, playback) = MatchEngine.advance(prepared, fixture, detail)
-              Right((stepped, actions, playback, None))
-            }
-        run.map(_.map { (stepped, actions, playback, saved) =>
-          (settle(state, prepared, fixture, stepped, actions), playback, saved)
+        GrfMatchEngine.advance(prepared.seed, fixture, detail, snapshot).map(_.map { (stepped, playback, saved) =>
+          (settle(state, prepared, fixture, stepped), playback, saved)
         })
 
-  private def settle(state: CareerState, prepared: CareerState, fixture: Match, stepped: DetailedMatch,
-    actions: Vector[AthleteAction]): (CareerState, Vector[CareerEvent]) =
-      val finished = stepped.clock.minute >= 90
-      val next =
-        if finished then MatchState.Finished(stepped.score, Some(stepped))
-        else MatchState.Playing(stepped)
-      val event = if finished then CareerEvent.MatchFinished(fixture.id) else CareerEvent.MatchChanged(fixture.id)
-      val updated = replace(prepared, fixture.copy(state = next))
-      val after =
-        if !finished then updated
-        else updated.copy(athletes = updated.athletes.map { player =>
-          val fatigue =
-            if stepped.plans.filter(_.effectiveAt.minute == 0).take(2).flatMap(_.lineup.starters).exists(_.athleteId == player.id) then 12
-            else if stepped.appearances.contains(player.id) then 7
-            else 0
-          player.copy(condition = player.condition.copy(fitness = (player.condition.fitness - fatigue).max(0)))
-        })
-      val (finalState, complaints) = if finished then RelationshipRules.afterMatch(after, fixture)
-        else after -> Vector.empty[AthleteAction]
-      val events = Vector(event) ++ RelationshipRules.changes(state, finalState) ++
-        (actions ++ complaints).map(CareerEvent.AthleteActed.apply)
-      finalState -> events
+  private def settle(state: CareerState, prepared: CareerState, fixture: Match, stepped: DetailedMatch):
+    (CareerState, Vector[CareerEvent]) =
+    val finished = stepped.clock.minute >= 90
+    val next =
+      if finished then MatchState.Finished(stepped.score, Some(stepped))
+      else MatchState.Playing(stepped)
+    val event = if finished then CareerEvent.MatchFinished(fixture.id) else CareerEvent.MatchChanged(fixture.id)
+    val updated = replace(prepared, fixture.copy(state = next))
+    val after =
+      if !finished then updated
+      else updated.copy(athletes = updated.athletes.map { player =>
+        val fatigue =
+          if stepped.plans.filter(_.effectiveAt.minute == 0).take(2).flatMap(_.lineup.starters).exists(_.athleteId == player.id) then 12
+          else if stepped.appearances.contains(player.id) then 7
+          else 0
+        player.copy(condition = player.condition.copy(fitness = (player.condition.fitness - fatigue).max(0)))
+      })
+    val (finalState, complaints) = if finished then RelationshipRules.afterMatch(after, fixture)
+      else after -> Vector.empty[AthleteAction]
+    val events = Vector(event) ++ RelationshipRules.changes(state, finalState) ++ complaints.map(CareerEvent.AthleteActed.apply)
+    finalState -> events
 
   private[football] def summary(state: CareerState, id: MatchId): Either[CareerError, CareerState] =
     ready(state, id).map { fixture =>

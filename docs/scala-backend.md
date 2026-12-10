@@ -23,7 +23,7 @@ $env:FOOTBALL_GRF_PYTHON = '/home/<用户>/touchline-grf/venv/bin/python'
 sbt run
 ```
 
-使用原生 Python 环境时，只需将 `FOOTBALL_GRF_PYTHON` 指向装有 GRF 的解释器。继续未踢完的比赛时应使用相同的 GRF 版本。一次推进在同一个数据库事务中保存赛况、追加回放并更新续跑状态。每场进行中的 GRF 比赛只保留一份原生续跑状态，终场后释放。接入前已开球的详细比赛可用原引擎推进至终场。
+使用原生 Python 环境时，只需将 `FOOTBALL_GRF_PYTHON` 指向装有 GRF 的解释器。继续未踢完的比赛时应使用相同的 GRF 版本。一次推进在同一个数据库事务中保存赛况、追加回放并更新续跑状态。每场进行中的 GRF 比赛只保留一份原生续跑状态，终场后释放。旧引擎的赛果和回放仍可查询。尝试推进旧引擎的未完场比赛会返回明确的状态错误。
 
 ## API
 
@@ -74,9 +74,9 @@ Scala 领域层将执教存档的状态和历史称为 `CareerState`、`CareerSn
 }
 ```
 
-同一槽位可以分别指定有球和无球职责。例如 `{"slotId":"rb","inPossession":"Overlap","outOfPossession":"Cover"}`。有球与无球各有基准站位，回放记录该回合角色实际移动后的坐标。逼抢会产生 `Pressure` 事件。夺回球权后会尝试一段转换，对手此时应用丢球后的指令。
+同一槽位可以分别保存有球和无球职责。例如 `{"slotId":"rb","inPossession":"Overlap","outOfPossession":"Cover"}`。有球与无球各有基准站位。回放记录引擎模拟后的实际坐标，历史回放中的逼抢等事件仍可读取。
 
-`mentality` 控制阵线推进和处理球时承担的风险，`width` 控制左右站位间距。启用 `adaptToScore` 后，越接近终场，落后时越主动，领先时越保守。缺省为平衡心态、标准宽度、关闭比分调整。传球会预判接球者移动，并比较防守者和球到达传球线路的时间。无球队员按职责提供接应、逼抢或补位。[Google Research Football 代码来源与许可](licenses/google-research-football.md)
+攻防心态、阵型宽度和比分调整保存在战术版本里，默认值分别为平衡、标准和关闭。当前 GRF 接口读取阵型和位置角色，球队战术指令的映射待接入。[Google Research Football 代码来源与许可](licenses/google-research-football.md)
 
 旧战术数据读取时会映射为新结构。例如原来的 `Wide` 读取为混合传球与偏重两翼，原来的 `HighPress` 读取为高位阵线与接球时逼抢。旧的单项位置职责也有对应映射。既有比赛回放使用此前已保存的事件和坐标。
 

@@ -25,10 +25,10 @@
 
 自动模拟已接入的关系和行动：
 
-- 玩家队中条件相近的核心球员可能形成竞争，部分队友可以形成跟从。场上只有在战术评分接近时，关系才影响选谁接球。比赛引擎会记录确实改变选项的故意避传。
+- 玩家队中条件相近的核心球员可能形成竞争，部分队友可以形成跟从。旧引擎记录的故意避传仍可在生涯时间轴中查询。
 - 同场训练的球员如果存在战术地位竞争，体能较低的一方可能提前离场。该次训练的体能效果减半，提前离场的球员也拿不到该堂战术训练提供的熟练收益。
 - 同一教练下，连续在详细模拟的比赛中坐替补席且没有登场，第二场触发请求面谈，第三场触发出场抱怨，第六场可通过媒体采访公开批评，第九场触发离队申请。公开批评会生成一条指向教练的不信任关系。重新登场会解除出场不满。离队申请作为历史行动保存。
-- 诸如拒绝替补上场、向管理层申诉、私下道歉及调解争执等分支已能序列化和展示，自动触发和游戏后果仍待接入。主要规则见 [RelationshipRules.scala](../backend/src/main/scala/services/football/utils/RelationshipRules.scala)、[TrainingRules.scala](../backend/src/main/scala/services/football/utils/TrainingRules.scala) 和 [MatchEngine.scala](../backend/src/main/scala/services/football/utils/MatchEngine.scala)。
+- 诸如拒绝替补上场、向管理层申诉、私下道歉及调解争执等分支已能序列化和展示，自动触发和游戏后果仍待接入。主要规则见 [RelationshipRules.scala](../backend/src/main/scala/services/football/utils/RelationshipRules.scala) 和 [TrainingRules.scala](../backend/src/main/scala/services/football/utils/TrainingRules.scala)。
 
 ## 已定下的建模边界
 
