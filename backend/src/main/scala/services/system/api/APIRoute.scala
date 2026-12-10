@@ -1,5 +1,6 @@
 package services.system.api
 
+import services.career.objects.CareerError
 import cats.effect.IO
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.parser.decode
@@ -7,7 +8,6 @@ import io.circe.syntax.*
 import java.sql.Connection
 import java.util.Locale
 import scala.reflect.ClassTag
-import services.football.objects.CareerError
 
 final case class APIRoute(
   name: String,

@@ -18,7 +18,7 @@
 
 | 能力 | 实现和入口 |
 | --- | --- |
-| 教练先开口 | 「更衣室」可向本队球员发消息，接收本地规则回复，回看历史或补录原文。现有 `CoachConversation` 一条记录保存一轮双方发言，旧记录可以继续读取。实现见 [DressingRoom.scala](../backend/src/main/scala/services/football/utils/DressingRoom.scala)。 |
+| 教练先开口 | 「更衣室」可向本队球员发消息，接收本地规则回复，回看历史或补录原文。现有 `CoachConversation` 一条记录保存一轮双方发言，旧记录可以继续读取。实现见 [DressingRoom.scala](../backend/src/main/scala/services/dressingroom/utils/DressingRoom.scala)。 |
 | 当前关系 | `Relationship` 保存球队、带方向的两个参与者及关系种类，两端都可以是球员或教练。现有 10 种关系。A 与 B 可以互相竞争，C 跟从 A 由另一条边表示。关系保存在 `CareerState.relationships`。 |
 | 球员主动行动 | `AthleteActionKind` 有 13 种，行动由 `CareerEvent.AthleteActed` 写入时间轴。比赛行动保留场内时钟，训练行动关联训练。查询入口是 `GetAthleteActionsMessage`。 |
 | 公开发言 | `SpeakPublicly` 持有 `PublicStatement`，保存原文、渠道、立场，以及可选的相关人物和比赛。渠道包括新闻发布会、媒体采访、社交媒体和俱乐部渠道。更衣室动态支持单独筛出公开发言并展示原文。界面在 [RoomDynamics.tsx](../frontend/src/pages/coachDesk/components/RoomDynamics.tsx)。 |
@@ -28,12 +28,12 @@
 - 玩家队中条件相近的核心球员可能形成竞争，部分队友可以形成跟从。旧引擎记录的故意避传仍可在生涯时间轴中查询。
 - 同场训练的球员如果存在战术地位竞争，体能较低的一方可能提前离场。该次训练的体能效果减半，提前离场的球员也拿不到该堂战术训练提供的熟练收益。
 - 同一教练下，连续在详细模拟的比赛中坐替补席且没有登场，第二场触发请求面谈，第三场触发出场抱怨，第六场可通过媒体采访公开批评，第九场触发离队申请。公开批评会生成一条指向教练的不信任关系。重新登场会解除出场不满。离队申请作为历史行动保存。
-- 诸如拒绝替补上场、向管理层申诉、私下道歉及调解争执等分支已能序列化和展示，自动触发和游戏后果仍待接入。主要规则见 [RelationshipRules.scala](../backend/src/main/scala/services/football/utils/RelationshipRules.scala) 和 [TrainingRules.scala](../backend/src/main/scala/services/football/utils/TrainingRules.scala)。
+- 诸如拒绝替补上场、向管理层申诉、私下道歉及调解争执等分支已能序列化和展示，自动触发和游戏后果仍待接入。主要规则见 [RelationshipRules.scala](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala) 和 [TrainingRules.scala](../backend/src/main/scala/services/training/utils/TrainingRules.scala)。
 
 ## 已定下的建模边界
 
 - 从世界本身和类型出发，用场景检验类型。球员的场上分配与实际位置由 `Match` 持有。生涯日历和 `MatchClock` 分开。
-- 时间轴已经存在，叫 [CareerTimeline](../backend/src/main/scala/services/football/objects/career/CareerTimeline.scala)。它按版本保存 `CareerSnapshot`，每帧包含当时的 `CareerState` 和这一帧的 `CareerEvent`。可按游戏时间或版本回查。同一个游戏时刻可以有多帧。球员的行动作为事件写入历史，关系等状态用快照表达。
+- 时间轴已经存在，叫 [CareerTimeline](../backend/src/main/scala/services/career/objects/career/CareerTimeline.scala)。它按版本保存 `CareerSnapshot`，每帧包含当时的 `CareerState` 和这一帧的 `CareerEvent`。可按游戏时间或版本回查。同一个游戏时刻可以有多帧。球员的行动作为事件写入历史，关系等状态用快照表达。
 - 多轮 `Conversation` 尚未实现。讨论中的方向是让球员和教练都能发言，也允许球员相互交流。原文保留在消息中，供系统查询的结构化信息在生成或解读消息时保存。听众和被谈论的人可以是两个不同的人，教练实际知道的信息也可以少于世界保存的信息。
 - 「三场后给你出场机会」拟写成关联未来比赛的谈话信息。赛程中的 `Match` 可在开赛前引用，时间轴记录教练说过这句话，真正的登场仍由比赛记录。原话若确指第三场，可保留相对赛程引用，按顺序推算。赛程改期时，指定比赛和相对场次的含义各自成立。项目决定无需引入通用 `Commitment` 类型。
 - 球员整体情绪、球迷情绪和它们与行动之间的因果引用是讨论过的后续领域设计。关系已有时间轴支撑，独立的情绪状态和球迷对公开发言的反应尚未接入。当前球员聊天和公开发言由本地规则生成，Codex 服务尚未接管。

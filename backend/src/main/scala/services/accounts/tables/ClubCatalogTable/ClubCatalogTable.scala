@@ -3,8 +3,8 @@ package services.accounts.tables.ClubCatalogTable
 import cats.effect.IO
 import java.sql.Connection
 import scala.util.Using
+import services.squad.objects.BoardAmbition
 import services.accounts.objects.{ClubEntry, ClubLeague}
-import services.football.objects.BoardAmbition
 
 object ClubCatalogTable:
   private val listSql = "SELECT id, name, league, ambition FROM club_catalog ORDER BY league, display_order"

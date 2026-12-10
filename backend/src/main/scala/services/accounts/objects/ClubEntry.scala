@@ -1,8 +1,8 @@
 package services.accounts.objects
 
+import services.squad.objects.BoardAmbition
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
-import services.football.objects.BoardAmbition
 
 final case class ClubEntry(id: String, name: String, league: ClubLeague, ambition: BoardAmbition)
 

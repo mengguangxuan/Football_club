@@ -5,8 +5,8 @@ import io.circe.parser.decode
 import java.nio.charset.StandardCharsets.UTF_8
 import java.sql.Connection
 import scala.util.Using
+import services.squad.objects.BoardAmbition
 import services.accounts.objects.{ClubEntry, ClubLeague}
-import services.football.objects.BoardAmbition
 
 object ClubCatalogTableInitializer:
   private val initializeSql = """

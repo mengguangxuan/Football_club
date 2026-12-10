@@ -1,0 +1,29 @@
+package services.career.objects
+
+import services.dressingroom.objects.AthleteAction
+import services.matches.objects.{MatchId, TacticId}
+import services.squad.objects.{AthleteId, CoachId, TeamId}
+import services.training.objects.TrainingId
+import io.circe.{Decoder, Encoder}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
+
+enum CareerEvent:
+  case Created
+  case SeasonAdded(seasonId: SeasonId)
+  case TacticSaved(tacticId: TacticId, version: Int)
+  case MatchScheduled(matchId: MatchId)
+  case MatchStarted(matchId: MatchId)
+  case MatchChanged(matchId: MatchId)
+  case MatchFinished(matchId: MatchId)
+  case TrainingScheduled(trainingId: TrainingId)
+  case TrainingCompleted(trainingId: TrainingId)
+  case CalendarAdvanced
+  case AthleteTransferred(athleteId: AthleteId, teamId: TeamId)
+  case CoachAppointed(teamId: TeamId, coachId: CoachId)
+  case RelationshipsChanged(teamId: TeamId)
+  case AthleteActed(action: AthleteAction)
+  case ConversationRecorded(teamId: TeamId, athleteId: AthleteId)
+
+object CareerEvent:
+  given Encoder[CareerEvent] = deriveEncoder
+  given Decoder[CareerEvent] = deriveDecoder

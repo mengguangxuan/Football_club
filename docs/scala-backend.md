@@ -9,6 +9,18 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 服务默认监听 `127.0.0.1:8080`。可以用 `sbt "run 8081"` 改端口，用环境变量 `FOOTBALL_DB_PATH` 指定 SQLite 文件。默认使用 `data/football.sqlite3`。账号各自持有一个单人生涯存档。俱乐部目录在启动时从 `club-catalog.json` 导入 SQLite，包含五大联赛各四家俱乐部。
 
+## 服务边界
+
+| 服务 | 对象和 API 的归属 |
+| --- | --- |
+| `career` | 生涯存档、赛季、积分榜、日历推进、时间轴和真实开局导入 |
+| `matches` | 比赛排期、战术版本、本场名单和换人、比赛推进、赛果和回放 |
+| `training` | 安排训练、训练参与和到期结算 |
+| `dressingroom` | 谈话、队内关系、出场反馈和球员主动行动 |
+| `squad` | 球队、球员、教练、时点阵容和可用状态，以及转会与任命 |
+
+各服务注册自己的对外 API，由 `system/Main.scala` 合并。推进日历时由 `career` 校验比赛日边界，调用 `training` 结算到期训练。`matches` 通过 `squad` 查询名单资格，并调用 `dressingroom` 处理赛后反应。公开请求路径和 JSON 结构沿用原格式，各服务仍在同一进程中使用同一个 SQLite 事务保存生涯变化。
+
 ## 详细比赛引擎
 
 新开球的详细比赛默认使用 Google Research Football（GRF）。Scala 在后台调用无界面的 Python 进程。GRF 使用双方的开球布阵和位置角色，由内置 AI 操控球员。部署和冒烟测试都需要可运行的 GRF 环境。

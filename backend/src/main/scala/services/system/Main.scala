@@ -12,10 +12,14 @@ import services.accounts.routes.AccountRoutes
 import services.accounts.tables.AccountTable.AccountTableInitializer
 import services.accounts.tables.ClubCatalogTable.ClubCatalogTableInitializer
 import services.accounts.tables.SessionTable.SessionTableInitializer
-import services.football.routes.FootballRoutes
-import services.football.tables.OpeningTable.OpeningTableInitializer
-import services.football.tables.WorldFrameTable.WorldFrameTableInitializer
+import services.career.routes.CareerRoutes
+import services.career.tables.OpeningTable.OpeningTableInitializer
+import services.career.tables.WorldFrameTable.WorldFrameTableInitializer
+import services.dressingroom.routes.DressingRoomRoutes
+import services.matches.routes.MatchRoutes
+import services.squad.routes.SquadRoutes
 import services.system.api.APIRoute
+import services.training.routes.TrainingRoutes
 
 object Main extends IOApp:
   private val maxBodyBytes = 1024 * 1024
@@ -36,9 +40,11 @@ object Main extends IOApp:
     yield ExitCode.Success
 
   private def server(port: Int, database: Database): Resource[IO, HttpServer] =
-    val routes = (FootballRoutes.apiMessages.map(_ -> Access.Career) ++
+    val career = CareerRoutes.apiMessages ++ MatchRoutes.apiMessages ++ TrainingRoutes.apiMessages ++
+      DressingRoomRoutes.apiMessages ++ SquadRoutes.apiMessages
+    val routes = (career.map(_ -> Access.Career) ++
       AccountRoutes.publicMessages.map(_ -> Access.Public) ++
-      (AccountRoutes.signedInMessages ++ FootballRoutes.signedInMessages).map(_ -> Access.SignedIn))
+      (AccountRoutes.signedInMessages ++ CareerRoutes.signedInMessages).map(_ -> Access.SignedIn))
       .map((route, access) => route.name -> (route -> access)).toMap
     Resource.make(IO.blocking {
       val http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0)

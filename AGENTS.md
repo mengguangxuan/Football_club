@@ -33,7 +33,7 @@
 | `AthleteAction` | 有限类型，附带训练、比赛或谈话对象的引用。已经发生的行动由 `CareerEvent` 记录，比赛内行动还保留 `MatchClock`。公开发言保存原文、渠道和立场，可引用相关人物及比赛。 |
 | `Coach` | 教练有稳定身份，任教球队、任期和控制方式通过相关类型表达。历史谈话保留教练任职、球员、发生时间与原文，语义由 AI 根据上下文理解。 |
 
-领域对象放在 `objects/` 下，沿用 `athlete/`、`athleteAction/`、`relationship/`、`career/`、`coach/`、`competition/`、`matchplay/`、`tactics/`、`team/`、`training/` 等子目录。围绕主类型放置有关的小类型，每个类型和伴生对象同文件。API 专用传输类型放在 `objects/apiTypes/`。
+领域对象放在所属服务的 `objects/` 下。`career` 管理存档、赛季和日历，`matches` 管理比赛和战术，`training` 管理训练，`dressingroom` 管理谈话和关系，`squad` 管理队伍、球员与教练归属。围绕主类型放置有关的小类型，每个类型和伴生对象同文件。API 专用传输类型放在 `objects/apiTypes/`。
 
 ## 三、后端课程规范
 

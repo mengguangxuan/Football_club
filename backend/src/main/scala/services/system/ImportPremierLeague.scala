@@ -3,9 +3,9 @@ package services.system
 import cats.effect.{ExitCode, IO, IOApp}
 import io.circe.parser.decode
 import java.nio.file.{Files, Path}
-import services.football.api.ImportOpeningMessage
-import services.football.objects.ImportedOpening
-import services.football.tables.OpeningTable.OpeningTableInitializer
+import services.career.objects.ImportedOpening
+import services.career.api.ImportOpeningMessage
+import services.career.tables.OpeningTable.OpeningTableInitializer
 
 object ImportPremierLeague extends IOApp:
   override def run(args: List[String]): IO[ExitCode] = args match

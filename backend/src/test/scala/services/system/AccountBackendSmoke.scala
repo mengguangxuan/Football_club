@@ -4,20 +4,22 @@ import cats.effect.IO
 import io.circe.{Decoder, Json}
 import io.circe.syntax.*
 import java.time.Instant
+import services.career.objects.{CareerId, CareerSetup, CareerSnapshot}
+import services.squad.objects.{BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, Team, TeamId}
 import services.accounts.objects.{Account, ClubEntry, ClubLeague}
 import services.accounts.objects.apiTypes.AccountSession
 import services.accounts.routes.AccountRoutes
 import services.accounts.tables.AccountTable.AccountTableInitializer
 import services.accounts.tables.ClubCatalogTable.ClubCatalogTableInitializer
 import services.accounts.tables.SessionTable.SessionTableInitializer
-import services.football.api.{CreateWorldMessage, GetWorldMessage}
-import services.football.objects.*
-import services.football.routes.FootballRoutes
+import services.career.api.CreateWorldMessage
+import services.career.api.GetWorldMessage
+import services.career.routes.CareerRoutes
 
 private[system] object AccountBackendSmoke:
   private val public = AccountRoutes.publicMessages.map(route => route.name -> route).toMap
   private val secured = AccountRoutes.signedInMessages.map(route => route.name -> route).toMap
-  private val careers = FootballRoutes.apiMessages.map(route => route.name -> route).toMap
+  private val careers = CareerRoutes.apiMessages.map(route => route.name -> route).toMap
 
   private[system] def run(database: Database): IO[Unit] =
     def initialize = database.initialize(connection =>

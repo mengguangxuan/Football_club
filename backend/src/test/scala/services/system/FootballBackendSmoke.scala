@@ -7,11 +7,23 @@ import io.circe.syntax.*
 import java.nio.file.{Files, Path}
 import java.time.{Instant, LocalDate}
 import scala.util.Using
-import services.football.api.*
-import services.football.objects.*
-import services.football.objects.apiTypes.{WorldUpdate, WorldWrite}
-import services.football.routes.FootballRoutes
-import services.football.tables.WorldFrameTable.{WorldFrameTable, WorldFrameTableInitializer}
+import services.career.objects.{CareerEvent, CareerId, CareerSetup, CareerSnapshot, CareerState, CareerTimeline, CompetitionSeason, PointsRule, SeasonId, Standing}
+import services.dressingroom.objects.{AthleteAction, AthleteActionKind, CoachConversation, ConversationSpeaker, PublicStatement, PublicStatementChannel, PublicStatementStance, RelationshipKind, RelationshipPerson, RivalryFocus}
+import services.matches.objects.{DefensiveBlock, DefensiveInstructions, DetailedMatch, Formation, FormationSlot, InPossessionRole, Lineup, LineupAssignment, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchId, MatchSelection, MatchSimulation, MatchState, Mentality, OnLoss, OnRegain, OutOfPossessionRole, PassingStyle, PitchPoint, PositionInstruction, PossessionInstructions, PressingTrigger, ProgressionFocus, Tactic, TacticId, TeamInstructions, TeamWidth, TransitionInstructions}
+import services.squad.objects.{Athlete, AthleteAttributes, AthleteCondition, AthleteId, AthleteProfile, BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, Foot, Position, PositionProficiency, SquadMembership, Team, TeamBoard, TeamId}
+import services.training.objects.{FoundationExercise, TrainingContent, TrainingId}
+import services.career.api.*
+import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
+import services.career.routes.CareerRoutes
+import services.career.tables.WorldFrameTable.{WorldFrameTable, WorldFrameTableInitializer}
+import services.dressingroom.api.*
+import services.dressingroom.routes.DressingRoomRoutes
+import services.matches.api.*
+import services.matches.routes.MatchRoutes
+import services.squad.api.TransferAthleteMessage
+import services.squad.routes.SquadRoutes
+import services.training.api.ScheduleTrainingMessage
+import services.training.routes.TrainingRoutes
 
 object FootballBackendSmoke extends IOApp.Simple:
   private val home = TeamId("home")
@@ -37,7 +49,8 @@ object FootballBackendSmoke extends IOApp.Simple:
     }
 
   private def exercise(database: Database): IO[Unit] =
-    val routes = FootballRoutes.apiMessages.map(route => route.name -> route).toMap
+    val routes = (CareerRoutes.apiMessages ++ MatchRoutes.apiMessages ++ TrainingRoutes.apiMessages ++
+      DressingRoomRoutes.apiMessages ++ SquadRoutes.apiMessages).map(route => route.name -> route).toMap
 
     def send[A: Encoder, R: Decoder](name: String, message: A): IO[R] =
       database.run(connection => routes(name).run(message.asJson.noSpaces, connection)).map { case (status, json) =>
@@ -172,7 +185,7 @@ object FootballBackendSmoke extends IOApp.Simple:
         assert(allPlayback == firstPlayback ++ laterPlayback)
         val seconds = allPlayback.map(frame => frame.clock.minute * 60 + frame.clock.second.getOrElse(0))
         assert(seconds == (0 to 5400 by 5).toVector)
-        services.football.TacticalRegression.verify()
+        services.dressingroom.TacticalRegression.verify()
         result.state match
           case MatchState.Finished(score, Some(detail)) =>
             assert(detail.clock.minute == 90)

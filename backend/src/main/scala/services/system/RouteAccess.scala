@@ -4,9 +4,10 @@ import cats.effect.IO
 import io.circe.Json
 import io.circe.parser.parse
 import java.sql.Connection
+import services.career.objects.CareerSetup
+import services.squad.objects.CoachControl
 import services.accounts.api.ResolveSessionMessage
 import services.accounts.objects.Account
-import services.football.objects.{CareerSetup, CoachControl}
 import services.system.api.APIRoute
 
 private[system] object RouteAccess:
