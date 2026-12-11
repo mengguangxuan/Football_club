@@ -40,15 +40,13 @@ export type MatchAction =
   | { Recovery: { teamId: string; athleteId: string } }
   | { Pressure: { teamId: string; presser: string; target: string } }
   | { Progression: { teamId: string; passer: string; receiver: string } }
-  | { Shot: { teamId: string; athleteId: string } }
+  | { Shot: { teamId: string; athleteId: string; target: (PitchPoint & { z: number }) | null } }
   | { Pass: { teamId: string; passer: string; target: PitchPoint } }
   | { Stop: { teamId: string; athleteId: string } }
   | { Carry: { teamId: string; athleteId: string; direction: { dx: number; dy: number } } }
-  | { Shoot: { teamId: string; athleteId: string; target: PitchPoint & { z: number } } }
   | { Kickoff: { teamId: string } }
   | { HalfTime: Record<string, never> }
-  | { Goal: { teamId: string; athleteId: string } }
-  | { TeamGoal: { teamId: string } }
+  | { Goal: { teamId: string; athleteId: string | null } }
   | { FullTime: Record<string, never> }
 
 export interface MatchDetails {

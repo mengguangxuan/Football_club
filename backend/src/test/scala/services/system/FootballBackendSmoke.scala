@@ -9,7 +9,7 @@ import java.time.{Instant, LocalDate}
 import scala.util.Using
 import services.career.objects.{CareerEvent, CareerId, CareerSetup, CareerSnapshot, CareerState, CareerTimeline, CompetitionSeason, PointsRule, SeasonId, Standing}
 import services.dressingroom.objects.{AthleteAction, AthleteActionKind, CoachConversation, ConversationSpeaker, PublicStatement, PublicStatementChannel, PublicStatementStance, RelationshipKind, RelationshipPerson, RivalryFocus}
-import services.matches.objects.{DefensiveBlock, DefensiveInstructions, DetailedMatch, Formation, FormationSlot, InPossessionRole, Lineup, LineupAssignment, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchId, MatchSelection, MatchSimulation, MatchState, Mentality, OnLoss, OnRegain, OutOfPossessionRole, PassingStyle, PitchPoint, PositionInstruction, PossessionInstructions, PressingTrigger, ProgressionFocus, Tactic, TacticId, TeamInstructions, TeamWidth, TransitionInstructions}
+import services.matches.objects.{DefensiveBlock, DefensiveInstructions, DetailedMatch, Formation, FormationSlot, InPossessionRole, Lineup, LineupAssignment, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchId, MatchSelection, MatchSimulation, MatchState, Mentality, OnLoss, OnRegain, OutOfPossessionRole, PassingStyle, PitchPoint, PositionInstruction, PossessionInstructions, PressingTrigger, ProgressionFocus, ShotTarget, Tactic, TacticId, TeamInstructions, TeamWidth, TransitionInstructions}
 import services.squad.objects.{Athlete, AthleteAttributes, AthleteCondition, AthleteId, AthleteProfile, BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, Foot, Position, PositionProficiency, SquadMembership, Team, TeamBoard, TeamId}
 import services.training.objects.{FoundationExercise, TrainingContent, TrainingId}
 import services.career.api.*
@@ -197,7 +197,10 @@ object FootballBackendSmoke extends IOApp.Simple:
             assert(detail.frames.size < allPlayback.size)
             assert(detail.events.count(_.action == MatchAction.HalfTime) == 1)
             assert(detail.events.last.action == MatchAction.FullTime)
-            val goals = detail.events.collect { case MatchEvent(_, MatchAction.TeamGoal(team)) => team }
+            val goals = detail.events.collect { case MatchEvent(_, MatchAction.Goal(team, scorer)) =>
+              assert(scorer.isEmpty)
+              team
+            }
             assert(goals.count(_ == home) == score.homeGoals && goals.count(_ == away) == score.awayGoals)
             assert(table.find(_.teamId == home).exists(row => row.played == 1 && row.goalsFor == score.homeGoals))
           case _ => throw new AssertionError("Match did not finish with replay details")
@@ -210,8 +213,16 @@ object FootballBackendSmoke extends IOApp.Simple:
         assert(firstDetail.simulation.contains(MatchSimulation.Grf))
         val oldClock = Json.obj("minute" -> Json.fromInt(14), "sequence" -> Json.fromInt(1))
         assert(oldClock.as[MatchClock] == Right(MatchClock(14, 1)))
-        assert(firstDetail.asJson.mapObject(_.remove("field").remove("simulation")).as[DetailedMatch] ==
-          Right(firstDetail.copy(field = None, simulation = None)))
+        val oldField = Json.obj(
+          "players" -> firstDetail.frames.last.players.asJson,
+          "ball" -> Json.obj("Loose" -> Json.obj("at" -> firstDetail.frames.last.ball.asJson)),
+          "lastPossession" -> home.asJson,
+          "regainedAt" -> 14.asJson
+        )
+        val oldDetail = firstDetail.asJson.mapObject(_.remove("simulation").add("field", oldField))
+        assert(oldDetail.as[DetailedMatch] == Right(firstDetail.copy(simulation = None)))
+        assert(!firstDetail.asJson.asObject.exists(_.contains("field")))
+        verifyLegacyMatchActions(homeRoster.head.id)
       }
       secondSeason = SeasonId("second-season")
       secondKickoff = start.plusSeconds(172800)
@@ -250,6 +261,24 @@ object FootballBackendSmoke extends IOApp.Simple:
         assert(Json.obj("Possession" -> Json.obj()).as[RivalryFocus] == Right(RivalryFocus.Possession))
       }
     yield ()
+
+  private def verifyLegacyMatchActions(player: AthleteId): Unit =
+    val teamOnly = Json.obj("teamId" -> home.asJson)
+    val withPlayer = teamOnly.mapObject(_.add("athleteId", player.asJson))
+    val target = ShotTarget(100, 51, 1.2)
+    val withTarget = withPlayer.mapObject(_.add("target", target.asJson))
+    val legacy = Vector(
+      Json.obj("TeamGoal" -> teamOnly) -> MatchAction.Goal(home, None),
+      Json.obj("Goal" -> withPlayer) -> MatchAction.Goal(home, Some(player)),
+      Json.obj("Shot" -> withPlayer) -> MatchAction.Shot(home, player, None),
+      Json.obj("Shoot" -> withTarget) -> MatchAction.Shot(home, player, Some(target))
+    )
+    legacy.foreach { (old, expected) =>
+      assert(old.as[MatchAction] == Right(expected))
+      val current = expected.asJson
+      assert(current.as[MatchAction] == Right(expected))
+      assert(current.asObject.exists(fields => !fields.contains("TeamGoal") && !fields.contains("Shoot")))
+    }
 
   private def hasEngineState(database: Database): IO[Boolean] = database.run { connection => IO.blocking {
     Using.resource(connection.prepareStatement("""

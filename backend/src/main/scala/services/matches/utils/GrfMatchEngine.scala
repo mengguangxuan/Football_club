@@ -59,7 +59,7 @@ private[matches] object GrfMatchEngine:
               val actions = timeline.getOrElse(second, Vector.empty).map { event =>
                 event.player match
                   case Some(player) => MatchAction.Recovery(teams(event.side), players(event.side)(player))
-                  case None => MatchAction.TeamGoal(teams(event.side))
+                  case None => MatchAction.Goal(teams(event.side), None)
               } ++ Option.when(second == 45 * 60)(MatchAction.HalfTime) ++ Option.when(second == 90 * 60)(MatchAction.FullTime)
               actions.zipWithIndex.foreach { (action, index) =>
                 events += MatchEvent(clock(second, index + 1), action)
@@ -69,7 +69,7 @@ private[matches] object GrfMatchEngine:
               }
               val frame = MatchFrame(clock(second, actions.size), indices(0), indices(1), observation.ball, positions)
               if second % 60 == 0 || actions.exists {
-                case MatchAction.TeamGoal(_) => true
+                case MatchAction.Goal(_, _) => true
                 case _ => false
               } then keyframes += frame
               frame
