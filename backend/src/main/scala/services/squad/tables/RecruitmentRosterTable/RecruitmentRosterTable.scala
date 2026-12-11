@@ -4,7 +4,7 @@ import cats.effect.IO
 import java.sql.Connection
 import scala.util.Using
 import services.accounts.objects.ClubLeague
-import services.squad.objects.RecruitmentSquad
+import services.squad.objects.apiTypes.SquadImport.ClubRoster
 
 object RecruitmentRosterTable:
   private val clearSql = "DELETE FROM recruitment_roster_players WHERE season_start = ? AND league = ?"
@@ -23,7 +23,7 @@ object RecruitmentRosterTable:
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """
 
-  def insert(connection: Connection, season: Int, squads: Vector[RecruitmentSquad]): IO[Unit] = IO.blocking {
+  def insert(connection: Connection, season: Int, squads: Vector[ClubRoster]): IO[Unit] = IO.blocking {
     Using.resource(connection.prepareStatement(insertSql)) { statement =>
       for
         squad <- squads

@@ -115,7 +115,7 @@ python -B tools/download_recruitment_squads.py --date 2026-12-11 --key-file ../A
 sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-2026-2026-12-11/squads.json"
 ```
 
-2026–27 赛季参赛球队取自 openfootball，阵容取自 API-Football 的当前名单接口。导入器在一个事务内按赛季和联赛更新名单，并保留采集日期较新的已导入资料。下载缓存、密钥和本地数据库按项目约定由 Git 忽略。 [参赛球队数据](https://github.com/openfootball/football.json/tree/master/2026-27) · [当前阵容接口](https://www.api-football.com/news/post/football-players-squads)
+2026–27 赛季参赛球队取自 openfootball，阵容取自 API-Football 的当前名单接口。`SquadImport` 描述导入文件，其中的球队编号来自 API-Football，球员编号沿用领域层的 `AthleteId`。导入器在一个事务内按赛季和联赛更新名单，并保留采集日期较新的已导入资料。下载缓存、密钥和本地数据库按项目约定由 Git 忽略。 [参赛球队数据](https://github.com/openfootball/football.json/tree/master/2026-27) · [当前阵容接口](https://www.api-football.com/news/post/football-players-squads)
 
 ## 当前范围
 

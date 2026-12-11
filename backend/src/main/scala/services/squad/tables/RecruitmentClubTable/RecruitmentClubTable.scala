@@ -5,7 +5,7 @@ import java.sql.Connection
 import java.time.LocalDate
 import scala.util.Using
 import services.accounts.objects.ClubLeague
-import services.squad.objects.RecruitmentSquad
+import services.squad.objects.apiTypes.SquadImport.ClubRoster
 
 object RecruitmentClubTable:
   private val latestDateSql = """
@@ -37,7 +37,7 @@ object RecruitmentClubTable:
     INSERT INTO recruitment_clubs (season_start, league, team_id, name, observed_on) VALUES (?, ?, ?, ?, ?)
     """
 
-  def insert(connection: Connection, season: Int, observedOn: LocalDate, squads: Vector[RecruitmentSquad]): IO[Unit] =
+  def insert(connection: Connection, season: Int, observedOn: LocalDate, squads: Vector[ClubRoster]): IO[Unit] =
     IO.blocking {
       Using.resource(connection.prepareStatement(insertSql)) { statement =>
         squads.foreach { squad =>

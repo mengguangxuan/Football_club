@@ -4,12 +4,12 @@ import cats.effect.IO
 import cats.syntax.all.*
 import java.sql.Connection
 import services.accounts.objects.ClubLeague
-import services.squad.objects.RecruitmentImport
+import services.squad.objects.apiTypes.SquadImport
 import services.squad.tables.RecruitmentClubTable.RecruitmentClubTable
 import services.squad.tables.RecruitmentRosterTable.RecruitmentRosterTable
 import services.system.api.APIMessage
 
-final case class ImportRecruitmentSquadsMessage(snapshot: RecruitmentImport) extends APIMessage[Either[String, Int]]:
+final case class ImportSquadsMessage(snapshot: SquadImport) extends APIMessage[Either[String, Int]]:
   override def plan(connection: Connection): IO[Either[String, Int]] =
     val byLeague = snapshot.squads.groupBy(_.league)
     val leagueSizes = Map(
