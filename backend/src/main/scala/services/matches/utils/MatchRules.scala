@@ -5,6 +5,7 @@ import cats.syntax.all.*
 import java.sql.Connection
 import java.time.Instant
 import services.career.objects.{CareerError, CareerEvent, CareerState, SeasonId}
+import services.career.objects.apiTypes.CareerChange
 import services.dressingroom.api.{PrepareTeamRelationshipsMessage, ReviewMatchParticipationMessage}
 import services.matches.objects.{DetailedMatch, Lineup, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchId, MatchPlan, MatchResult, MatchSelection, MatchSimulation, MatchState, Tactic}
 import services.squad.api.GetSquadAtMessage
@@ -82,7 +83,7 @@ private[matches] object MatchRules:
       replace(state, fixture.copy(state = MatchState.Playing(revised)))
 
   private[matches] def advance(connection: Connection, state: CareerState, id: MatchId, snapshot: Option[String]):
-    IO[Either[CareerError, ((CareerState, Vector[CareerEvent]), Vector[MatchFrame], Option[String])]] =
+    IO[Either[CareerError, (CareerChange, Vector[MatchFrame], Option[String])]] =
     val active = for
       fixture <- find(state, id)
       detail <- current(fixture)
@@ -101,7 +102,7 @@ private[matches] object MatchRules:
         }
 
   private def settle(connection: Connection, state: CareerState, prepared: CareerState, fixture: Match, stepped: DetailedMatch):
-    IO[(CareerState, Vector[CareerEvent])] =
+    IO[CareerChange] =
     val finished = stepped.clock.minute >= 90
     val next =
       if finished then MatchState.Finished(stepped.score, Some(stepped))
@@ -119,7 +120,7 @@ private[matches] object MatchRules:
         player.copy(condition = player.condition.copy(fitness = (player.condition.fitness - fatigue).max(0)))
       })
     ReviewMatchParticipationMessage(state, after, settled).plan(connection)
-      .map(review => review.state -> (event +: review.events))
+      .map(review => review.copy(events = event +: review.events))
 
   private[matches] def summary(connection: Connection, state: CareerState, id: MatchId): IO[Either[CareerError, CareerState]] =
     ready(state, id) match

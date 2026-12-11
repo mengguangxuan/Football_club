@@ -8,7 +8,7 @@ import services.accounts.objects.{Account, AccountCredentials}
 object AccountTable:
   private val insertSql = "INSERT INTO accounts (id, username, salt, password_hash) VALUES (?, ?, ?, ?) ON CONFLICT(username) DO NOTHING"
 
-  def insert(connection: Connection, credentials: AccountCredentials): IO[Boolean] = IO.blocking {
+  private[accounts] def insert(connection: Connection, credentials: AccountCredentials): IO[Boolean] = IO.blocking {
     Using.resource(connection.prepareStatement(insertSql)) { statement =>
       statement.setString(1, credentials.account.id)
       statement.setString(2, credentials.account.username)
@@ -20,7 +20,7 @@ object AccountTable:
 
   private val findByUsernameSql = "SELECT id, username, club_id, salt, password_hash FROM accounts WHERE username = ?"
 
-  def findByUsername(connection: Connection, username: String): IO[Option[AccountCredentials]] = IO.blocking {
+  private[accounts] def findByUsername(connection: Connection, username: String): IO[Option[AccountCredentials]] = IO.blocking {
     Using.resource(connection.prepareStatement(findByUsernameSql)) { statement =>
       statement.setString(1, username)
       Using.resource(statement.executeQuery()) { rows =>

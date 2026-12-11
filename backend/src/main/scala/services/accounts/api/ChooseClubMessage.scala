@@ -18,10 +18,10 @@ final case class ChooseClubMessage(accountId: String, clubId: String) extends AP
       case Right(account) =>
         ListClubsMessage().plan(connection).flatMap {
           case Left(error) => IO.pure(Left(error))
-          case Right(clubs) => clubs.find(_.id == clubId) match
+          case Right(clubs) => clubs.find(_.club.id == clubId) match
             case None => IO.pure(Left(AccountError.InvalidInput("请选择名单内的球队")))
             case Some(club) if !club.available => IO.pure(Left(AccountError.Conflict("该联赛暂未开放，请选择已开放的联赛")))
-            case Some(_) if clubs.exists(club => account.clubId.contains(club.id) && club.available) =>
+            case Some(_) if clubs.exists(option => account.clubId.contains(option.club.id) && option.available) =>
               IO.pure(Left(AccountError.Conflict("这个账号已选择执教球队")))
             case Some(_) =>
               val hasCareer = if account.clubId.isEmpty then IO.pure(false)

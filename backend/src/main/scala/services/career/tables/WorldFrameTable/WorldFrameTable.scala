@@ -15,7 +15,7 @@ import services.career.objects.apiTypes.WorldUpdate
 import services.matches.tables.MatchReplayTable.MatchReplayTable
 
 object WorldFrameTable:
-  export WorldFrameWrites.{create, write, writeChanges, writeEvents}
+  export WorldFrameWrites.{create, write, writeChanges, writeSteps}
 
   private val existsSql = "SELECT 1 FROM football_world_frames WHERE world_id = ? LIMIT 1"
 

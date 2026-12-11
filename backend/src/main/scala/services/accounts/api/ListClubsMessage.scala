@@ -19,7 +19,7 @@ final case class ListClubsMessage() extends APIMessage[Either[AccountError, Vect
     yield Right(clubs.map { club =>
       val available = club.league == ClubLeague.PremierLeague &&
         opening.exists(_.season.teams.contains(TeamId(club.id)))
-      ClubOption(club.id, club.name, club.league, club.ambition, available)
+      ClubOption(club, available)
     })
 
 object ListClubsMessage:

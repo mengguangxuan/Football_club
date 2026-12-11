@@ -58,11 +58,15 @@ private[system] object AccountBackendSmoke:
 
     for
       _ <- initialize *> initialize
-      catalog <- open("listclubs", Json.obj()).map(body[Vector[ClubOption]])
+      catalogResponse <- open("listclubs", Json.obj())
       _ <- IO {
-        assert(catalog.groupBy(_.league).keySet == ClubLeague.values.toSet)
-        assert(catalog.size == 20 && catalog.groupBy(_.league).values.forall(_.size == 4))
-        assert(catalog.find(_.id == "man-utd").exists(_.ambition == BoardAmbition.AvoidRelegation))
+        val catalog = body[Vector[ClubOption]](catalogResponse)
+        val byLeague = catalog.groupBy(_.club.league)
+        val fields = Set("id", "name", "league", "ambition", "available")
+        assert(catalogResponse._2.asArray.exists(_.forall(_.asObject.exists(_.keys.toSet == fields))))
+        assert(byLeague.keySet == ClubLeague.values.toSet)
+        assert(catalog.size == 20 && byLeague.values.forall(_.size == 4))
+        assert(catalog.find(_.club.id == "man-utd").exists(_.club.ambition == BoardAmbition.AvoidRelegation))
         assert(catalog.forall(!_.available))
       }
       registered <- open("register", credential).map(body[AccountSession])
@@ -76,7 +80,7 @@ private[system] object AccountBackendSmoke:
       _ <- database.run(connection => OpeningTable.insert(connection, opening))
       openedCatalog <- open("listclubs", Json.obj()).map(body[Vector[ClubOption]])
       unsupported <- account("chooseclub", registered.token, closedClub)
-      _ <- IO(assert(openedCatalog.filter(_.available).map(_.id).toSet == Set("man-utd", "arsenal") &&
+      _ <- IO(assert(openedCatalog.filter(_.available).map(_.club.id).toSet == Set("man-utd", "arsenal") &&
         unsupported._1 == 409))
       selected <- account("chooseclub", registered.token, choice).map(body[Account])
       changed <- account("chooseclub", registered.token, Json.obj("clubId" -> "arsenal".asJson))

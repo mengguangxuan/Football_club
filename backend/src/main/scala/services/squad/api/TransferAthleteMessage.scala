@@ -5,9 +5,9 @@ import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
-import services.career.objects.{CareerError, CareerEvent, CareerState}
+import services.career.objects.{CareerError, CareerEvent}
 import services.squad.objects.{AthleteId, TeamId}
-import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
+import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
 import services.squad.utils.SquadRules
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.system.api.APIMessage
@@ -19,9 +19,10 @@ final case class TransferAthleteMessage(
 ) extends APIMessage[Either[CareerError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    def update(change: CareerState => Either[CareerError, CareerState], event: CareerEvent): IO[Either[CareerError, WorldUpdate]] =
-      WorldFrameTable.write(connection, write, request)(state => change(state).map(next => Vector(next -> event)))
-    update(state => SquadRules.transfer(state, athleteId, teamId), CareerEvent.AthleteTransferred(athleteId, teamId))
+    WorldFrameTable.write(connection, write, request) { state =>
+      SquadRules.transfer(state, athleteId, teamId)
+        .map(next => CareerChange(next, Vector(CareerEvent.AthleteTransferred(athleteId, teamId))))
+    }
 
 object TransferAthleteMessage:
   given Encoder[TransferAthleteMessage] = deriveEncoder

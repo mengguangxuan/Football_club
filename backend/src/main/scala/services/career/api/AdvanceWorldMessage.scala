@@ -6,7 +6,7 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent, CareerState}
-import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
+import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.career.utils.WorldRules.requireThat
 import services.matches.objects.MatchState
@@ -19,15 +19,14 @@ final case class AdvanceWorldMessage(
 ) extends APIMessage[Either[CareerError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    WorldFrameTable.writeEvents(connection, write, request) { state =>
+    WorldFrameTable.writeSteps(connection, write, request) { state =>
       validateTarget(state) match
         case Left(error) => IO.pure(Left(error))
         case Right(_) =>
           CompleteDueTrainingMessage(state, target).plan(connection).map { completed =>
             val latest = completed.lastOption.map(_.state).getOrElse(state)
-            val steps = completed.map(change => change.state -> change.events)
-            if latest.at == target then Right(steps)
-            else Right(steps :+ (latest.copy(at = target) -> Vector(CareerEvent.CalendarAdvanced)))
+            if latest.at == target then Right(completed)
+            else Right(completed :+ CareerChange(latest.copy(at = target), Vector(CareerEvent.CalendarAdvanced)))
           }
     }
 

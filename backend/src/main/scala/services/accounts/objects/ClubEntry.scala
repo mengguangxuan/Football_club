@@ -7,5 +7,5 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 final case class ClubEntry(id: String, name: String, league: ClubLeague, ambition: BoardAmbition)
 
 object ClubEntry:
-  given Encoder[ClubEntry] = deriveEncoder
+  given Encoder.AsObject[ClubEntry] = deriveEncoder
   given Decoder[ClubEntry] = deriveDecoder

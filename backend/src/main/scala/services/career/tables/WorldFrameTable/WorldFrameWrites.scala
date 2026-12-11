@@ -5,24 +5,35 @@ import io.circe.Json
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent, CareerId, CareerSnapshot, CareerState}
 import services.career.objects.CareerError.*
-import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
+import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
 
 private[WorldFrameTable] object WorldFrameWrites:
   def write(
-    connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String = identity
-  )(transition: CareerState => Either[CareerError, Vector[(CareerState, CareerEvent)]]): IO[Either[CareerError, WorldUpdate]] =
-    writeEvents(connection, write, request, normalizeStoredRequest)(state =>
-      IO.delay(transition(state).map(_.map { case (after, event) => after -> Vector(event) })))
+    connection: Connection, write: WorldWrite, request: Json
+  )(transition: CareerState => Either[CareerError, CareerChange]): IO[Either[CareerError, WorldUpdate]] =
+    this.write(connection, write, request, identity)(transition)
 
-  def writeEvents(
-    connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String = identity
-  )(transition: CareerState => IO[Either[CareerError, Vector[(CareerState, Vector[CareerEvent])]]]): IO[Either[CareerError, WorldUpdate]] =
-    writeChanges(connection, write, request, normalizeStoredRequest)(state =>
+  def write(
+    connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String
+  )(transition: CareerState => Either[CareerError, CareerChange]): IO[Either[CareerError, WorldUpdate]] =
+    commitChanges(connection, write, request, normalizeStoredRequest)(state =>
+      IO.delay(transition(state).map(change => Vector(change) -> ())))((_, _) => IO.unit)
+
+  def writeSteps(
+    connection: Connection, write: WorldWrite, request: Json
+  )(transition: CareerState => IO[Either[CareerError, Vector[CareerChange]]]): IO[Either[CareerError, WorldUpdate]] =
+    writeChanges(connection, write, request)(state =>
       transition(state).map(_.map(_ -> ())))((_, _) => IO.unit)
 
   def writeChanges[A](
-    connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String = identity
-  )(transition: CareerState => IO[Either[CareerError, (Vector[(CareerState, Vector[CareerEvent])], A)]])
+    connection: Connection, write: WorldWrite, request: Json
+  )(transition: CareerState => IO[Either[CareerError, (Vector[CareerChange], A)]])
+   (afterPersist: (Long, A) => IO[Unit]): IO[Either[CareerError, WorldUpdate]] =
+    commitChanges(connection, write, request, identity)(transition)(afterPersist)
+
+  private def commitChanges[A](
+    connection: Connection, write: WorldWrite, request: Json, normalizeStoredRequest: String => String
+  )(transition: CareerState => IO[Either[CareerError, (Vector[CareerChange], A)]])
    (afterPersist: (Long, A) => IO[Unit]): IO[Either[CareerError, WorldUpdate]] =
     if !validOperation(write.worldId, write.operationId) then IO.pure(Left(InvalidInput("Invalid world or operation ID")))
     else
@@ -61,7 +72,8 @@ private[WorldFrameTable] object WorldFrameWrites:
               initialize.flatMap {
                 case Left(error) => IO.pure(Left(error))
                 case Right(state) =>
-                  persist(connection, worldId, operationId, key, 0, Vector(state -> Vector(CareerEvent.Created)))
+                  val created = CareerChange(state, Vector(CareerEvent.Created))
+                  persist(connection, worldId, operationId, key, 0, Vector(created))
               }
           }
       }
@@ -73,10 +85,10 @@ private[WorldFrameTable] object WorldFrameWrites:
     Either.cond(previous == current, result, Conflict("Operation ID already belongs to another request"))
 
   private def persist(connection: Connection, id: CareerId, operationId: String, key: String, first: Long,
-    steps: Vector[(CareerState, Vector[CareerEvent])]
+    steps: Vector[CareerChange]
   ): IO[Either[CareerError, WorldUpdate]] =
-    val frames = steps.zipWithIndex.map { case ((state, events), index) =>
-      CareerSnapshot(first + index, events, state)
+    val frames = steps.zipWithIndex.map { (change, index) =>
+      CareerSnapshot(first + index, change.events, change.state)
     }
     val update = WorldUpdate(id, frames.last.revision, frames.flatMap(_.events))
     WorldFrameTable.append(connection, id, frames, operationId, key, update).as(Right(update))

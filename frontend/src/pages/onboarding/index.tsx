@@ -5,7 +5,7 @@ import { ListClubsApi } from '../../apis/accounts/ListClubsApi'
 import { LoginApi } from '../../apis/accounts/LoginApi'
 import { LogoutApi } from '../../apis/accounts/LogoutApi'
 import { RegisterApi } from '../../apis/accounts/RegisterApi'
-import { type Account, type ClubEntry, type ClubLeague, ambitionNames, leagueNames } from '../../apis/accounts/objects/account'
+import { type Account, type ClubLeague, type ClubOption, ambitionNames, leagueNames } from '../../apis/accounts/objects/account'
 import { ApiError } from '../../apis/ApiMessage'
 import { saveSession, sessionToken } from '../../apis/session'
 import { CoachDesk } from '../coachDesk'
@@ -15,7 +15,7 @@ type Phase =
   | { stage: 'loading' }
   | { stage: 'credentials' }
   | { stage: 'catalog'; account: Account }
-  | { stage: 'clubs'; account: Account; clubs: ClubEntry[]; selecting: boolean }
+  | { stage: 'clubs'; account: Account; clubs: ClubOption[]; selecting: boolean }
 
 const messageOf = (error: unknown) => error instanceof Error ? error.message : '请求未完成，请重试。'
 
@@ -151,7 +151,7 @@ function Credentials({ busy, authenticate }: {
   </div>
 }
 
-function ClubPicker({ clubs, busy, choose }: { clubs: ClubEntry[]; busy: boolean; choose: (id: string) => Promise<void> }) {
+function ClubPicker({ clubs, busy, choose }: { clubs: ClubOption[]; busy: boolean; choose: (id: string) => Promise<void> }) {
   const openLeagues = new Set(clubs.filter(club => club.available).map(club => club.league))
   const leagues = Object.keys(leagueNames) as ClubLeague[]
   const [league, setLeague] = useState<ClubLeague>(() => leagues.find(value => openLeagues.has(value)) ?? 'PremierLeague')

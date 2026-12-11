@@ -1,7 +1,7 @@
 import { ApiMessage } from '../ApiMessage'
-import type { ClubEntry } from './objects/account'
+import type { ClubOption } from './objects/account'
 
-export class ListClubsApi extends ApiMessage<Record<string, never>, ClubEntry[]> {
+export class ListClubsApi extends ApiMessage<Record<string, never>, ClubOption[]> {
   constructor(payload: Record<string, never> = {}) {
     super('ListClubsMessage', payload)
   }
