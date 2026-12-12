@@ -53,6 +53,9 @@ sbt run
 | 调整球员归属、教练任职，记录一次谈话 | `TransferAthleteMessage`、`AppointCoachMessage`、`RecordConversationMessage` |
 | 查询近期球员行动 | `GetAthleteActionsMessage` |
 | 查询当前状态、历史帧、比赛回放和积分 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage` |
+| 查询完赛球员统计与活动热图 | `GetMatchAnalysisMessage` |
+
+`POST /api/getmatchanalysis` 接收 `worldId` 和 `matchId`，按出场球员返回统计。进球只计已记录进球者的事件。射门和夺回球权没有记录时返回 `null`。热图是 6 行、10 列的站位样本数量，坐标和回放一致。缺少完整回放时按每分钟至多一帧取关键帧。只有赛果的场次返回空列表，未完赛返回 409。
 
 创建时提供 `worldId`、`operationId` 和 `setup`。之后的写操作在 `write` 字段里传存档 ID、预期版本和本次操作 ID。例如：
 

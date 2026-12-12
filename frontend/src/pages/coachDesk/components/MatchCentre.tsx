@@ -9,6 +9,7 @@ import { clubGames, compareMatchClocks, currentTactic, dateTime, defaultLineup, 
 import type { Run } from '../objects/desk'
 import { useMatchPlayback } from '../hooks/useMatchPlayback'
 import { Crest } from '../../../components/ui/Crest'
+import { MatchAnalysis } from './MatchAnalysis'
 import { Empty, PanelHeader, Pitch } from './Visuals'
 
 export function MatchCentre({ worldId, state, team, primary, tactic, lineup, busy, run, onAdvance, onEditRoster }: {
@@ -34,6 +35,8 @@ export function MatchCentre({ worldId, state, team, primary, tactic, lineup, bus
     <FixtureBoard key={worldId + ':' + fixture.id} worldId={worldId} state={state} team={team} fixture={fixture} tactic={tactic}
       lineup={lineup} busy={busy} run={run} onAdvance={onAdvance} onEditRoster={onEditRoster}
       isNext={fixture.id === primary?.id} />
+    {played(fixture) && <MatchAnalysis key={'analysis:' + worldId + ':' + fixture.id}
+      worldId={worldId} fixture={fixture} state={state} teamId={team} />}
   </div>
 }
 

@@ -1,0 +1,39 @@
+import type { CareerState } from '../../../../apis/career/objects/career'
+import type { Fixture } from '../../../../apis/matches/objects/match'
+import { detailsOf, playerName, scoreOf, teamName } from '../../functions/football'
+import { Empty, PanelHeader } from '../Visuals'
+import { PlayerHeatmap } from './PlayerHeatmap'
+import { PlayerStatsTable } from './PlayerStatsTable'
+import { useMatchAnalysis } from './hooks/useMatchAnalysis'
+
+export function MatchAnalysis({ worldId, fixture, state, teamId }: {
+  worldId: string; fixture: Fixture; state: CareerState; teamId: string
+}) {
+  const { load, players, side, selected, selectTeam, selectPlayer, retry } = useMatchAnalysis(worldId, fixture.id, teamId)
+  const roster = detailsOf(fixture)?.participants ?? state.athletes
+  const score = scoreOf(fixture)
+  const goals = side === fixture.home ? score?.homeGoals : score?.awayGoals
+
+  return <section className="panel min-w-0">
+    <PanelHeader title="赛后分析" />
+    <div className="space-y-4 px-5 pb-5">
+      {load.status === 'loading' && <p role="status" className="text-sm text-muted">正在加载球员数据…</p>}
+      {load.status === 'error' && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+        <span>{load.message}</span><button type="button" className="secondary" onClick={retry}>重试加载</button>
+      </div>}
+      {load.status === 'empty' && <Empty>这场比赛只保存了赛果，没有球员统计和站位记录。</Empty>}
+      {load.status === 'ready' && <>
+        <div role="group" aria-label="统计球队" className="flex flex-wrap gap-2">
+          {[fixture.home, fixture.away].map(team => <button key={team} type="button" aria-pressed={side === team}
+            className={side === team ? 'primary' : 'secondary'} onClick={() => selectTeam(team)}>{teamName(state, team)}</button>)}
+        </div>
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          <PlayerStatsTable players={players} roster={roster} selectedId={selected?.athleteId}
+            totalGoals={goals ?? 0} selectPlayer={selectPlayer} />
+          {selected && <PlayerHeatmap name={playerName(roster, selected.athleteId)} heatmap={selected.heatmap} />}
+        </div>
+        <p className="text-xs text-muted">「—」表示未记录。现有回放没有逐人助攻、关键传球和丢失球权的数据。</p>
+      </>}
+    </div>
+  </section>
+}

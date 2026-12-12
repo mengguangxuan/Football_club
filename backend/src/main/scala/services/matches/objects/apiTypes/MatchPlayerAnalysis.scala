@@ -1,0 +1,19 @@
+package services.matches.objects.apiTypes
+
+import io.circe.{Decoder, Encoder}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
+import services.squad.objects.{AthleteId, TeamId}
+
+final case class MatchPlayerAnalysis(
+  athleteId: AthleteId,
+  teamId: TeamId,
+  playedSeconds: Int,
+  recordedGoals: Int,
+  recordedShots: Option[Int],
+  recoveries: Option[Int],
+  heatmap: Vector[Vector[Int]]
+)
+
+object MatchPlayerAnalysis:
+  given Encoder[MatchPlayerAnalysis] = deriveEncoder
+  given Decoder[MatchPlayerAnalysis] = deriveDecoder

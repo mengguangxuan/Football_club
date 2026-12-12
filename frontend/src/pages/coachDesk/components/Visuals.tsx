@@ -14,12 +14,13 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="rounded-xl border border-dashed border-line px-5 py-8 text-center text-sm text-muted">{children}</p>
 }
 
-export function Pitch({ markers, ball, labels = true, animate = false }: {
-  markers: PitchMarker[]; ball?: PitchPoint; labels?: boolean; animate?: boolean
+export function Pitch({ markers, ball, labels = true, animate = false, overlay }: {
+  markers: PitchMarker[]; ball?: PitchPoint; labels?: boolean; animate?: boolean; overlay?: ReactNode
 }) {
   const movement = animate ? 'motion-safe:transition-[left,top] duration-200 ease-linear' : ''
   return <div aria-label="二维球场" className="pitch-turf relative isolate aspect-[1.65] min-h-52 overflow-hidden rounded-xl border border-white/15 sm:aspect-[1.95]">
     <div aria-hidden className="pointer-events-none absolute inset-[7%] border border-[#d4efce]/45">
+      {overlay}
       <div className="absolute inset-y-0 left-1/2 border-l border-[#d4efce]/45" />
       <div className="absolute top-1/2 left-1/2 aspect-square w-[17%] -translate-1/2 rounded-full border border-[#d4efce]/45" />
       <div className="absolute top-1/2 left-1/2 size-1 -translate-1/2 rounded-full bg-[#d4efce]/55" />

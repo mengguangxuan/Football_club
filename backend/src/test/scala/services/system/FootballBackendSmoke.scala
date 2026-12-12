@@ -19,6 +19,8 @@ import services.career.tables.WorldFrameTable.{WorldFrameTable, WorldFrameTableI
 import services.dressingroom.api.*
 import services.dressingroom.routes.DressingRoomRoutes
 import services.matches.api.*
+import services.matches.objects.{MatchResult, PlayerPosition}
+import services.matches.objects.apiTypes.MatchPlayerAnalysis
 import services.matches.routes.MatchRoutes
 import services.squad.api.TransferAthleteMessage
 import services.squad.routes.SquadRoutes
@@ -103,6 +105,9 @@ object FootballBackendSmoke extends IOApp.Simple:
       saved <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(added, "tactic"), tactic))
       scheduled <- send[ScheduleMatchMessage, WorldUpdate]("schedulematch",
         ScheduleMatchMessage(write(saved, "fixture"), fixture, season, home, away, kickoff))
+      analysisRequest = GetMatchAnalysisMessage(world, fixture)
+      _ <- reject("getmatchanalysis", analysisRequest, 409)
+      _ <- reject("getmatchanalysis", analysisRequest.copy(matchId = MatchId("missing")), 404)
       trained <- send[ScheduleTrainingMessage, WorldUpdate]("scheduletraining",
         ScheduleTrainingMessage(write(scheduled, "training"), trainingId, home, start.plusSeconds(60),
           start.plusSeconds(1800), TrainingContent.Foundation(FoundationExercise.Recovery), Set(substitute, homeRoster(5).id, homeRoster(6).id)))
@@ -179,12 +184,20 @@ object FootballBackendSmoke extends IOApp.Simple:
         GetMatchPlaybackMessage(world, fixture, 15, 90))
       allPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
         GetMatchPlaybackMessage(world, fixture, 0, 90))
+      analysis <- send[GetMatchAnalysisMessage, Vector[MatchPlayerAnalysis]]("getmatchanalysis", analysisRequest)
       table <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, season, None))
       history <- send[GetWorldHistoryMessage, CareerTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
       _ <- IO {
         assert(allPlayback == firstPlayback ++ laterPlayback)
         val seconds = allPlayback.map(frame => frame.clock.minute * 60 + frame.clock.second.getOrElse(0))
         assert(seconds == (0 to 5400 by 5).toVector)
+        val samples = allPlayback.flatMap(_.players.map(_.athleteId)).groupMapReduce(identity)(_ => 1)(_ + _)
+        assert(analysis.size == 23 && analysis.map(_.athleteId).toSet == samples.keySet)
+        val byPlayer = analysis.map(player => player.athleteId -> player).toMap
+        assert(byPlayer(homeRoster.head.id).playedSeconds == 5400)
+        assert(byPlayer(homeRoster(10).id).playedSeconds == 900 && byPlayer(substitute).playedSeconds == 4500)
+        assert(analysis.forall(player => player.heatmap.size == 6 && player.heatmap.forall(_.size == 10) &&
+          player.heatmap.map(_.sum).sum == samples(player.athleteId)))
         services.dressingroom.TacticalRegression.verify()
         result.state match
           case MatchState.Finished(score, Some(detail)) =>
@@ -202,6 +215,9 @@ object FootballBackendSmoke extends IOApp.Simple:
               team
             }
             assert(goals.count(_ == home) == score.homeGoals && goals.count(_ == away) == score.awayGoals)
+            assert(analysis.forall(player => player.recordedGoals == 0 && player.recordedShots.isEmpty && player.recoveries.isDefined))
+            val recoveries = detail.events.count(_.action.isInstanceOf[MatchAction.Recovery])
+            assert(analysis.flatMap(_.recoveries).sum == recoveries)
             assert(table.find(_.teamId == home).exists(row => row.played == 1 && row.goalsFor == score.homeGoals))
           case _ => throw new AssertionError("Match did not finish with replay details")
         assert(history.frames.map(_.revision) == (0L to finished.revision).toVector)
@@ -224,6 +240,7 @@ object FootballBackendSmoke extends IOApp.Simple:
         assert(!firstDetail.asJson.asObject.exists(_.contains("field")))
         verifyLegacyMatchActions(homeRoster.head.id)
       }
+      _ <- verifyArchivedAnalysis(database, firstSnapshot, result)
       secondSeason = SeasonId("second-season")
       secondKickoff = start.plusSeconds(172800)
       _ <- reject("getworldattime", GetWorldAtTimeMessage(world, secondKickoff), 400)
@@ -278,6 +295,34 @@ object FootballBackendSmoke extends IOApp.Simple:
       val current = expected.asJson
       assert(current.as[MatchAction] == Right(expected))
       assert(current.asObject.exists(fields => !fields.contains("TeamGoal") && !fields.contains("Shoot")))
+    }
+
+  private def verifyArchivedAnalysis(database: Database, base: CareerSnapshot, finished: Match): IO[Unit] =
+    val worldId = CareerId("archived-analysis")
+    val detail = finished.state match
+      case MatchState.Finished(_, Some(replay)) => replay
+      case _ => throw new AssertionError("Expected a finished match for the analysis test")
+    val scorer = detail.plans.head.lineup.starters.head.athleteId
+    val goal = MatchResult(1, 0)
+    val sample = detail.frames.head.copy(players = Vector(PlayerPosition(scorer, PitchPoint(-1, 100))))
+    val replay = detail.copy(score = goal, simulation = None, frames = Vector(sample, sample.copy(clock = MatchClock(0, 1))),
+      events = Vector(MatchEvent(MatchClock(1, 0), MatchAction.Shot(home, scorer, None)),
+        MatchEvent(MatchClock(1, 1), MatchAction.Goal(home, Some(scorer)))))
+    val archived = finished.copy(id = MatchId("archived"), state = MatchState.Finished(goal, Some(replay)))
+    val summary = finished.copy(id = MatchId("summary"), state = MatchState.Finished(goal, None))
+    val snapshot = base.copy(revision = 0, state = base.state.copy(matches = Vector(archived, summary)), events = Vector.empty)
+    database.run { connection =>
+      for
+        _ <- WorldFrameTable.append(connection, worldId, Vector(snapshot), "archive", "{}", WorldUpdate(worldId, 0, Vector.empty))
+        archive <- GetMatchAnalysisMessage(worldId, archived.id).plan(connection)
+        summaryOnly <- GetMatchAnalysisMessage(worldId, summary.id).plan(connection)
+        _ <- IO {
+          val stats = archive.toOption.flatMap(_.find(_.athleteId == scorer)).get
+          assert(stats.recordedGoals == 1 && stats.recordedShots.contains(1) && stats.recoveries.isEmpty)
+          assert(stats.heatmap(5)(0) == 1 && stats.heatmap.map(_.sum).sum == 1)
+          assert(summaryOnly == Right(Vector.empty))
+        }
+      yield ()
     }
 
   private def hasEngineState(database: Database): IO[Boolean] = database.run { connection => IO.blocking {
