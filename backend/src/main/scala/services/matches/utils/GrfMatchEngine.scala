@@ -14,14 +14,26 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
 private[matches] object GrfMatchEngine:
+  private enum EventKind:
+    case Goal, Recovery, Shot
+
   private final case class Slot(x: Double, y: Double, role: String)
   private final case class Request(seed: Int, startSecond: Int, teams: Vector[Vector[Slot]], snapshot: Option[String])
   private final case class Observation(second: Int, ball: PitchPoint, teams: Vector[Vector[PitchPoint]])
-  private final case class Event(second: Int, side: Int, player: Option[Int])
-  private final case class Response(score: MatchResult, snapshot: Option[String], frames: Vector[Observation], events: Vector[Event])
+  private final case class Event(kind: EventKind, second: Int, side: Int, player: Option[Int])
+  private final case class Response(
+    score: MatchResult,
+    snapshot: Option[String],
+    frames: Vector[Observation],
+    events: Vector[Event],
+    tracksShots: Boolean
+  )
   private given Encoder[Slot] = deriveEncoder
   private given Encoder[Request] = deriveEncoder
   private given Decoder[Observation] = deriveDecoder
+  private given Decoder[EventKind] = Decoder.decodeString.emap { name =>
+    EventKind.values.find(_.toString == name).toRight(s"Unknown GRF event: $name")
+  }
   private given Decoder[Event] = deriveDecoder
   private given Decoder[Response] = deriveDecoder
 
@@ -46,9 +58,15 @@ private[matches] object GrfMatchEngine:
           Left(CareerError.InvalidState("GRF 暂时无法推进比赛，请检查后端的引擎配置和日志。比赛进度已保留。"))
         case Right(result) =>
           val seconds = ((if start == 0 then 0 else start + 5) to end by 5).toVector
-          val valid = result.frames.map(_.second) == seconds && result.frames.forall(_.teams.map(_.size) == players.map(_.size)) &&
-            result.events.forall(event => event.side >= 0 && event.side < teams.size && seconds.contains(event.second) &&
-              event.player.forall(players(event.side).indices.contains)) && (result.snapshot.isDefined == (end < 90 * 60))
+          val validFrames = result.frames.map(_.second) == seconds && result.frames.forall(_.teams.map(_.size) == players.map(_.size))
+          val validEvents = result.events.forall { event =>
+            seconds.contains(event.second) && players.lift(event.side).exists { lineup =>
+              event.kind match
+                case EventKind.Goal => event.player.isEmpty
+                case EventKind.Recovery | EventKind.Shot => event.player.exists(lineup.indices.contains)
+            }
+          }
+          val valid = validFrames && validEvents && (result.snapshot.isDefined == (end < 90 * 60))
           if !valid then Left(CareerError.InvalidState("GRF 返回的比赛片段不完整。比赛进度已保留。"))
           else
             val timeline = result.events.groupBy(_.second)
@@ -57,9 +75,11 @@ private[matches] object GrfMatchEngine:
             val playback = result.frames.map { observation =>
               val second = observation.second
               val actions = timeline.getOrElse(second, Vector.empty).map { event =>
-                event.player match
-                  case Some(player) => MatchAction.Recovery(teams(event.side), players(event.side)(player))
-                  case None => MatchAction.Goal(teams(event.side), None)
+                val team = teams(event.side)
+                event.kind match
+                  case EventKind.Goal => MatchAction.Goal(team, None)
+                  case EventKind.Recovery => MatchAction.Recovery(team, players(event.side)(event.player.get))
+                  case EventKind.Shot => MatchAction.Shot(team, players(event.side)(event.player.get), None)
               } ++ Option.when(second == 45 * 60)(MatchAction.HalfTime) ++ Option.when(second == 90 * 60)(MatchAction.FullTime)
               actions.zipWithIndex.foreach { (action, index) =>
                 events += MatchEvent(clock(second, index + 1), action)
@@ -69,13 +89,15 @@ private[matches] object GrfMatchEngine:
               }
               val frame = MatchFrame(clock(second, actions.size), indices(0), indices(1), observation.ball, positions)
               if second % 60 == 0 || actions.exists {
-                case MatchAction.Goal(_, _) => true
+                case MatchAction.Goal(_, _) | MatchAction.Shot(_, _, _) => true
                 case _ => false
               } then keyframes += frame
               frame
             }
+            val tracksWholeMatch = result.tracksShots && (start == 0 || detail.shotTrackingComplete.contains(true))
             Right((detail.copy(clock = playback.last.clock, score = result.score,
-              events = detail.events ++ events.result(), frames = detail.frames ++ keyframes.result()), playback, result.snapshot))
+              events = detail.events ++ events.result(), frames = detail.frames ++ keyframes.result(),
+              shotTrackingComplete = Some(tracksWholeMatch)), playback, result.snapshot))
       }
 
   private def clock(second: Int, sequence: Int): MatchClock = MatchClock(second / 60, sequence, Some(second % 60))

@@ -210,12 +210,24 @@ object FootballBackendSmoke extends IOApp.Simple:
             assert(detail.frames.size < allPlayback.size)
             assert(detail.events.count(_.action == MatchAction.HalfTime) == 1)
             assert(detail.events.last.action == MatchAction.FullTime)
+            assert(detail.shotTrackingComplete.contains(true), "Rebuild GRF with tools/build_grf_linux.sh to enable shot tracking")
+            val keyframes = detail.frames.map(frame => (frame.clock.minute, frame.clock.second) -> frame).toMap
+            val shots = detail.events.collect { case MatchEvent(clock, MatchAction.Shot(team, athlete, target)) =>
+              assert(target.isEmpty)
+              val frame = keyframes((clock.minute, clock.second))
+              val plan = detail.plans(if team == home then frame.homePlan else frame.awayPlan)
+              assert(plan.teamId == team && plan.lineup.starters.exists(_.athleteId == athlete))
+              (team, athlete)
+            }
+            assert(shots.nonEmpty)
+            val shotsByPlayer = shots.groupMapReduce(identity)(_ => 1)(_ + _)
             val goals = detail.events.collect { case MatchEvent(_, MatchAction.Goal(team, scorer)) =>
               assert(scorer.isEmpty)
               team
             }
             assert(goals.count(_ == home) == score.homeGoals && goals.count(_ == away) == score.awayGoals)
-            assert(analysis.forall(player => player.recordedGoals == 0 && player.recordedShots.isEmpty && player.recoveries.isDefined))
+            assert(analysis.forall(player => player.recordedGoals == 0 && player.recoveries.isDefined &&
+              player.recordedShots.contains(shotsByPlayer.getOrElse((player.teamId, player.athleteId), 0))))
             val recoveries = detail.events.count(_.action.isInstanceOf[MatchAction.Recovery])
             assert(analysis.flatMap(_.recoveries).sum == recoveries)
             assert(table.find(_.teamId == home).exists(row => row.played == 1 && row.goalsFor == score.homeGoals))
@@ -235,8 +247,8 @@ object FootballBackendSmoke extends IOApp.Simple:
           "lastPossession" -> home.asJson,
           "regainedAt" -> 14.asJson
         )
-        val oldDetail = firstDetail.asJson.mapObject(_.remove("simulation").add("field", oldField))
-        assert(oldDetail.as[DetailedMatch] == Right(firstDetail.copy(simulation = None)))
+        val oldDetail = firstDetail.asJson.mapObject(_.remove("simulation").remove("shotTrackingComplete").add("field", oldField))
+        assert(oldDetail.as[DetailedMatch] == Right(firstDetail.copy(simulation = None, shotTrackingComplete = None)))
         assert(!firstDetail.asJson.asObject.exists(_.contains("field")))
         verifyLegacyMatchActions(homeRoster.head.id)
       }
@@ -305,22 +317,37 @@ object FootballBackendSmoke extends IOApp.Simple:
     val scorer = detail.plans.head.lineup.starters.head.athleteId
     val goal = MatchResult(1, 0)
     val sample = detail.frames.head.copy(players = Vector(PlayerPosition(scorer, PitchPoint(-1, 100))))
-    val replay = detail.copy(score = goal, simulation = None, frames = Vector(sample, sample.copy(clock = MatchClock(0, 1))),
+    val replay = detail.copy(score = goal, simulation = None, shotTrackingComplete = None,
+      frames = Vector(sample, sample.copy(clock = MatchClock(0, 1))),
       events = Vector(MatchEvent(MatchClock(1, 0), MatchAction.Shot(home, scorer, None)),
         MatchEvent(MatchClock(1, 1), MatchAction.Goal(home, Some(scorer)))))
     val archived = finished.copy(id = MatchId("archived"), state = MatchState.Finished(goal, Some(replay)))
     val summary = finished.copy(id = MatchId("summary"), state = MatchState.Finished(goal, None))
-    val snapshot = base.copy(revision = 0, state = base.state.copy(matches = Vector(archived, summary)), events = Vector.empty)
+    val grf = replay.copy(simulation = Some(MatchSimulation.Grf))
+    val partial = finished.copy(id = MatchId("partial-shots"), state = MatchState.Finished(goal, Some(grf)))
+    val scoreless = MatchResult(0, 0)
+    val noShots = grf.copy(score = scoreless, events = Vector.empty)
+    val untracked = finished.copy(id = MatchId("untracked-shots"), state = MatchState.Finished(scoreless, Some(noShots)))
+    val tracked = finished.copy(id = MatchId("tracked-shots"), state = MatchState.Finished(scoreless,
+      Some(noShots.copy(shotTrackingComplete = Some(true)))))
+    val matches = Vector(archived, summary, partial, untracked, tracked)
+    val snapshot = base.copy(revision = 0, state = base.state.copy(matches = matches), events = Vector.empty)
     database.run { connection =>
       for
         _ <- WorldFrameTable.append(connection, worldId, Vector(snapshot), "archive", "{}", WorldUpdate(worldId, 0, Vector.empty))
         archive <- GetMatchAnalysisMessage(worldId, archived.id).plan(connection)
         summaryOnly <- GetMatchAnalysisMessage(worldId, summary.id).plan(connection)
+        partialStats <- GetMatchAnalysisMessage(worldId, partial.id).plan(connection)
+        untrackedStats <- GetMatchAnalysisMessage(worldId, untracked.id).plan(connection)
+        trackedStats <- GetMatchAnalysisMessage(worldId, tracked.id).plan(connection)
         _ <- IO {
           val stats = archive.toOption.flatMap(_.find(_.athleteId == scorer)).get
           assert(stats.recordedGoals == 1 && stats.recordedShots.contains(1) && stats.recoveries.isEmpty)
           assert(stats.heatmap(5)(0) == 1 && stats.heatmap.map(_.sum).sum == 1)
           assert(summaryOnly == Right(Vector.empty))
+          assert(partialStats.toOption.get.flatMap(_.recordedShots) == Vector(1))
+          assert(untrackedStats.toOption.get.forall(_.recordedShots.isEmpty))
+          assert(trackedStats.toOption.get.forall(_.recordedShots.contains(0)))
         }
       yield ()
     }

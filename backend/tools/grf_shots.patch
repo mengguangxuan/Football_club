@@ -1,0 +1,149 @@
+diff --git a/third_party/gfootball_engine/ai.cpp b/third_party/gfootball_engine/ai.cpp
+--- a/third_party/gfootball_engine/ai.cpp
++++ b/third_party/gfootball_engine/ai.cpp
+@@ -14,6 +14,7 @@
+ #undef NDEBUG
+
+ #include "src/game_env.hpp"
++#include "src/gametask.hpp"
+ #include <Python.h>
+
+ #ifdef WIN32
+@@ -58,6 +59,15 @@
+     Py_BLOCK_THREADS;
+   }
+
++  bp::list take_shots_python() {
++    ContextHolder c(this);
++    bp::list shots;
++    for (const auto &shot : GetGameTask()->GetMatch()->TakeShots()) {
++      shots.append(bp::make_tuple(shot.first, shot.second));
++    }
++    return shots;
++  }
++
+   void render_python(bool swap_buffer) {
+     ContextHolder c(this);
+     PyThreadState* _save = NULL;
+@@ -139,6 +149,7 @@
+       .def("perform_action", &GameEnv_Python::action)
+       .def("sticky_action_state", &GameEnv_Python::sticky_action_state)
+       .def("step", &GameEnv_Python::step_python)
++      .def("take_shots", &GameEnv_Python::take_shots_python)
+       .def("get_state", &GameEnv_Python::get_state_python)
+       .def("set_state", &GameEnv_Python::set_state_python)
+       .def("reset", &GameEnv_Python::reset_python)
+diff --git a/third_party/gfootball_engine/src/onthepitch/match.hpp b/third_party/gfootball_engine/src/onthepitch/match.hpp
+--- a/third_party/gfootball_engine/src/onthepitch/match.hpp
++++ b/third_party/gfootball_engine/src/onthepitch/match.hpp
+@@ -43,6 +43,7 @@
+
+ #include <fstream>
+ #include <iostream>
++#include <utility>
+
+ struct PlayerBounce {
+   Player *opp;
+@@ -127,6 +128,8 @@
+     boost::intrusive_ptr<Camera> GetCamera() { DO_VALIDATION; return camera; }
+     void GetTeamState(SharedInfo *state, std::map<AIControlledKeyboard*, int>& controller_mapping, int team_id);
+     void GetState(SharedInfo* state);
++    void RecordShot(Player *player);
++    std::vector<std::pair<int, int>> TakeShots();
+     void ProcessState(EnvState* state);
+     bool Process();
+     void UpdateCamera();
+@@ -221,6 +224,8 @@
+     float cameraNearCap = 0.0f;
+     float cameraFarCap = 0.0f;
+
++    // Observations already consumed by Python do not belong in the saved state.
++    std::vector<std::pair<int, int>> shotEvents;
+     unsigned int lastBodyBallCollisionTime_ms = 0;
+
+     std::deque<Vector3> camPos;
+diff --git a/third_party/gfootball_engine/src/onthepitch/match.cpp b/third_party/gfootball_engine/src/onthepitch/match.cpp
+--- a/third_party/gfootball_engine/src/onthepitch/match.cpp
++++ b/third_party/gfootball_engine/src/onthepitch/match.cpp
+@@ -842,6 +842,25 @@
+   GetTeamState(state, controller_mapping, second_team);
+ }
+
++void Match::RecordShot(Player *player) {
++  auto team = player->GetTeam();
++  int slot = 0;
++  for (auto teammate : team->GetAllPlayers()) {
++    if (teammate == player) {
++      shotEvents.emplace_back(team->GetID(), slot);
++      return;
++    }
++    // Use the same player order as GetTeamState.
++    if (teammate->CastHumanoid() != nullptr) ++slot;
++  }
++}
++
++std::vector<std::pair<int, int>> Match::TakeShots() {
++  std::vector<std::pair<int, int>> shots;
++  shots.swap(shotEvents);
++  return shots;
++}
++
+ // THE SPICE
+
+ bool Match::Process() {
+diff --git a/third_party/gfootball_engine/src/onthepitch/player/humanoid/humanoid.cpp b/third_party/gfootball_engine/src/onthepitch/player/humanoid/humanoid.cpp
+--- a/third_party/gfootball_engine/src/onthepitch/player/humanoid/humanoid.cpp
++++ b/third_party/gfootball_engine/src/onthepitch/player/humanoid/humanoid.cpp
+@@ -539,6 +539,9 @@
+         match->GetBall()->Touch(touchVec);
+         match->GetBall()->SetRotation(xRot, yRot, zRot, 0.7f * (1.0f - bumpyRideBias));
+         team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")));
++        if (currentAnim.originatingCommand.modifier & e_PlayerCommandModifier_RecordShot) {
++          match->RecordShot(CastPlayer());
++        }
+       }
+
+       else if (currentAnim.functionType == e_FunctionType_Interfere) {
+diff --git a/third_party/gfootball_engine/src/gamedefines.hpp b/third_party/gfootball_engine/src/gamedefines.hpp
+--- a/third_party/gfootball_engine/src/gamedefines.hpp
++++ b/third_party/gfootball_engine/src/gamedefines.hpp
+@@ -126,7 +126,8 @@
+
+ enum e_PlayerCommandModifier {
+   e_PlayerCommandModifier_None = 0,
+-  e_PlayerCommandModifier_KnockOn = 1
++  e_PlayerCommandModifier_KnockOn = 1,
++  e_PlayerCommandModifier_RecordShot = 2
+ };
+
+ class IController;
+diff --git a/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp b/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp
+--- a/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp
++++ b/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp
+@@ -146,6 +146,7 @@
+       DO_VALIDATION;
+
+       actionCommand.desiredFunctionType = e_FunctionType_Shot;
++      actionCommand.modifier |= e_PlayerCommandModifier_RecordShot;
+       actionCommand.useDesiredMovement = false;
+       actionCommand.useDesiredLookAt = false;
+       actionCommand.touchInfo.desiredDirection =
+@@ -1014,6 +1015,7 @@
+       DO_VALIDATION;
+       PlayerCommand command;
+       command.desiredFunctionType = e_FunctionType_Shot;
++      command.modifier |= e_PlayerCommandModifier_RecordShot;
+       command.useDesiredMovement = false;
+       command.useDesiredLookAt = false;
+       command.desiredVelocityFloat = rawInputVelocityFloat; // this is so we can use sprint/dribble buttons as shot modifiers
+diff --git a/third_party/gfootball_engine/src/onthepitch/player/controller/humancontroller.cpp b/third_party/gfootball_engine/src/onthepitch/player/controller/humancontroller.cpp
+--- a/third_party/gfootball_engine/src/onthepitch/player/controller/humancontroller.cpp
++++ b/third_party/gfootball_engine/src/onthepitch/player/controller/humancontroller.cpp
+@@ -218,6 +218,7 @@
+
+         PlayerCommand command;
+         command.desiredFunctionType = e_FunctionType_Shot;
++        command.modifier |= e_PlayerCommandModifier_RecordShot;
+         command.useDesiredMovement = false;
+         command.useDesiredLookAt = false;
+         command.desiredVelocityFloat = inputVelocityFloat; // this is so we can use sprint/dribble buttons as shot modifiers

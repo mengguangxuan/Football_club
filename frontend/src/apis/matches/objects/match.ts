@@ -54,6 +54,7 @@ export interface MatchDetails {
   appearances: string[]; substitutionsHome: number; substitutionsAway: number
   events: { clock: MatchClock; action: MatchAction }[]; frames: MatchFrame[]
   simulation?: 'Grf' | null
+  shotTrackingComplete?: boolean | null
 }
 export type MatchState =
   | { Scheduled: Record<string, never> }

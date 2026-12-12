@@ -27,6 +27,8 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 将 [GRF 源码](https://github.com/google-research/football) 克隆到 `backend/football/`。已验证的上游提交为 `3d9e754720a95621bba6475c4d3b0d56fe919014`。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh`。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf`。
 
+构建脚本会对引擎的构建副本应用 [射门采集补丁](../backend/tools/grf_shots.patch)。已安装旧版 GRF 的环境可以重跑脚本启用射门采集。旧版引擎仍可推进比赛，完整冒烟测试需要带射门采集的引擎。
+
 在 Windows 上从 PowerShell 启动 Scala 时，设置下列环境变量。将 `<用户>` 替换为 WSL 的用户名。
 
 ```powershell
@@ -55,7 +57,7 @@ sbt run
 | 查询当前状态、历史帧、比赛回放和积分 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage` |
 | 查询完赛球员统计与活动热图 | `GetMatchAnalysisMessage` |
 
-`POST /api/getmatchanalysis` 接收 `worldId` 和 `matchId`，按出场球员返回统计。进球只计已记录进球者的事件。射门和夺回球权没有记录时返回 `null`。热图是 6 行、10 列的站位样本数量，坐标和回放一致。缺少完整回放时按每分钟至多一帧取关键帧。只有赛果的场次返回空列表，未完赛返回 409。
+`POST /api/getmatchanalysis` 接收 `worldId` 和 `matchId`，按出场球员返回统计。进球只计已记录进球者的事件。全场启用了射门采集时，未射门的球员返回 0。只有部分时段启用时，返回已记录的次数，其余球员返回 `null`。热图是 6 行、10 列的站位样本数量，坐标和回放一致。缺少完整回放时按每分钟至多一帧取关键帧。只有赛果的场次返回空列表，未完赛返回 409。
 
 创建时提供 `worldId`、`operationId` 和 `setup`。之后的写操作在 `write` 字段里传存档 ID、预期版本和本次操作 ID。例如：
 
@@ -122,8 +124,8 @@ sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-202
 
 ## 当前范围
 
-每次请求模拟 15 分钟。GRF 在内部逐步推进，完整回放按比赛时间每 5 秒采样一次，关键帧按分钟和进球采样。前端通过 `getmatchplayback` 按需读取追加的回放片段。GRF 事件目前显示进球队伍、球权易手及半全场。开球布阵用于初始化球员站位和角色，临场换人替换该位置对应的名单球员。球队战术指令和个体能力目前还未映射到 GRF。其他比赛可以直接结算赛果。接着登记另一届赛事即可延续存档。
+每次请求模拟 15 分钟。GRF 在内部逐步推进，完整回放按比赛时间每 5 秒采样一次，关键帧还会记录整分钟、进球和射门的采样点。前端通过 `getmatchplayback` 按需读取追加的回放片段。GRF 事件目前显示射门球员、进球队伍、球权易手及半全场。开球布阵用于初始化球员站位和角色，临场换人替换该位置对应的名单球员。球队战术指令和个体能力目前还未映射到 GRF。其他比赛可以直接结算赛果。接着登记另一届赛事即可延续存档。
 
-进球事件统一为 `Goal`，进球球员可为空。射门事件统一为 `Shot`，三维目标可为空。旧回放中的 `TeamGoal` 和 `Shoot` 在读取时转换，保留已有的球员和目标信息。
+进球事件统一为 `Goal`，进球球员可为空。明确的射门指令实际触球时，GRF 记录一次 `Shot`，按当时生效的阵容归属到球员，并在对应的 5 秒回放采样点保存关键帧。明确的射门范围包括常规射门和点球。GRF 尚未记录三维射门目标。旧回放中的 `TeamGoal` 和 `Shoot` 在读取时转换，保留已有的球员和目标信息。
 
 通过 `TalkToPlayerMessage` 可以主动向本队球员发消息。后端用本地规则生成回复，保存教练任职、球员、时间、双方原文和发起方。谈话可从生涯状态中的 `conversations` 读取。Codex 球员反应、电脑自动排阵、合同财务和自动生成赛程属于后续工作。

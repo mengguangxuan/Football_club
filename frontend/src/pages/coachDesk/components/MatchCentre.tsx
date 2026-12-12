@@ -188,7 +188,9 @@ function FixtureBoard({ worldId, state, team, fixture, tactic, lineup, busy, run
             className="flex w-full items-start gap-3 border-t border-line py-3 text-left text-sm hover:text-accent"
             key={eventIndex}
             onClick={() => {
-              const target = fullReplay ? { ...event.clock, sequence: Number.MAX_SAFE_INTEGER } : event.clock
+              const target = fullReplay || details?.simulation === 'Grf'
+                ? { ...event.clock, sequence: Number.MAX_SAFE_INTEGER }
+                : event.clock
               const after = frames.findIndex(value => compareMatchClocks(value.clock, target) > 0)
               if (frames.length) seek(after < 0 ? frames.length - 1 : Math.max(0, after - 1))
             }}>

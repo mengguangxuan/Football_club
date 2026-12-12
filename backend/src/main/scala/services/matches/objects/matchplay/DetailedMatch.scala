@@ -14,7 +14,8 @@ final case class DetailedMatch(
   substitutionsAway: Int,
   events: Vector[MatchEvent],
   frames: Vector[MatchFrame],
-  simulation: Option[MatchSimulation] = None
+  simulation: Option[MatchSimulation] = None,
+  shotTrackingComplete: Option[Boolean] = None
 )
 
 object DetailedMatch:

@@ -10,7 +10,8 @@ export function MatchAnalysis({ worldId, fixture, state, teamId }: {
   worldId: string; fixture: Fixture; state: CareerState; teamId: string
 }) {
   const { load, players, side, selected, selectTeam, selectPlayer, retry } = useMatchAnalysis(worldId, fixture.id, teamId)
-  const roster = detailsOf(fixture)?.participants ?? state.athletes
+  const detail = detailsOf(fixture)
+  const roster = detail?.participants ?? state.athletes
   const score = scoreOf(fixture)
   const goals = side === fixture.home ? score?.homeGoals : score?.awayGoals
 
@@ -32,6 +33,9 @@ export function MatchAnalysis({ worldId, fixture, state, teamId }: {
             totalGoals={goals ?? 0} selectPlayer={selectPlayer} />
           {selected && <PlayerHeatmap name={playerName(roster, selected.athleteId)} heatmap={selected.heatmap} />}
         </div>
+        {detail?.simulation === 'Grf' && detail.shotTrackingComplete !== true &&
+          load.players.some(player => player.recordedShots !== null) &&
+          <p className="text-xs text-muted">本场只保存了部分时段的射门，表格显示已记录次数。</p>}
         <p className="text-xs text-muted">「—」表示未记录。现有回放没有逐人助攻、关键传球和丢失球权的数据。</p>
       </>}
     </div>

@@ -13,6 +13,7 @@ private[matches] object MatchAnalysis:
     val goals = counts(detail.events) { case MatchAction.Goal(team, Some(athlete)) => (team, athlete) }
     val shots = counts(detail.events) { case MatchAction.Shot(team, athlete, _) => (team, athlete) }
     val recoveries = counts(detail.events) { case MatchAction.Recovery(team, athlete) => (team, athlete) }
+    val recordsAllShots = detail.shotTrackingComplete.contains(true) || (detail.simulation.isEmpty && shots.nonEmpty)
     val recordsRecoveries = detail.simulation.contains(MatchSimulation.Grf) || recoveries.nonEmpty
     val maps = heatmaps(heatmapFrames(detail, playback))
 
@@ -20,7 +21,7 @@ private[matches] object MatchAnalysis:
       timePlayed(detail, team).map { (athlete, duration) =>
         val player = (team, athlete)
         MatchPlayerAnalysis(athlete, team, duration, goals.getOrElse(player, 0),
-          Option.when(shots.nonEmpty)(shots.getOrElse(player, 0)),
+          shots.get(player).orElse(Option.when(recordsAllShots)(0)),
           Option.when(recordsRecoveries)(recoveries.getOrElse(player, 0)),
           maps.getOrElse(athlete, Vector.empty))
       }

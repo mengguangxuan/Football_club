@@ -62,6 +62,9 @@ def advance(request, traces_dir):
         previous = request["snapshot"]
         saved = engine.set_state(base64.b64decode(previous, validate=True)) if previous else {}
         observation = engine.observation()
+        take_shots = getattr(engine._env, "take_shots", None)
+        if take_shots is not None:
+            take_shots()
         start = request["startSecond"]
         end = min(start + 15 * 60, MATCH_SECONDS)
         if start and (not previous or GAME_STEPS - observation["steps_left"] != start * GAME_STEPS // MATCH_SECONDS):
@@ -77,14 +80,17 @@ def advance(request, traces_dir):
                 if done:
                     raise ValueError("GRF ended the match before the segment boundary")
                 observation, _, done, _ = engine.step(())
+                if take_shots is not None:
+                    events.extend({"kind": "Shot", "second": second, "side": side, "player": player}
+                                  for side, player in take_shots())
                 next_score = observation["score"]
                 for side, goals in enumerate(next_score):
                     for _ in range(goals - score[side]):
-                        events.append({"second": second, "side": side, "player": None})
+                        events.append({"kind": "Goal", "second": second, "side": side, "player": None})
                 new_owner = int(observation["ball_owned_team"])
                 if new_owner != -1:
                     if owner != -1 and owner != new_owner and next_score == score:
-                        events.append({"second": second, "side": new_owner,
+                        events.append({"kind": "Recovery", "second": second, "side": new_owner,
                                        "player": int(observation["ball_owned_player"])})
                     owner = new_owner
                 score = next_score
@@ -92,7 +98,8 @@ def advance(request, traces_dir):
         snapshot = None if end == MATCH_SECONDS else base64.b64encode(
             engine.get_state({"last_owner": owner})).decode("ascii")
         return {"score": {"homeGoals": score[0], "awayGoals": score[1]},
-                "snapshot": snapshot, "frames": frames, "events": events}
+                "snapshot": snapshot, "frames": frames, "events": events,
+                "tracksShots": take_shots is not None}
     finally:
         engine.close()
 

@@ -6,6 +6,7 @@ runtime=${1:-"$HOME/touchline-grf"}
 mkdir -p "$runtime/source"
 runtime=$(realpath "$runtime")
 git -C football archive HEAD | tar -x -C "$runtime/source"
+git -C "$runtime/source" apply "$PWD/tools/grf_shots.patch"
 python3 -m venv "$runtime/venv"
 python="$runtime/venv/bin/python"
 "$python" -m pip install 'numpy==1.26.4' 'opencv-python-headless==4.11.0.86' 'gym==0.26.2' absl-py psutil six
