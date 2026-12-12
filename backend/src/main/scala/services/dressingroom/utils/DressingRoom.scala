@@ -3,7 +3,7 @@ package services.dressingroom.utils
 import services.career.objects.{CareerError, CareerState}
 import services.career.objects.CareerError.{InvalidInput, Missing}
 import services.dressingroom.objects.{CoachConversation, ConversationSpeaker}
-import services.matches.objects.{Match, MatchState}
+import services.matches.objects.Player
 import services.squad.objects.{Athlete, AthleteId, Coach, CoachControl, TeamId}
 import services.squad.objects.apiTypes.SquadAt
 import java.util.Locale
@@ -24,7 +24,7 @@ private[dressingroom] object DressingRoom:
         CoachConversation(appointment, athlete, state.at, statement, reply))
 
   private[dressingroom] def talk(
-    state: CareerState, roster: SquadAt, teamId: TeamId, athleteId: AthleteId, text: String
+    state: CareerState, roster: SquadAt, teamId: TeamId, athleteId: AthleteId, text: String, latest: Option[Player]
   ): Either[CareerError, CareerState] =
     for
       _ <- requireThat(text.trim.nonEmpty && text.length <= 4000, "请填写 1–4000 字的谈话内容")
@@ -33,17 +33,15 @@ private[dressingroom] object DressingRoom:
       player <- state.athletes.find(_.id == athleteId).filter(_ => roster.members.contains(athleteId))
         .toRight(CareerError.InvalidInput("这名球员当前不在队内"))
     yield
-      val response = reply(state, teamId, player, text, roster.available.contains(athleteId))
+      val response = reply(state, teamId, player, text, roster.available.contains(athleteId), latest)
       state.copy(conversations = state.conversations :+
         CoachConversation(coach, athleteId, state.at, response, text, Some(ConversationSpeaker.Coach)))
 
-  private def reply(state: CareerState, teamId: TeamId, player: Athlete, text: String, available: Boolean): String =
+  private def reply(state: CareerState, teamId: TeamId, player: Athlete, text: String, available: Boolean, latest: Option[Player]): String =
     val lower = text.toLowerCase(Locale.ROOT)
     def refersTo(words: String*): Boolean = words.exists(lower.contains)
-    val latest = state.matches.filter(fixture => fixture.home == teamId || fixture.away == teamId)
-      .sortBy(_.kickoff).reverseIterator.collectFirst { case Match(_, _, _, _, _, MatchState.Finished(_, Some(detail))) => detail }
-    val started = latest.flatMap(_.plans.find(_.teamId == teamId)).exists(_.lineup.starters.exists(_.athleteId == player.id))
-    val played = latest.exists(_.appearances.contains(player.id))
+    val started = latest.exists(_.started)
+    val played = latest.exists(_.playedSeconds > 0)
     val known = state.conversations.exists(record => record.athleteId == player.id && record.coach.teamId == teamId)
     if refersTo("伤", "恢复", "体能", "injur", "fitness") then
       if !available then "我现在还在恢复。等能随队训练了，我会再跟你汇报。"

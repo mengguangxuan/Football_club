@@ -1,7 +1,7 @@
 package services.matches.utils
 
 import scala.collection.mutable
-import services.matches.objects.{DetailedMatch, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchSimulation}
+import services.matches.objects.{DetailedMatch, Match, MatchAction, MatchEvent, MatchFrame, MatchSimulation}
 import services.matches.objects.apiTypes.MatchPlayerAnalysis
 import services.squad.objects.{AthleteId, TeamId}
 
@@ -18,9 +18,10 @@ private[matches] object MatchAnalysis:
     val maps = heatmaps(heatmapFrames(detail, playback))
 
     Vector(fixture.home, fixture.away).flatMap { team =>
-      timePlayed(detail, team).map { (athlete, duration) =>
+      MatchParticipation.players(fixture.id, detail, team).filter(_.playedSeconds > 0).map { appearance =>
+        val athlete = appearance.athleteId
         val player = (team, athlete)
-        MatchPlayerAnalysis(athlete, team, duration, goals.getOrElse(player, 0),
+        MatchPlayerAnalysis(athlete, team, appearance.playedSeconds, goals.getOrElse(player, 0),
           shots.get(player).orElse(Option.when(recordsAllShots)(0)),
           Option.when(recordsRecoveries)(recoveries.getOrElse(player, 0)),
           maps.getOrElse(athlete, Vector.empty))
@@ -32,21 +33,9 @@ private[matches] object MatchAnalysis:
   ): Map[(TeamId, AthleteId), Int] =
     events.iterator.map(_.action).collect(actor).toVector.groupMapReduce(identity)(_ => 1)(_ + _)
 
-  private def seconds(clock: MatchClock): Int = clock.minute * 60 + clock.second.getOrElse(0)
-
-  private def timePlayed(detail: DetailedMatch, team: TeamId): Vector[(AthleteId, Int)] =
-    val plans = detail.plans.filter(_.teamId == team)
-    val ends = plans.drop(1).map(plan => seconds(plan.effectiveAt)) :+ seconds(detail.clock)
-    val intervals = plans.zip(ends).flatMap { (plan, end) =>
-      val duration = (end - seconds(plan.effectiveAt)).max(0)
-      plan.lineup.starters.map(_.athleteId -> duration)
-    }
-    val totals = intervals.groupMapReduce(_._1)(_._2)(_ + _)
-    intervals.map(_._1).distinct.map(athlete => athlete -> totals(athlete))
-
   private def heatmapFrames(detail: DetailedMatch, playback: Vector[MatchFrame]): Vector[MatchFrame] =
-    val complete = playback.iterator.map(frame => seconds(frame.clock))
-      .sameElements((0 to seconds(detail.clock) by 5).iterator)
+    val complete = playback.iterator.map(frame => MatchParticipation.seconds(frame.clock))
+      .sameElements((0 to MatchParticipation.seconds(detail.clock) by 5).iterator)
     if complete || detail.frames.isEmpty then playback
     else detail.frames.distinctBy(_.clock.minute)
 

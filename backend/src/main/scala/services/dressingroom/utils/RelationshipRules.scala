@@ -3,8 +3,8 @@ package services.dressingroom.utils
 import java.time.Duration
 import services.career.objects.{CareerEvent, CareerState}
 import services.dressingroom.objects.{AthleteAction, AthleteActionKind, PublicStatement, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipPerson, RivalryFocus}
-import services.matches.objects.{Match, MatchId, MatchState}
-import services.squad.objects.{Athlete, AthleteId, Coach, CoachControl, CoachId, Position, TeamId}
+import services.matches.objects.{MatchId, Player as MatchPlayer}
+import services.squad.objects.{Athlete, AthleteId, Coach, CoachAppointment, CoachControl, CoachId, Position, TeamId}
 import services.squad.objects.apiTypes.SquadAt
 import services.training.objects.TrainingSession
 import services.dressingroom.objects.RelationshipKind.*
@@ -52,45 +52,31 @@ private[dressingroom] object RelationshipRules:
       }
     }.nextOption()
 
-  private[dressingroom] def afterMatch(state: CareerState, fixture: Match,
-    squads: Map[TeamId, SquadAt]): (CareerState, Vector[AthleteAction]) =
-    Vector(fixture.home, fixture.away).foldLeft(state -> Vector.empty[AthleteAction]) { case ((current, actions), team) =>
-      val coach = squads.get(team).flatMap(_.coach).filter(_.control == CoachControl.Player)
-      coach.fold(current -> actions) { active =>
-        val recent = state.matches.filter(m => (m.home == team || m.away == team) && m.state.isInstanceOf[MatchState.Finished])
-          .sortBy(_.kickoff).reverseIterator.map { matchPlayed =>
-            matchPlayed.state match
-              case MatchState.Finished(_, Some(detail)) =>
-                detail.plans.find(p => p.teamId == team && p.coach.contains(active))
-                  .map(p => (matchPlayed.id, p.lineup.substitutes.toSet -- detail.appearances, detail.appearances))
-              case _ => None
-          }.takeWhile(_.nonEmpty).flatten.toVector
-        val target = RelationshipPerson.Coach(active.coachId)
-        val first = recent.headOption
-        val candidates = first.toVector.flatMap(_._2.toVector).sortBy(_.value)
-        val grievances = current.relationships.filterNot { relation =>
-          relation.teamId == team && relation.to == target && relation.kind == PlayingTimeGrievance &&
-            first.exists { case (_, _, appearances) =>
-              relation.from match
-                case Player(id) => appearances.contains(id)
-                case _ => false
-            }
-        }
-
-        val reactions = candidates.flatMap { player =>
-          val streak = recent.takeWhile(_._2.contains(player)).map(_._1)
-          playingTimeReactions(player, team, state.at, active.coachId, streak)
-        }
-        val added = reactions.flatMap { action =>
-          val kind = action.kind match
-            case AthleteActionKind.RaisePlayingTimeConcern(_, _) => Some(PlayingTimeGrievance)
-            case AthleteActionKind.SpeakPublicly(_) => Some(Distrust)
-            case _ => None
-          kind.map(Relationship(team, Player(action.athleteId), target, _))
-        }.filterNot(grievances.contains)
-        current.copy(relationships = grievances ++ added) -> (actions ++ reactions)
-      }
+  private[dressingroom] def afterMatch(state: CareerState, active: CoachAppointment,
+    recent: Vector[(MatchId, Vector[MatchPlayer])]): (CareerState, Vector[AthleteAction]) =
+    val team = active.teamId
+    val target = RelationshipPerson.Coach(active.coachId)
+    val latest = recent.headOption.toVector.flatMap(_._2)
+    val played = latest.filter(_.playedSeconds > 0).map(_.athleteId).toSet
+    val grievances = state.relationships.filterNot { relation =>
+      relation.teamId == team && relation.to == target && relation.kind == PlayingTimeGrievance &&
+        (relation.from match
+          case Player(id) => played.contains(id)
+          case _ => false)
     }
+    val candidates = latest.filter(_.playedSeconds == 0).map(_.athleteId).sortBy(_.value)
+    val reactions = candidates.flatMap { player =>
+      val streak = recent.takeWhile(_._2.exists(p => p.athleteId == player && p.playedSeconds == 0)).map(_._1)
+      playingTimeReactions(player, team, state.at, active.coachId, streak)
+    }
+    val added = reactions.flatMap { action =>
+      val kind = action.kind match
+        case AthleteActionKind.RaisePlayingTimeConcern(_, _) => Some(PlayingTimeGrievance)
+        case AthleteActionKind.SpeakPublicly(_) => Some(Distrust)
+        case _ => None
+      kind.map(Relationship(team, Player(action.athleteId), target, _))
+    }.filterNot(grievances.contains)
+    state.copy(relationships = grievances ++ added) -> reactions
 
   private def playingTimeReactions(
     athleteId: AthleteId, team: TeamId, at: java.time.Instant, coachId: CoachId, streak: Vector[MatchId]

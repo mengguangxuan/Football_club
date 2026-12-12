@@ -7,7 +7,7 @@ import java.time.Instant
 import services.career.objects.{CareerError, CareerEvent, CareerState, SeasonId}
 import services.career.objects.apiTypes.CareerChange
 import services.dressingroom.api.{PrepareTeamRelationshipsMessage, ReviewMatchParticipationMessage}
-import services.matches.objects.{DetailedMatch, Lineup, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchId, MatchPlan, MatchResult, MatchSelection, MatchSimulation, MatchState, Tactic}
+import services.matches.objects.{DetailedMatch, Lineup, LineupStatus, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchId, MatchPlan, MatchResult, MatchSelection, MatchSimulation, MatchState, Tactic}
 import services.squad.api.GetSquadAtMessage
 import services.squad.objects.{AthleteId, TeamId}
 import services.squad.objects.apiTypes.SquadAt
@@ -43,9 +43,8 @@ private[matches] object MatchRules:
             awayPlan <- plan(state, fixture.away, clock, away, awayRoster)
           yield
             val participants = (players(homePlan.lineup) ++ players(awayPlan.lineup)).toSet
-            val starters = (home.lineup.starters ++ away.lineup.starters).map(_.athleteId).toSet
             val detail = DetailedMatch(clock, MatchResult(0, 0), Vector(homePlan, awayPlan),
-              state.athletes.filter(a => participants.contains(a.id)), starters, 0, 0, Vector.empty, Vector.empty,
+              state.athletes.filter(a => participants.contains(a.id)), Set.empty, 0, 0, Vector.empty, Vector.empty,
               simulation = Some(MatchSimulation.Grf))
             replace(state, fixture.copy(state = MatchState.Playing(detail)))
         }
@@ -56,30 +55,41 @@ private[matches] object MatchRules:
       fixture <- find(state, id)
       detail <- current(fixture)
       previous <- detail.plans.findLast(_.teamId == team).toRight(InvalidInput("Team does not play in this match"))
-      clock = detail.clock.copy(sequence = detail.clock.sequence + 1)
+      correcting = detail.clock.minute == 0 && detail.clock.second.getOrElse(0) == 0 && detail.plans.size == 2
+      clock = if correcting then previous.effectiveAt else detail.clock.copy(sequence = detail.clock.sequence + 1)
       next <- plan(state, team, clock, selection, roster)
       _ <- requireThat(detail.simulation.isEmpty || next.tactic == previous.tactic,
         "GRF 比赛使用开球时的布阵。新战术可以保存并在下一场使用。")
       _ <- requireThat(players(next.lineup).toSet.subsetOf(detail.participants.map(_.id).toSet), "Select from the registered match squad")
-      eligible = players(previous.lineup).toSet
+      registered = MatchParticipation.players(id, detail, team)
+      eligible = registered.filterNot(_.status == LineupStatus.Withdrawn).map(_.athleteId).toSet
       _ <- requireThat(players(next.lineup).toSet.subsetOf(eligible), "Departed players may not return")
       oldStarters = previous.lineup.starters.map(_.athleteId)
       newStarters = next.lineup.starters.map(_.athleteId)
       outgoing = oldStarters.filterNot(newStarters.contains)
       incoming = newStarters.filterNot(oldStarters.contains)
-      _ <- requireThat(!next.lineup.substitutes.exists(outgoing.contains), "Substituted players may not return to the bench")
-      _ <- requireThat(incoming.forall(player => !detail.appearances.contains(player)), "Substituted players may not return")
+      _ <- requireThat(correcting || !next.lineup.substitutes.exists(outgoing.contains), "Substituted players may not return to the bench")
+      _ <- requireThat(incoming.forall(player => registered.exists(p => p.athleteId == player && p.status == LineupStatus.Substitute && p.playedSeconds == 0)), "Substituted players may not return")
       isHome = team == fixture.home
       used = if isHome then detail.substitutionsHome else detail.substitutionsAway
-      _ <- requireThat(used + incoming.size <= 5, "Substitution limit exceeded")
+      _ <- requireThat(correcting || used + incoming.size <= 5, "Substitution limit exceeded")
     yield
-      val instructions = MatchEvent(clock, MatchAction.PlanApplied(team, detail.plans.size))
-      val events =
-        if incoming.isEmpty then detail.events :+ instructions
-        else detail.events ++ Vector(MatchEvent(clock, MatchAction.Substitution(team, outgoing, incoming)), instructions)
-      val revised = detail.copy(clock = clock, plans = detail.plans :+ next, appearances = detail.appearances ++ incoming,
-        substitutionsHome = if isHome then used + incoming.size else detail.substitutionsHome,
-        substitutionsAway = if isHome then detail.substitutionsAway else used + incoming.size, events = events)
+      val revised =
+        if correcting then
+          // Preserve the whole registered squad, including starters omitted by older clients.
+          val selected = players(next.lineup).toSet
+          val bench = next.lineup.substitutes ++ players(previous.lineup).filterNot(selected.contains)
+          val corrected = next.copy(lineup = next.lineup.copy(substitutes = bench))
+          detail.copy(plans = detail.plans.updated(detail.plans.indexWhere(_.teamId == team), corrected),
+            appearances = Set.empty)
+        else
+          val instructions = MatchEvent(clock, MatchAction.PlanApplied(team, detail.plans.size))
+          val events =
+            if incoming.isEmpty then detail.events :+ instructions
+            else detail.events ++ Vector(MatchEvent(clock, MatchAction.Substitution(team, outgoing, incoming)), instructions)
+          detail.copy(clock = clock, plans = detail.plans :+ next,
+            substitutionsHome = if isHome then used + incoming.size else detail.substitutionsHome,
+            substitutionsAway = if isHome then detail.substitutionsAway else used + incoming.size, events = events)
       replace(state, fixture.copy(state = MatchState.Playing(revised)))
 
   private[matches] def advance(connection: Connection, state: CareerState, id: MatchId, snapshot: Option[String]):
@@ -104,20 +114,22 @@ private[matches] object MatchRules:
   private def settle(connection: Connection, state: CareerState, prepared: CareerState, fixture: Match, stepped: DetailedMatch):
     IO[CareerChange] =
     val finished = stepped.clock.minute >= 90
+    val played = Vector(fixture.home, fixture.away).flatMap(team => MatchParticipation.players(fixture.id, stepped, team))
+      .filter(_.playedSeconds > 0).map(player => player.athleteId -> player).toMap
+    val recorded = stepped.copy(appearances = played.keySet)
     val next =
-      if finished then MatchState.Finished(stepped.score, Some(stepped))
-      else MatchState.Playing(stepped)
+      if finished then MatchState.Finished(recorded.score, Some(recorded))
+      else MatchState.Playing(recorded)
     val event = if finished then CareerEvent.MatchFinished(fixture.id) else CareerEvent.MatchChanged(fixture.id)
     val settled = fixture.copy(state = next)
     val updated = replace(prepared, settled)
     val after =
       if !finished then updated
       else updated.copy(athletes = updated.athletes.map { player =>
-        val fatigue =
-          if stepped.plans.filter(_.effectiveAt.minute == 0).take(2).flatMap(_.lineup.starters).exists(_.athleteId == player.id) then 12
-          else if stepped.appearances.contains(player.id) then 7
-          else 0
-        player.copy(condition = player.condition.copy(fitness = (player.condition.fitness - fatigue).max(0)))
+        played.get(player.id).fold(player) { appearance =>
+          val fatigue = if appearance.started then 12 else 7
+          player.copy(condition = player.condition.copy(fitness = (player.condition.fitness - fatigue).max(0)))
+        }
       })
     ReviewMatchParticipationMessage(state, after, settled).plan(connection)
       .map(review => review.copy(events = event +: review.events))

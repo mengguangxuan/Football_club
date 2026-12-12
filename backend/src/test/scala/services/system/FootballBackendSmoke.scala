@@ -9,7 +9,7 @@ import java.time.{Instant, LocalDate}
 import scala.util.Using
 import services.career.objects.{CareerEvent, CareerId, CareerSetup, CareerSnapshot, CareerState, CareerTimeline, CompetitionSeason, PointsRule, SeasonId, Standing}
 import services.dressingroom.objects.{AthleteAction, AthleteActionKind, CoachConversation, ConversationSpeaker, PublicStatement, PublicStatementChannel, PublicStatementStance, RelationshipKind, RelationshipPerson, RivalryFocus}
-import services.matches.objects.{DefensiveBlock, DefensiveInstructions, DetailedMatch, Formation, FormationSlot, InPossessionRole, Lineup, LineupAssignment, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchId, MatchSelection, MatchSimulation, MatchState, Mentality, OnLoss, OnRegain, OutOfPossessionRole, PassingStyle, PitchPoint, PositionInstruction, PossessionInstructions, PressingTrigger, ProgressionFocus, ShotTarget, Tactic, TacticId, TeamInstructions, TeamWidth, TransitionInstructions}
+import services.matches.objects.{DefensiveBlock, DefensiveInstructions, DetailedMatch, Formation, FormationSlot, InPossessionRole, Lineup, LineupAssignment, LineupStatus, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchId, MatchSelection, MatchSimulation, MatchState, Mentality, OnLoss, OnRegain, OutOfPossessionRole, PassingStyle, PitchPoint, PositionInstruction, PossessionInstructions, PressingTrigger, ProgressionFocus, ShotTarget, Tactic, TacticId, TeamInstructions, TeamWidth, TransitionInstructions}
 import services.squad.objects.{Athlete, AthleteAttributes, AthleteCondition, AthleteId, AthleteProfile, BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, Foot, Position, PositionProficiency, SquadMembership, Team, TeamBoard, TeamId}
 import services.training.objects.{FoundationExercise, TrainingContent, TrainingId}
 import services.career.api.*
@@ -96,6 +96,49 @@ object FootballBackendSmoke extends IOApp.Simple:
     val playerStatement = "Will I start?"
     val coachReply = "  I'll see how training goes.\nLet's talk after the session.  "
 
+    val awayBench = awayRoster.last.id
+    val awayOff = awayRoster(10).id
+    def correctStarters(opened: WorldUpdate): IO[WorldUpdate] =
+      val correction = b.copy(lineup = Lineup(b.lineup.starters.updated(10, LineupAssignment("s10", awayBench)), Vector.empty))
+      for
+        corrected <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
+          ChangeMatchPlanMessage(write(opened, "correct-start"), fixture, away, correction))
+        correctedFixture <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
+        correctedDetail = correctedFixture.state match
+          case MatchState.Playing(detail) => detail
+          case _ => throw new AssertionError("Expected a pre-simulation lineup")
+        registered <- database.run(GetMatchPlayersMessage(fixture, correctedDetail, away).plan)
+        _ <- IO {
+          val detail = correctedDetail
+          assert(registered.forall(p => p.playedSeconds == 0 && !p.started))
+          assert(registered.exists(p => p.athleteId == awayOff && p.status == LineupStatus.Substitute))
+          assert(registered.exists(p => p.athleteId == awayBench && p.status == LineupStatus.OnField("s10")))
+          assert(detail.events.isEmpty && detail.plans.size == 2 && detail.appearances.isEmpty)
+          assert(detail.substitutionsAway == 0 && detail.plans.last.lineup.substitutes == Vector(awayOff))
+        }
+        restored <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
+          ChangeMatchPlanMessage(write(corrected, "restore-start"), fixture, away, b))
+        ready <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
+          ChangeMatchPlanMessage(write(restored, "final-start"), fixture, away,
+            correction.copy(lineup = correction.lineup.copy(substitutes = Vector(awayOff)))))
+      yield ready
+
+    def verifyBreak(changed: WorldUpdate): IO[Unit] =
+      for
+        afterChange <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
+        atBreak = afterChange.state match
+          case MatchState.Playing(detail) => detail
+          case _ => throw new AssertionError("Expected half-time")
+        atBreakPlayers <- database.run(GetMatchPlayersMessage(fixture, atBreak, home).plan)
+        _ <- IO {
+          val off = atBreakPlayers.find(_.athleteId == homeRoster(10).id).get
+          val on = atBreakPlayers.find(_.athleteId == substitute).get
+          assert(off.started && off.status == LineupStatus.Withdrawn && off.playedSeconds == 2700)
+          assert(!on.started && on.status == LineupStatus.OnField("s10") && on.playedSeconds == 0)
+          assert(!atBreak.appearances.contains(substitute) && atBreak.substitutionsHome == 1)
+        }
+      yield ()
+
     for
       _ <- reject("createworld", CreateWorldMessage(world, "invalid-board", setup.copy(
         teams = Vector(Team(home, "Home", Some(board.copy(chairperson = " "))), Team(away, "Away")))), 400)
@@ -149,7 +192,8 @@ object FootballBackendSmoke extends IOApp.Simple:
       _ <- reject("startmatch", StartMatchMessage(write(reached, "invalid-start"), fixture,
         a.copy(lineup = a.lineup.copy(starters = a.lineup.starters.updated(1, a.lineup.starters.head))), b), 400)
       opened <- send[StartMatchMessage, WorldUpdate]("startmatch", StartMatchMessage(write(reached, "start"), fixture, a, b))
-      firstMove = AdvanceMatchMessage(write(opened, "first"), fixture)
+      ready <- correctStarters(opened)
+      firstMove = AdvanceMatchMessage(write(ready, "first"), fixture)
       played <- send[AdvanceMatchMessage, WorldUpdate]("advancematch", firstMove)
       retry <- send[AdvanceMatchMessage, WorldUpdate]("advancematch", firstMove)
       _ <- IO(assert(retry == played))
@@ -173,6 +217,7 @@ object FootballBackendSmoke extends IOApp.Simple:
       changed <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
         ChangeMatchPlanMessage(write(revisedWorld, "substitute"), fixture, home, a.copy(lineup = changedLineup)))
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(changed, "illegal-return"), fixture, home, a), 400)
+      _ <- verifyBreak(changed)
       finished <- send[AdvanceMatchMessage, WorldUpdate]("advancematch",
         AdvanceMatchMessage(write(changed, "second-half"), fixture))
       result <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
@@ -196,13 +241,16 @@ object FootballBackendSmoke extends IOApp.Simple:
         assert(byPlayer(homeRoster(10).id).playedSeconds == 2700 && byPlayer(substitute).playedSeconds == 2700)
         assert(analysis.forall(player => player.heatmap.size == 6 && player.heatmap.forall(_.size == 10) &&
           player.heatmap.map(_.sum).sum == samples(player.athleteId)))
-        services.dressingroom.TacticalRegression.verify()
+        assert(!byPlayer.contains(awayOff) && byPlayer(awayBench).playedSeconds == 5400)
+        val fitness = history.frames.last.state.athletes.map(a => a.id -> a.condition.fitness).toMap
+        assert(fitness(awayOff) == 80 && fitness(awayBench) == 68 && fitness(substitute) == 87)
         result.state match
           case MatchState.Finished(score, Some(detail)) =>
             assert(detail.clock.minute == 90)
             assert(detail.frames.head.homePlan == 0 && detail.frames.last.homePlan == 2)
             assert(detail.plans(2).tactic == tactic)
-            assert(detail.substitutionsHome == 1)
+            assert(detail.substitutionsHome == 1 && detail.substitutionsAway == 0)
+            assert(detail.appearances == byPlayer.keySet)
             assert(laterPlayback.forall(_.players.exists(_.athleteId == substitute)))
             assert(detail.frames.map(_.clock.minute).distinct.size >= 90)
             assert(detail.frames.size < allPlayback.size)
@@ -250,6 +298,7 @@ object FootballBackendSmoke extends IOApp.Simple:
         assert(!firstDetail.asJson.asObject.exists(_.contains("field")))
         verifyLegacyMatchActions(homeRoster.head.id)
       }
+      _ <- database.run(services.dressingroom.TacticalRegression.verify)
       _ <- verifyArchivedAnalysis(database, firstSnapshot, result)
       secondSeason = SeasonId("second-season")
       secondKickoff = start.plusSeconds(172800)

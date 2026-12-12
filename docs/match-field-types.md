@@ -1,6 +1,6 @@
 # 球场类型设计 · 第二版
 
-**评审草案，尚未实现。** 本文细化[足球世界类型设计](football-world-types.md)中的详细比赛。类型名是候选名称，字段用简写表示。先验证能否描述一场比赛，暂不设计 xG、评分或战术评价模型。
+**部分实现，其他部分仍为评审草案。** 本文细化[足球世界类型设计](football-world-types.md)中的详细比赛。类型名是候选名称，字段用简写表示。先验证能否描述一场比赛，暂不设计 xG、评分或战术评价模型。
 
 > **尽量少定义基本事实，尽量多地从基本事实构造复杂关系。**
 
@@ -10,7 +10,7 @@
 
 | 层次 | 核心问题 | 复用现有类型 | 拟新增或细化 | 数据来源 |
 | --- | --- | --- | --- | --- |
-| 0　身份与参照系 | 谁代表哪队，在何时何地？ | `Athlete`、`MatchPlan`、`MatchClock`、`PitchPoint` | `Player`、`EventRef` | 报名、方案和时间顺序 |
+| 0　身份与参照系 | 谁代表哪队，在何时何地？ | `Athlete`、`Player`、`LineupStatus`、`MatchPlan`、`MatchClock`、`PitchPoint` | `EventRef` | 报名、方案和时间顺序 |
 | 1　瞬时状态 | 此刻场上怎样？ | `MatchFrame`、`PlayerPosition` | `MatchBall`、`BallControl`、`PlayPhase` | 沿时间采样 |
 | 2　动作与判罚 | 谁实际做了什么？ | `MatchEvent`、`MatchAction` | `BallContact`、`TouchKind`、`Foul`、`RestartKind` | 发生时记录 |
 | 3　关系与结果 | 谁能到球？传球到哪儿结束？ | 身份、向量、事件引用 | `PassOutcome`、`ShotOutcome` | 按问题推导 |
@@ -26,21 +26,21 @@ GRF 的 `Player` 随一场比赛运行。我们的游戏跨赛季，必须先回
 | 类型 | 唯一范围 | 表达什么 | 怎样取得 |
 | --- | --- | --- | --- |
 | [Athlete](../backend/src/main/scala/services/squad/objects/athlete/Athlete.scala) | 生涯中的 `AthleteId` | 个人资料、能力、位置适应性、长期体能和伤停 | 取相应生涯版本。某日效力的俱乐部由 `SquadMembership` 查询 |
-| **`Player`** | `(MatchId, AthleteId)` | 本场代表队、报名身份、截至某时刻的参赛状态与纪律记录 | 由报名名单、当时生效的方案和此前事件组成 |
+| **`Player`** | `(MatchId, AthleteId)` | 本场代表队、报名身份、截至当前记录时刻的参赛状态和上场秒数 | 由报名名单、方案和比赛时钟计算 |
 | [PlayerPosition](../backend/src/main/scala/services/matches/objects/matchplay/PlayerPosition.scala) | 一帧中的 `AthleteId` | 实际位置、运动、可观测的身体状态 | 每帧只保存一次观测，帧提供时间和比赛上下文 |
 
-### Player 应当怎样存在
+### Player 已实现的边界
 
-建议先把 `Player` 做成本场球员的**查询视图**。给定比赛、球员和时刻，可以得到下面的结果。无需另设全局 `PlayerId`，也无需在每帧复制整份 `Athlete`。
+[Player](../backend/src/main/scala/services/matches/objects/matchplay/Player.scala) 是查询视图。[GetMatchPlayersMessage](../backend/src/main/scala/services/matches/api/GetMatchPlayersMessage.scala) 供后端服务读取指定版本的比赛详情。由 [MatchParticipation](../backend/src/main/scala/services/matches/utils/MatchParticipation.scala) 按队计算，无需额外存表或复制整份 `Athlete`。
 
-```text
-Player(match, athleteId, at)
-  ├─ teamId                由本场报名方案确定
-  ├─ athleteAtKickoff      引用开球时的球员资料
-  ├─ participation         替补待命 | 在场 | 已被换下 | 已被罚下
-  ├─ assignment            当前方案中的槽位与职责，在场时适用
-  └─ disciplinaryEvents    截至该时刻已确认的判罚引用
-```
+| 字段 | 含义 |
+| --- | --- |
+| `matchId`、`athleteId`、`teamId` | 本场、个人身份与本场代表队 |
+| `status` | 最新方案中的 `OnField(slotId)`、`Substitute`、`Withdrawn` 三选一。指最后生效的名单状态，不代表赛后仍在踢球 |
+| `started` | 从零秒起第一个正时长区间的在场成员。尚未推进时所有人均未实际首发 |
+| `playedSeconds` | 同队相邻方案之间的有效秒数之和，末段截至比赛时钟。同一时刻连续调整仅最后的阵容累积时间 |
+
+新比赛首次推进前可修正首发，原首发回替补席，不写换人事件。中场换人立即消耗名额，新上场者在下半场推进前仍是零秒。出场统计、体能和更衣室只认可正时长。旧记录保留原始方案和换人事件，重算参赛视图时不依赖旧 `appearances` 标记。纪律记录和红牌离场仍属后续设计。
 
 - **现在已有的依据**　[DetailedMatch](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala) 的 `participants` 保存开球时双方入选名单的球员资料，首份双方 `MatchPlan` 区分代表队及首发、替补。`appearances` 表示曾出场，不能直接回答某一刻谁仍在场。
 - **同一人换位**　变的是 `LineupAssignment` 和职责。实际跑到哪里由帧回答，跑出阵型不等于教练换了他的职责。

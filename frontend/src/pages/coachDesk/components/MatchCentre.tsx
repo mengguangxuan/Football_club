@@ -210,30 +210,36 @@ function Substitutions({ state, fixture, plan, roster, busy, run }: {
   const [outgoing, setOutgoing] = useState('')
   const [incoming, setIncoming] = useState('')
   const details = detailsOf(fixture)!
+  const correcting = details.clock.minute === 0 && !details.clock.second && details.plans.length === 2
   const used = fixture.home === plan.teamId ? details.substitutionsHome : details.substitutionsAway
-  const viable = plan.lineup.substitutes.filter(id => !details.appearances.includes(id))
+  const viable = correcting ? plan.lineup.substitutes : plan.lineup.substitutes.filter(id => !details.appearances.includes(id))
   const off = plan.lineup.starters.some(entry => entry.athleteId === outgoing) ? outgoing : ''
   const on = viable.includes(incoming) ? incoming : ''
   async function apply() {
     if (!off || !on) return
     const lineup = {
       starters: plan.lineup.starters.map(entry => entry.athleteId === off ? { ...entry, athleteId: on } : entry),
-      substitutes: plan.lineup.substitutes.filter(id => id !== on),
+      substitutes: correcting
+        ? plan.lineup.substitutes.map(id => id === on ? off : id)
+        : plan.lineup.substitutes.filter(id => id !== on),
     }
     const success = await run(send => send(write => new ChangeMatchPlanApi({
       write, matchId: fixture.id, teamId: plan.teamId,
       selection: { tacticId: plan.tactic.id, tacticVersion: plan.tactic.version, lineup },
-    })), '换人已生效。')
+    })), correcting ? '首发已调整，原首发已回到替补席。' : '换人已生效。')
     if (success) { setOutgoing(''); setIncoming('') }
   }
   return <section className="panel">
-    <PanelHeader title="临场换人" description={teamName(state, plan.teamId) + ' · 已用 ' + used + ' / 5'} />
+    <PanelHeader title={correcting ? '调整首发' : '临场换人'}
+      description={correcting ? '首次推进前可交换首发与替补，不占换人名额。' : teamName(state, plan.teamId) + ' · 已用 ' + used + ' / 5'} />
     <div className="grid grid-cols-2 gap-3 px-5 pb-5">
       <label className="space-y-1 text-sm text-muted"><span>换下</span><select className="field" value={off} onChange={event => setOutgoing(event.target.value)}>
         <option value="">选择首发</option>{plan.lineup.starters.map(entry => <option value={entry.athleteId} key={entry.athleteId}>{playerName(roster, entry.athleteId)}</option>)}</select></label>
       <label className="space-y-1 text-sm text-muted"><span>换上</span><select className="field" value={on} onChange={event => setIncoming(event.target.value)}>
         <option value="">选择替补</option>{viable.map(id => <option value={id} key={id}>{playerName(roster, id)}</option>)}</select></label>
-      <button className="secondary col-span-2" disabled={busy || !off || !on || used >= 5} onClick={() => void apply()}>确认换人</button>
+      <button className="secondary col-span-2" disabled={busy || !off || !on || (!correcting && used >= 5)} onClick={() => void apply()}>
+        {correcting ? '确认调整首发' : '确认换人'}
+      </button>
     </div>
   </section>
 }
