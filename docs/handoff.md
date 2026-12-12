@@ -16,7 +16,7 @@
 - **服务和页面。** 后端在同一进程内按 `accounts`、`career`、`matches`、`training`、`dressingroom`、`squad` 分模块，共用 SQLite 事务。前端调用器按同样的服务划分。教练工作台的 `index.tsx` 直接列出六个业务区，页面共享状态由 Hook 管理。 [服务边界](scala-backend.md#服务边界) · [工作台入口](../frontend/src/pages/coachDesk/index.tsx)
 - **选队和开局。** 选队目录包含五大联赛各四家俱乐部。当前本地开局数据只有英超，包含 20 队、625 名球员、截至 2026-12-03 的积分和 250 场剩余比赛。缺少开局数据的联赛显示「暂未开放」，已有生涯直接读取存档。 [英超开局](scala-backend.md#导入真实英超开局)
 - **引援资料。** 本地 SQLite 已保存西甲、意甲、德甲和法甲的 76 支球队、2,366 名球员，共 2,367 条名单记录。这批资料还缺面向前端的查询入口。导入使用 `apiTypes/SquadImport`，球员身份复用 `AthleteId`。 [资料导入](scala-backend.md#导入引援资料)
-- **比赛和回放。** 详细比赛使用本地 GRF，每次 API 请求推进 15 分钟，引擎在内部逐步模拟。完整回放每 5 个比赛秒采样，关键帧按分钟和进球采样，前端可切换两种模式。回放片段独立追加，续跑状态单独保存。当前 GRF 使用开球布阵和位置角色，可换人，球队级战术指令和个体能力还待映射。 [引擎与续跑](scala-backend.md#详细比赛引擎) · [当前模拟范围](scala-backend.md#当前范围)
+- **比赛和回放。** 详细比赛使用本地 GRF，每次 API 请求推进至中场或终场，引擎在内部逐步模拟。完整回放每 5 个比赛秒采样，关键帧按分钟、进球和射门采样，前端可切换两种模式。回放片段独立追加，续跑状态单独保存。当前 GRF 使用开球布阵和位置角色，可换人，球队级战术指令和个体能力还待映射。 [引擎与续跑](scala-backend.md#详细比赛引擎) · [当前模拟范围](scala-backend.md#当前范围)
 - **历史兼容。** 现役模型已移除 `MatchField` 和 `MatchBall`。旧回放的 `TeamGoal` 和 `Shoot` 在 JSON 解码时转成 `Goal` 和 `Shot`，保留已有进球者和三维射门目标。继续推进旧引擎的未完场比赛会返回状态错误。 [比赛事件编解码](../backend/src/main/scala/services/matches/objects/matchplay/MatchAction.scala)
 
 ## 本轮待办

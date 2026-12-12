@@ -66,7 +66,7 @@ def advance(request, traces_dir):
         if take_shots is not None:
             take_shots()
         start = request["startSecond"]
-        end = min(start + 15 * 60, MATCH_SECONDS)
+        end = request["endSecond"]
         if start and (not previous or GAME_STEPS - observation["steps_left"] != start * GAME_STEPS // MATCH_SECONDS):
             raise ValueError("The saved engine state does not match the start of the segment")
         frames = [frame(observation, 0)] if start == 0 else []

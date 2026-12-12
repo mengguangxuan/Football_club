@@ -50,6 +50,7 @@ function FixtureBoard({ worldId, state, team, fixture, tactic, lineup, busy, run
   const [mode, setMode] = useState<'full' | 'key'>('key')
   const [playing, setPlaying] = useState(false)
   const details = detailsOf(fixture)
+  const beforeHalfTime = (details?.clock.minute ?? 0) < 45
   const events = details?.events ?? []
   const playback = useMatchPlayback(worldId, fixture.id, details?.clock.minute ?? 0, mode === 'full')
   const fullReplay = mode === 'full' && playback.frames.length > 0
@@ -170,8 +171,8 @@ function FixtureBoard({ worldId, state, team, fixture, tactic, lineup, busy, run
         {!finished && <div className="mt-5 flex flex-wrap items-center gap-2">
           {inPlay ? <button className="primary" disabled={busy} onClick={() => {
             if (mode === 'key') seek(null)
-            void run(send => send(write => new AdvanceMatchApi({ write, matchId: fixture.id })), '已推进比赛。')
-          }}>推进比赛</button>
+            void run(send => send(write => new AdvanceMatchApi({ write, matchId: fixture.id })), beforeHalfTime ? '已到中场，可以换人。' : '比赛结束。')
+          }}>{beforeHalfTime ? '推进至中场' : '推进至终场'}</button>
             : nextReady ? <button className="primary" disabled={busy || !canStart} onClick={() => void start()}>开球</button>
             : isNext && <button className="primary" disabled={busy || fixture.kickoff <= state.at} onClick={onAdvance}>推进至比赛日</button>}
           {!inPlay && <button className="secondary" onClick={onEditRoster}>查看首发</button>}

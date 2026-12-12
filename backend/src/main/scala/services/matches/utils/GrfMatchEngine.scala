@@ -18,7 +18,7 @@ private[matches] object GrfMatchEngine:
     case Goal, Recovery, Shot
 
   private final case class Slot(x: Double, y: Double, role: String)
-  private final case class Request(seed: Int, startSecond: Int, teams: Vector[Vector[Slot]], snapshot: Option[String])
+  private final case class Request(seed: Int, startSecond: Int, endSecond: Int, teams: Vector[Vector[Slot]], snapshot: Option[String])
   private final case class Observation(second: Int, ball: PitchPoint, teams: Vector[Vector[PitchPoint]])
   private final case class Event(kind: EventKind, second: Int, side: Int, player: Option[Int])
   private final case class Response(
@@ -40,7 +40,7 @@ private[matches] object GrfMatchEngine:
   def advance(seed: Long, fixture: Match, detail: DetailedMatch, snapshot: Option[String]):
     IO[Either[CareerError, (DetailedMatch, Vector[MatchFrame], Option[String])]] =
     val start = detail.clock.minute * 60
-    val end = (start + 15 * 60).min(90 * 60)
+    val end = if start < 45 * 60 then 45 * 60 else 90 * 60
     if start > 0 && snapshot.isEmpty then IO.pure(Left(CareerError.InvalidState("缺少这场比赛的 GRF 续跑状态。")))
     else
       val teams = Vector(fixture.home, fixture.away)
@@ -50,7 +50,7 @@ private[matches] object GrfMatchEngine:
         val bySlot = detail.plans(index).lineup.starters.map(entry => entry.slotId -> entry.athleteId).toMap
         slots.map(slot => bySlot(slot.id))
       }
-      val request = Request(((seed ^ fixture.id.value.hashCode.toLong) & 0x7fffffffL).toInt, start,
+      val request = Request(((seed ^ fixture.id.value.hashCode.toLong) & 0x7fffffffL).toInt, start, end,
         initialSlots.map(_.map(slot => Slot(slot.inPossession.x, slot.inPossession.y, role(slot)))), snapshot)
       IO.blocking(run(request)).attempt.map {
         case Left(error) =>

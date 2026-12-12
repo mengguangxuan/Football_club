@@ -157,13 +157,13 @@ object FootballBackendSmoke extends IOApp.Simple:
       _ <- IO(assert(engineState, "GRF should persist a continuation state"))
       firstSnapshot <- send[GetWorldMessage, CareerSnapshot]("getworld", GetWorldMessage(world, Some(played.revision)))
       firstPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
-        GetMatchPlaybackMessage(world, fixture, 0, 15))
+        GetMatchPlaybackMessage(world, fixture, 0, 45))
       _ <- IO {
-        assert(firstPlayback.size == 181)
+        assert(firstPlayback.size == 541)
         assert(firstPlayback.forall(_.players.size == 22))
         assert(firstPlayback.map(_.ball).distinct.size > 1)
         assert(firstPlayback.head.clock.minute == 0 && firstPlayback.head.clock.second.contains(0))
-        assert(firstPlayback.last.clock.minute == 15 && firstPlayback.last.clock.second.contains(0))
+        assert(firstPlayback.last.clock.minute == 45 && firstPlayback.last.clock.second.contains(0))
       }
       _ <- reject("advancematch", firstMove.copy(matchId = MatchId("other")), 409)
       revisedWorld <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(played, "revised-tactic"), revised))
@@ -173,15 +173,13 @@ object FootballBackendSmoke extends IOApp.Simple:
       changed <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
         ChangeMatchPlanMessage(write(revisedWorld, "substitute"), fixture, home, a.copy(lineup = changedLineup)))
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(changed, "illegal-return"), fixture, home, a), 400)
-      finished <- (2 to 6).foldLeft(IO.pure(changed)) { (previous, number) =>
-        previous.flatMap(update => send[AdvanceMatchMessage, WorldUpdate]("advancematch",
-          AdvanceMatchMessage(write(update, s"move-$number"), fixture)))
-      }
+      finished <- send[AdvanceMatchMessage, WorldUpdate]("advancematch",
+        AdvanceMatchMessage(write(changed, "second-half"), fixture))
       result <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
       closedEngineState <- hasEngineState(database)
       _ <- IO(assert(!closedEngineState, "A finished match needs no continuation state"))
       laterPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
-        GetMatchPlaybackMessage(world, fixture, 15, 90))
+        GetMatchPlaybackMessage(world, fixture, 45, 90))
       allPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
         GetMatchPlaybackMessage(world, fixture, 0, 90))
       analysis <- send[GetMatchAnalysisMessage, Vector[MatchPlayerAnalysis]]("getmatchanalysis", analysisRequest)
@@ -195,7 +193,7 @@ object FootballBackendSmoke extends IOApp.Simple:
         assert(analysis.size == 23 && analysis.map(_.athleteId).toSet == samples.keySet)
         val byPlayer = analysis.map(player => player.athleteId -> player).toMap
         assert(byPlayer(homeRoster.head.id).playedSeconds == 5400)
-        assert(byPlayer(homeRoster(10).id).playedSeconds == 900 && byPlayer(substitute).playedSeconds == 4500)
+        assert(byPlayer(homeRoster(10).id).playedSeconds == 2700 && byPlayer(substitute).playedSeconds == 2700)
         assert(analysis.forall(player => player.heatmap.size == 6 && player.heatmap.forall(_.size == 10) &&
           player.heatmap.map(_.sum).sum == samples(player.athleteId)))
         services.dressingroom.TacticalRegression.verify()
@@ -378,7 +376,7 @@ object FootballBackendSmoke extends IOApp.Simple:
             statement.setString(1, world.value)
             Using.resource(statement.executeQuery()) { rows =>
               assert(rows.next())
-              assert(rows.getInt(1) == 7) // Six advances and one substitution.
+              assert(rows.getInt(1) == 3) // Two halves and one substitution.
               assert(rows.getInt(2) == expected.events.size && rows.getInt(3) == expected.frames.size)
             }
           }
