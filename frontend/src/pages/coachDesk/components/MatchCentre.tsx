@@ -8,7 +8,8 @@ import type { Fixture, Lineup, MatchPlan, MatchSelection, Tactic } from '../../.
 import { clubGames, compareMatchClocks, currentTactic, dateTime, defaultLineup, detailsOf, eventLabel, formationMarkers, live, matchClockLabel, played, playerName, replayMarkers, scoreOf, squadOf, teamName } from '../functions/football'
 import type { Run } from '../objects/desk'
 import { useMatchPlayback } from '../hooks/useMatchPlayback'
-import { Crest, Empty, PanelHeader, Pitch } from './Visuals'
+import { Crest } from '../../../components/ui/Crest'
+import { Empty, PanelHeader, Pitch } from './Visuals'
 
 export function MatchCentre({ worldId, state, team, primary, tactic, lineup, busy, run, onAdvance, onEditRoster }: {
   worldId: string; state: CareerState; team: string; primary?: Fixture; tactic?: Tactic; lineup?: Lineup; busy: boolean; run: Run

@@ -3,7 +3,8 @@ import type { Fixture, Lineup, Tactic } from '../../../apis/matches/objects/matc
 import type { Athlete, BoardAmbition } from '../../../apis/squad/objects/squad'
 import { clubGames, clockLabel, dateTime, dateLabel, formationMarkers, live, played, scoreOf, teamName, trainingLabel } from '../functions/football'
 import type { DeskPage } from '../objects/desk'
-import { Crest, Empty, PanelHeader, Pitch } from './Visuals'
+import { Crest } from '../../../components/ui/Crest'
+import { Empty, PanelHeader, Pitch } from './Visuals'
 
 const boardGoals: Record<BoardAmbition, string> = {
   AvoidRelegation: '保级', MidTable: '稳居联赛中游', ChallengeForTitle: '争夺联赛冠军',

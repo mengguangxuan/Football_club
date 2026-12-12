@@ -1,5 +1,5 @@
+import { Crest } from '../../../components/ui/Crest'
 import type { DeskPage } from '../objects/desk'
-import { Crest } from './Visuals'
 
 const nav: { page: DeskPage; label: string; glyph: string }[] = [
   { page: 'overview', label: '教练总览', glyph: '◫' }, { page: 'match', label: '比赛中心', glyph: '◉' },
