@@ -30,29 +30,56 @@ export interface MatchPlan {
   teamId: string; coach: Appointment | null; effectiveAt: MatchClock; tactic: Tactic; lineup: Lineup
 }
 export interface Score { homeGoals: number; awayGoals: number }
-export interface MatchFrame {
-  clock: MatchClock; homePlan: number; awayPlan: number; ball: PitchPoint
-  players: { athleteId: string; point: PitchPoint }[]
+export interface PitchDirection { dx: number; dy: number }
+export interface BallMotion {
+  position: PitchPoint; height: number | null
+  displacement: PitchDirection | null; verticalDisplacement: number | null
 }
-export type MatchAction =
+export type RestartKind = 'Kickoff' | 'GoalKick' | 'FreeKick' | 'Corner' | 'ThrowIn' | 'Penalty'
+export type PlayPhase =
+  | { OpenPlay: Record<string, never> }
+  | { Stopped: Record<string, never> }
+  | { Preparing: { kind: RestartKind } }
+export interface MatchFrame {
+  clock: MatchClock; homePlan: number; awayPlan: number; ball: BallMotion
+  players: { athleteId: string; point: PitchPoint }[]
+  motion: { athleteId: string; displacement: PitchDirection }[] | null
+  control: { controller: string | null } | null
+  phase: PlayPhase | null; engineStep: number | null
+}
+export interface Timed<A> { clock: MatchClock; fact: A; engineStep: number | null }
+export interface Touch {
+  by: string; at: PitchPoint | null
+  kind: 'IntentionalKick' | 'IntentionalNonKick' | 'Accidental' | 'Unknown' | 'Unverified'
+}
+export interface Pass { touch: Touch; intendedReceiver: string | null; target: PitchPoint | null }
+export interface Shot { touch: Touch; target: (PitchPoint & { z: number }) | null }
+export type GoalCredit = { ScoredBy: { athleteId: string } } | { OwnGoalBy: { athleteId: string } }
+export type TimelineFact =
   | { PlanApplied: { teamId: string; planIndex: number } }
   | { Substitution: { teamId: string; outgoing: string[]; incoming: string[] } }
   | { Recovery: { teamId: string; athleteId: string } }
   | { Pressure: { teamId: string; presser: string; target: string } }
   | { Progression: { teamId: string; passer: string; receiver: string } }
-  | { Shot: { teamId: string; athleteId: string; target: (PitchPoint & { z: number }) | null } }
-  | { Pass: { teamId: string; passer: string; target: PitchPoint } }
+  | { Shot: Shot }
+  | { Pass: Pass }
+  | { Touch: Touch }
+  | { Clearance: { touch: Touch } }
+  | { Foul: { teamId: string; offender: string | null; victim: string | null; at: PitchPoint | null } }
+  | { AdvantagePlayed: { teamId: string } }
+  | { CardShown: { athleteId: string; color: 'Yellow' | 'Red' } }
+  | { RestartTaken: { kind: RestartKind; teamId: string; taker: string | null; at: PitchPoint | null } }
   | { Stop: { teamId: string; athleteId: string } }
-  | { Carry: { teamId: string; athleteId: string; direction: { dx: number; dy: number } } }
+  | { Carry: { teamId: string; athleteId: string; direction: PitchDirection } }
   | { Kickoff: { teamId: string } }
   | { HalfTime: Record<string, never> }
-  | { Goal: { teamId: string; athleteId: string | null } }
+  | { Goal: { teamId: string; credit: GoalCredit | null } }
   | { FullTime: Record<string, never> }
 
 export interface MatchDetails {
   clock: MatchClock; score: Score; plans: MatchPlan[]; participants: Athlete[]
   appearances: string[]; substitutionsHome: number; substitutionsAway: number
-  events: { clock: MatchClock; action: MatchAction }[]; frames: MatchFrame[]
+  events: Timed<TimelineFact>[]; frames: MatchFrame[]
   simulation?: 'Grf' | null
   shotTrackingComplete?: boolean | null
 }

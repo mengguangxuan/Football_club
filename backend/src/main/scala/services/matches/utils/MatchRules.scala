@@ -7,7 +7,7 @@ import java.time.Instant
 import services.career.objects.{CareerError, CareerEvent, CareerState, SeasonId}
 import services.career.objects.apiTypes.CareerChange
 import services.dressingroom.api.{PrepareTeamRelationshipsMessage, ReviewMatchParticipationMessage}
-import services.matches.objects.{DetailedMatch, Lineup, LineupStatus, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchId, MatchPlan, MatchResult, MatchSelection, MatchSimulation, MatchState, Tactic}
+import services.matches.objects.{DetailedMatch, Lineup, LineupStatus, Match, MatchClock, PlanApplied, Substitution, Timed, MatchFrame, MatchId, MatchPlan, MatchResult, MatchSelection, MatchSimulation, MatchState, Tactic}
 import services.squad.api.GetSquadAtMessage
 import services.squad.objects.{AthleteId, TeamId}
 import services.squad.objects.apiTypes.SquadAt
@@ -83,10 +83,10 @@ private[matches] object MatchRules:
           detail.copy(plans = detail.plans.updated(detail.plans.indexWhere(_.teamId == team), corrected),
             appearances = Set.empty)
         else
-          val instructions = MatchEvent(clock, MatchAction.PlanApplied(team, detail.plans.size))
+          val instructions = Timed(clock, PlanApplied(team, detail.plans.size))
           val events =
             if incoming.isEmpty then detail.events :+ instructions
-            else detail.events ++ Vector(MatchEvent(clock, MatchAction.Substitution(team, outgoing, incoming)), instructions)
+            else detail.events ++ Vector(Timed(clock, Substitution(team, outgoing, incoming)), instructions)
           detail.copy(clock = clock, plans = detail.plans :+ next,
             substitutionsHome = if isHome then used + incoming.size else detail.substitutionsHome,
             substitutionsAway = if isHome then detail.substitutionsAway else used + incoming.size, events = events)

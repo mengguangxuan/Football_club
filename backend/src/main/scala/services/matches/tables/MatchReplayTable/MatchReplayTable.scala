@@ -2,7 +2,7 @@ package services.matches.tables.MatchReplayTable
 
 import cats.effect.IO
 import services.career.objects.{CareerId, CareerSnapshot}
-import services.matches.objects.{DetailedMatch, MatchEvent, MatchFrame, MatchId, MatchState}
+import services.matches.objects.{DetailedMatch, Timed, TimelineFact, MatchFrame, MatchId, MatchState}
 import io.circe.parser.decode
 import io.circe.syntax.*
 import java.sql.Connection
@@ -63,13 +63,13 @@ object MatchReplayTable:
       statement.setString(1, id.value)
       statement.setLong(2, snapshots.last.revision)
       Using.resource(statement.executeQuery()) { rows =>
-        val replays = mutable.Map.empty[MatchId, (Vector[MatchEvent], Vector[MatchFrame])]
+        val replays = mutable.Map.empty[MatchId, (Vector[Timed[TimelineFact]], Vector[MatchFrame])]
         var hasChunk = rows.next()
         snapshots.map { snapshot =>
           while hasChunk && rows.getLong(1) <= snapshot.revision do
             val matchId = MatchId(rows.getString(2))
             val (events, frames) = replays.getOrElse(matchId, (Vector.empty, Vector.empty))
-            val moreEvents = decode[Vector[MatchEvent]](rows.getString(3)).fold(throw _, identity)
+            val moreEvents = decode[Vector[Timed[TimelineFact]]](rows.getString(3)).fold(throw _, identity)
             val moreFrames = decode[Vector[MatchFrame]](rows.getString(4)).fold(throw _, identity)
             replays(matchId) = (events ++ moreEvents, frames ++ moreFrames)
             hasChunk = rows.next()

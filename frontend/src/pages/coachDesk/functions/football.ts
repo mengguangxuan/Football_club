@@ -1,6 +1,6 @@
 import type { CareerState } from '../../../apis/career/objects/career'
 import type { TrainingContent } from '../../../apis/training/objects/training'
-import type { Fixture, Lineup, MatchAction, MatchClock, MatchDetails, MatchFrame, MatchPlan, PitchPoint, Tactic } from '../../../apis/matches/objects/match'
+import type { Fixture, Lineup, TimelineFact, MatchClock, MatchDetails, MatchFrame, MatchPlan, PitchPoint, Tactic } from '../../../apis/matches/objects/match'
 import type { Athlete, Position } from '../../../apis/squad/objects/squad'
 import { clubTacticId, opponentTacticId } from './tactics'
 
@@ -57,23 +57,40 @@ export const trainingLabel = (content: TrainingContent) => 'Foundation' in conte
   BuildUp: '后场出球', Overlap: '边路套上', CoverTransition: '丢球后补位',
 })[content.Tactical.exercise]
 
-export function eventLabel(action: MatchAction, athletes: Athlete[], state: CareerState): string {
+export function eventLabel(action: TimelineFact, athletes: Athlete[], state: CareerState): string {
   if ('Goal' in action) {
-    const { athleteId, teamId } = action.Goal
-    return (athleteId === null ? teamName(state, teamId) : playerName(athletes, athleteId)) + ' 进球'
+    const { credit, teamId } = action.Goal
+    if (!credit) return teamName(state, teamId) + ' 进球'
+    if ('OwnGoalBy' in credit) return playerName(athletes, credit.OwnGoalBy.athleteId) + ' 乌龙球'
+    return playerName(athletes, credit.ScoredBy.athleteId) + ' 进球'
   }
   if ('Pressure' in action) return playerName(athletes, action.Pressure.presser) + ' 上抢 ' + playerName(athletes, action.Pressure.target)
   if ('Recovery' in action) return playerName(athletes, action.Recovery.athleteId) + ' 夺回球权'
   if ('Progression' in action) return playerName(athletes, action.Progression.passer) + ' 传给 ' + playerName(athletes, action.Progression.receiver)
-  if ('Shot' in action) return playerName(athletes, action.Shot.athleteId) + ' 射门'
-  if ('Pass' in action) return playerName(athletes, action.Pass.passer) + ' 出球'
+  if ('Shot' in action) return playerName(athletes, action.Shot.touch.by) + ' 射门'
+  if ('Pass' in action) return playerName(athletes, action.Pass.touch.by) + ' 出球'
+  if ('Touch' in action) return playerName(athletes, action.Touch.by) + ' 触球'
+  if ('Clearance' in action) return playerName(athletes, action.Clearance.touch.by) + ' 解围'
+  if ('Foul' in action) {
+    const { offender, teamId } = action.Foul
+    return (offender ? playerName(athletes, offender) : teamName(state, teamId)) + ' 犯规'
+  }
+  if ('AdvantagePlayed' in action) return teamName(state, action.AdvantagePlayed.teamId) + ' 进攻有利'
+  if ('CardShown' in action) return playerName(athletes, action.CardShown.athleteId) + (action.CardShown.color === 'Red' ? ' 红牌' : ' 黄牌')
+  if ('RestartTaken' in action) {
+    const { kind, teamId } = action.RestartTaken
+    return teamName(state, teamId) + ' ' + ({
+      Kickoff: '开球', GoalKick: '球门球', FreeKick: '任意球', Corner: '角球', ThrowIn: '界外球', Penalty: '点球',
+    })[kind]
+  }
   if ('Stop' in action) return playerName(athletes, action.Stop.athleteId) + ' 停球'
   if ('Carry' in action) return playerName(athletes, action.Carry.athleteId) + ' 带球'
   if ('Kickoff' in action) return teamName(state, action.Kickoff.teamId) + ' 开球'
   if ('HalfTime' in action) return '上半场结束'
   if ('Substitution' in action) return teamName(state, action.Substitution.teamId) + ' 换上 ' + action.Substitution.incoming.map(id => playerName(athletes, id)).join('、')
   if ('PlanApplied' in action) return teamName(state, action.PlanApplied.teamId) + ' 调整战术'
-  return '比赛结束'
+  if ('FullTime' in action) return '比赛结束'
+  return action satisfies never
 }
 
 export function compareMatchClocks(a: MatchClock, b: MatchClock): number {

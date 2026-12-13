@@ -12,7 +12,7 @@ final case class DetailedMatch(
   appearances: Set[AthleteId],
   substitutionsHome: Int,
   substitutionsAway: Int,
-  events: Vector[MatchEvent],
+  events: Vector[Timed[TimelineFact]],
   frames: Vector[MatchFrame],
   simulation: Option[MatchSimulation] = None,
   shotTrackingComplete: Option[Boolean] = None

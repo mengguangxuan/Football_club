@@ -7,8 +7,12 @@ final case class MatchFrame(
   clock: MatchClock,
   homePlan: Int,
   awayPlan: Int,
-  ball: PitchPoint,
-  players: Vector[PlayerPosition]
+  ball: BallMotion,
+  players: Vector[PlayerPosition],
+  motion: Option[Vector[PlayerMotion]] = None,
+  control: Option[BallControl] = None,
+  phase: Option[PlayPhase] = None,
+  engineStep: Option[Int] = None
 )
 
 object MatchFrame:

@@ -7,7 +7,7 @@ import types
 from pathlib import Path
 
 from gfootball.env import config, football_env_core
-from gfootball_engine import e_PlayerRole, e_Team
+from gfootball_engine import e_GameMode, e_PlayerRole, e_Team
 
 
 GAME_STEPS = 3000
@@ -40,11 +40,38 @@ def pitch_point(position):
             "y": round((float(position[1]) / 0.42 + 1) * 50, 4)}
 
 
+RESTARTS = {
+    int(e_GameMode.e_GameMode_KickOff): "Kickoff",
+    int(e_GameMode.e_GameMode_GoalKick): "GoalKick",
+    int(e_GameMode.e_GameMode_FreeKick): "FreeKick",
+    int(e_GameMode.e_GameMode_Corner): "Corner",
+    int(e_GameMode.e_GameMode_ThrowIn): "ThrowIn",
+    int(e_GameMode.e_GameMode_Penalty): "Penalty",
+}
+
+
+def displacement(direction):
+    # Horizontal units match pitch_point, per engine step. No origin translation.
+    return {"dx": round(float(direction[0]) * 50, 6),
+            "dy": round(float(direction[1]) / 0.42 * 50, 6)}
+
+
 def frame(observation, second):
+    mode = observation["game_mode"]
+    direction = observation["ball_direction"]
     return {
         "second": second,
-        "ball": pitch_point(observation["ball"]),
-        "teams": [[pitch_point(position) for position in observation[key]]
+        "step": GAME_STEPS - observation["steps_left"],
+        "ball": {"position": pitch_point(observation["ball"]),
+                 "height": float(observation["ball"][2]),
+                 "displacement": displacement(direction),
+                 "verticalDisplacement": float(direction[2])},
+        "ownerSide": int(observation["ball_owned_team"]),
+        "ownerSlot": int(observation["ball_owned_player"]),
+        "phase": ({"OpenPlay": {}} if mode == int(e_GameMode.e_GameMode_Normal)
+                  else {"Preparing": {"kind": RESTARTS[mode]}}),
+        "teams": [[{"point": pitch_point(point), "movement": displacement(motion)}
+                   for point, motion in zip(observation[key], observation[key + "_direction"], strict=True)]
                   for key in ("left_team", "right_team")],
     }
 
@@ -80,17 +107,18 @@ def advance(request, traces_dir):
                 if done:
                     raise ValueError("GRF ended the match before the segment boundary")
                 observation, _, done, _ = engine.step(())
+                step = GAME_STEPS - observation["steps_left"]
                 if take_shots is not None:
-                    events.extend({"kind": "Shot", "second": second, "side": side, "player": player}
+                    events.extend({"kind": "Shot", "second": second, "step": step, "side": side, "player": player}
                                   for side, player in take_shots())
                 next_score = observation["score"]
                 for side, goals in enumerate(next_score):
                     for _ in range(goals - score[side]):
-                        events.append({"kind": "Goal", "second": second, "side": side, "player": None})
+                        events.append({"kind": "Goal", "second": second, "step": step, "side": side, "player": None})
                 new_owner = int(observation["ball_owned_team"])
                 if new_owner != -1:
                     if owner != -1 and owner != new_owner and next_score == score:
-                        events.append({"kind": "Recovery", "second": second, "side": new_owner,
+                        events.append({"kind": "Recovery", "second": second, "step": step, "side": new_owner,
                                        "player": int(observation["ball_owned_player"])})
                     owner = new_owner
                 score = next_score

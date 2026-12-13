@@ -1,7 +1,7 @@
 package services.matches.utils
 
 import services.career.objects.CareerError
-import services.matches.objects.{DetailedMatch, FormationSlot, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchResult, PitchPoint, PlayerPosition}
+import services.matches.objects.*
 import services.squad.objects.Position
 import cats.effect.IO
 import io.circe.{Decoder, Encoder}
@@ -19,8 +19,12 @@ private[matches] object GrfMatchEngine:
 
   private final case class Slot(x: Double, y: Double, role: String)
   private final case class Request(seed: Int, startSecond: Int, endSecond: Int, teams: Vector[Vector[Slot]], snapshot: Option[String])
-  private final case class Observation(second: Int, ball: PitchPoint, teams: Vector[Vector[PitchPoint]])
-  private final case class Event(kind: EventKind, second: Int, side: Int, player: Option[Int])
+  private final case class Sample(point: PitchPoint, movement: PitchDirection)
+  private final case class Observation(
+    second: Int, step: Int, ball: BallMotion, teams: Vector[Vector[Sample]],
+    ownerSide: Int, ownerSlot: Int, phase: PlayPhase
+  )
+  private final case class Event(kind: EventKind, second: Int, step: Int, side: Int, player: Option[Int])
   private final case class Response(
     score: MatchResult,
     snapshot: Option[String],
@@ -30,6 +34,7 @@ private[matches] object GrfMatchEngine:
   )
   private given Encoder[Slot] = deriveEncoder
   private given Encoder[Request] = deriveEncoder
+  private given Decoder[Sample] = deriveDecoder
   private given Decoder[Observation] = deriveDecoder
   private given Decoder[EventKind] = Decoder.decodeString.emap { name =>
     EventKind.values.find(_.toString == name).toRight(s"Unknown GRF event: $name")
@@ -58,7 +63,11 @@ private[matches] object GrfMatchEngine:
           Left(CareerError.InvalidState("GRF 暂时无法推进比赛，请检查后端的引擎配置和日志。比赛进度已保留。"))
         case Right(result) =>
           val seconds = ((if start == 0 then 0 else start + 5) to end by 5).toVector
-          val validFrames = result.frames.map(_.second) == seconds && result.frames.forall(_.teams.map(_.size) == players.map(_.size))
+          val validFrames = result.frames.map(_.second) == seconds && result.frames.forall { frame =>
+            val unowned = frame.ownerSide == -1 && frame.ownerSlot == -1
+            frame.teams.map(_.size) == players.map(_.size) &&
+              (unowned || players.lift(frame.ownerSide).exists(_.indices.contains(frame.ownerSlot)))
+          }
           val validEvents = result.events.forall { event =>
             seconds.contains(event.second) && players.lift(event.side).exists { lineup =>
               event.kind match
@@ -70,26 +79,31 @@ private[matches] object GrfMatchEngine:
           if !valid then Left(CareerError.InvalidState("GRF 返回的比赛片段不完整。比赛进度已保留。"))
           else
             val timeline = result.events.groupBy(_.second)
-            val events = Vector.newBuilder[MatchEvent]
+            val events = Vector.newBuilder[Timed[TimelineFact]]
             val keyframes = Vector.newBuilder[MatchFrame]
             val playback = result.frames.map { observation =>
               val second = observation.second
-              val actions = timeline.getOrElse(second, Vector.empty).map { event =>
+              val observed = timeline.getOrElse(second, Vector.empty)
+              val facts = observed.map[TimelineFact] { event =>
                 val team = teams(event.side)
                 event.kind match
-                  case EventKind.Goal => MatchAction.Goal(team, None)
-                  case EventKind.Recovery => MatchAction.Recovery(team, players(event.side)(event.player.get))
-                  case EventKind.Shot => MatchAction.Shot(team, players(event.side)(event.player.get), None)
-              } ++ Option.when(second == 45 * 60)(MatchAction.HalfTime) ++ Option.when(second == 90 * 60)(MatchAction.FullTime)
-              actions.zipWithIndex.foreach { (action, index) =>
-                events += MatchEvent(clock(second, index + 1), action)
+                  case EventKind.Goal => Goal(team, None)
+                  case EventKind.Recovery => Recovery(team, players(event.side)(event.player.get))
+                  case EventKind.Shot =>
+                    val shooter = players(event.side)(event.player.get)
+                    Shot(Touch(shooter, None, TouchKind.Unknown), None)
+              } ++ Option.when(second == 45 * 60)(HalfTime) ++ Option.when(second == 90 * 60)(FullTime)
+              facts.zipWithIndex.foreach { (fact, index) =>
+                events += Timed(clock(second, index + 1), fact, observed.lift(index).map(_.step))
               }
-              val positions = players.zip(observation.teams).flatMap { (ids, points) =>
-                ids.zip(points).map { (id, point) => PlayerPosition(id, point) }
-              }
-              val frame = MatchFrame(clock(second, actions.size), indices(0), indices(1), observation.ball, positions)
-              if second % 60 == 0 || actions.exists {
-                case MatchAction.Goal(_, _) | MatchAction.Shot(_, _, _) => true
+              val samples = players.zip(observation.teams).flatMap { (ids, points) => ids.zip(points) }
+              val positions = samples.map((id, sample) => PlayerPosition(id, sample.point))
+              val motion = samples.map((id, sample) => PlayerMotion(id, sample.movement))
+              val controller = players.lift(observation.ownerSide).flatMap(_.lift(observation.ownerSlot))
+              val frame = MatchFrame(clock(second, facts.size), indices(0), indices(1), observation.ball,
+                positions, Some(motion), Some(BallControl(controller)), Some(observation.phase), Some(observation.step))
+              if second % 60 == 0 || facts.exists {
+                case _: Goal | _: Shot => true
                 case _ => false
               } then keyframes += frame
               frame

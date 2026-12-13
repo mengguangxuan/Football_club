@@ -1,6 +1,6 @@
 # 球场类型设计 · 第四版
 
-**部分实现，其他部分仍为评审草案。** 本文细化[足球世界类型设计](football-world-types.md)中的详细比赛。类型名是候选名称，字段用简写表示。先验证能否描述一场比赛，暂不设计 xG、评分或战术评价模型。
+**第 0–2 层已实现基础类型和现有数据接入，第 3–5 层仍含设计提案。** 本文细化[足球世界类型设计](football-world-types.md)中的详细比赛。类型名是候选名称，字段用简写表示。先验证能否描述一场比赛，暂不设计 xG、评分或战术评价模型。
 
 > **尽量少定义基本事实，尽量多地从基本事实构造复杂关系。**
 >
@@ -65,7 +65,7 @@ GRF 的 `Player` 随一场比赛运行。我们的游戏跨赛季，必须先回
 
 ## 1　球场状态与球员看到的世界
 
-[MatchFrame](../backend/src/main/scala/services/matches/objects/matchplay/MatchFrame.scala) 当前保存时刻、双方方案索引、球的平面位置和球员位置。第四版保留这一采样入口。下面的运动、控球和比赛阶段是扩展提案。
+[MatchFrame](../backend/src/main/scala/services/matches/objects/matchplay/MatchFrame.scala) 当前保存时刻、双方方案索引、球的平面位置和球员位置。第四版保留这一采样入口。新帧还记录引擎步号、球高、运动分量、控制观测和比赛模式。旧帧读回缺失字段时保留未知。
 
 | 类型 | 表达什么 | 边界反例 |
 | --- | --- | --- |
@@ -94,15 +94,15 @@ GRF 的 `MentalImage` 可取历史观测并包含球路预测。`PlayerImage` �
 
 ### 先定义足球事实，再组织时间线
 
-当前 [MatchAction](../backend/src/main/scala/services/matches/objects/matchplay/MatchAction.scala) 同时收纳射门、换人和半场结束，[MatchEvent](../backend/src/main/scala/services/matches/objects/matchplay/MatchEvent.scala) 为其附上时钟。第四版建议让每个领域函数只接收它能解释的事实。例如，分析射门的函数接收 `Timed[Shot]`，编译器就能排除换人和半场结束。
+[TimelineFact](../backend/src/main/scala/services/matches/objects/matchplay/TimelineFact.scala) 是回放所需的封闭集合，具体动作各有独立类型。[Timed](../backend/src/main/scala/services/matches/objects/matchplay/Timed.scala) 组合比赛时刻、事实和可选的观测步号。[BallContacts](../backend/src/main/scala/services/matches/utils/BallContacts.scala) 可分别提取射门及已核实的触球，保持顺序并保留同刻的不同记录。
 
 以下为 Scala 类型草图。沿用现有的身份、时钟、坐标和射门目标类型。代码仅示意结构，省略编解码和校验。
 
 ```scala
-final case class Timed[A](clock: MatchClock, fact: A)
+final case class Timed[+A](clock: MatchClock, fact: A, engineStep: Option[Int] = None)
 
 enum TouchKind:
-  case IntentionalKick, IntentionalNonKick, Accidental, Unknown
+  case IntentionalKick, IntentionalNonKick, Accidental, Unknown, Unverified
 
 final case class Touch(by: AthleteId, at: Option[PitchPoint], kind: TouchKind)
 final case class Pass(touch: Touch, intendedReceiver: Option[AthleteId], target: Option[PitchPoint])
@@ -120,11 +120,15 @@ final case class Clearance(touch: Touch)
 | `Shot` | 有射门证据且实际触球的攻门，包括被封堵的射门 | 复用射门动画的解围、尚未执行的射门指令 |
 | `Clearance` | 能确认目的是解除险情的出球 | 仅凭飞行距离识别的大脚球 |
 
+`Unknown` 表示已经确认接触但具体方式未知，`Unverified` 保留旧动作中缺少独立触球证据的情况。
+
 **一次触球只写一条记录。** 有明确目的时写入 `Timed[Pass]`、`Timed[Shot]` 或 `Timed[Clearance]`，只能确认接触时写入 `Timed[Touch]`。查询所有触球时，取出各条记录中唯一的触球事实，维持原有顺序。预期接球人、实际接球人、传球是否成功分别由指令、后续控制证据和统计规则回答。
 
 若一脚球兼具多种可能目的，只采纳引擎明确给出的主动作，证据冲突时保留普通触球。已有射门记录缺触点时允许位置未知，不能用五秒区间末尾的球坐标代替出脚位置。
 
 ### 犯规、判罚与重新开球
+
+以下类型已支持读写和展示。GRF 当前自动记录球队进球，尚未接入个人进球归属、犯规、出牌、有利和实际开球信号。准备定位球的观测不能证明已经执行。
 
 GRF 的 `Foul` 带有处理状态，`RefereeBuffer` 可以包含尚未执行的安排。接入时必须区分候选、确认和执行。每个事实使用自己的 `Timed` 时刻，有直接证据时再把具体事实组合成关系。
 
@@ -257,7 +261,7 @@ A、B、C 是队友，D 是对手。下表是评审用例。假设这段时间�
 
 | 源码入口 | 可借鉴的区别 | 项目现状或取舍 |
 | --- | --- | --- |
-| `defines.hpp`、`onthepitch/match.cpp` | `SharedInfo`、`PlayerInfo` 与引擎内部对象 | 已保存二维站位。球高、旋转、运动分量、疲劳、活动标志、控球人和比赛模式等可从现有观测补采 |
+| `defines.hpp`、`onthepitch/match.cpp` | `SharedInfo`、`PlayerInfo` 与引擎内部对象 | 已采集球与球员位置、球高、运动分量、控球人和比赛模式。旋转、疲劳和活动标志可后续补采 |
 | `gamedefines.hpp` | 指令、目标和触球类别 | 已通过原生补丁采集射门人。完整触球链、传球意图和步内顺序仍需核对原生采集点 |
 | `onthepitch/referee.hpp`、`onthepitch/referee.cpp` | 候选犯规、裁判决定和恢复比赛 | 目前未采集正式犯规与出牌事件。黄牌状态和比赛模式不足以复原判罚经过 |
 | `onthepitch/player/player.cpp`、`onthepitch/team.hpp` | 到球时间、个人与球队控球优势 | 借鉴各个问题的区分。模拟器内部估计值不作为官方比赛事实 |

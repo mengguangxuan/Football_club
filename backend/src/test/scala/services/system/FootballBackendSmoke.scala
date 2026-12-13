@@ -9,7 +9,7 @@ import java.time.{Instant, LocalDate}
 import scala.util.Using
 import services.career.objects.{CareerEvent, CareerId, CareerSetup, CareerSnapshot, CareerState, CareerTimeline, CompetitionSeason, PointsRule, SeasonId, Standing}
 import services.dressingroom.objects.{AthleteAction, AthleteActionKind, CoachConversation, ConversationSpeaker, PublicStatement, PublicStatementChannel, PublicStatementStance, RelationshipKind, RelationshipPerson, RivalryFocus}
-import services.matches.objects.{DefensiveBlock, DefensiveInstructions, DetailedMatch, Formation, FormationSlot, InPossessionRole, Lineup, LineupAssignment, LineupStatus, Match, MatchAction, MatchClock, MatchEvent, MatchFrame, MatchId, MatchSelection, MatchSimulation, MatchState, Mentality, OnLoss, OnRegain, OutOfPossessionRole, PassingStyle, PitchPoint, PositionInstruction, PossessionInstructions, PressingTrigger, ProgressionFocus, ShotTarget, Tactic, TacticId, TeamInstructions, TeamWidth, TransitionInstructions}
+import services.matches.objects.*
 import services.squad.objects.{Athlete, AthleteAttributes, AthleteCondition, AthleteId, AthleteProfile, BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, Foot, Position, PositionProficiency, SquadMembership, Team, TeamBoard, TeamId}
 import services.training.objects.{FoundationExercise, TrainingContent, TrainingId}
 import services.career.api.*
@@ -19,7 +19,6 @@ import services.career.tables.WorldFrameTable.{WorldFrameTable, WorldFrameTableI
 import services.dressingroom.api.*
 import services.dressingroom.routes.DressingRoomRoutes
 import services.matches.api.*
-import services.matches.objects.{MatchResult, PlayerPosition}
 import services.matches.objects.apiTypes.MatchPlayerAnalysis
 import services.matches.routes.MatchRoutes
 import services.squad.api.TransferAthleteMessage
@@ -205,7 +204,10 @@ object FootballBackendSmoke extends IOApp.Simple:
       _ <- IO {
         assert(firstPlayback.size == 541)
         assert(firstPlayback.forall(_.players.size == 22))
-        assert(firstPlayback.map(_.ball).distinct.size > 1)
+        assert(firstPlayback.map(_.ball.position).distinct.size > 1)
+        assert(firstPlayback.forall(f => f.motion.exists(_.map(_.athleteId) == f.players.map(_.athleteId)) &&
+          f.ball.height.isDefined && f.phase.isDefined && f.engineStep.isDefined &&
+          f.control.exists(_.controller.forall(id => f.players.exists(_.athleteId == id)))))
         assert(firstPlayback.head.clock.minute == 0 && firstPlayback.head.clock.second.contains(0))
         assert(firstPlayback.last.clock.minute == 45 && firstPlayback.last.clock.second.contains(0))
       }
@@ -254,11 +256,14 @@ object FootballBackendSmoke extends IOApp.Simple:
             assert(laterPlayback.forall(_.players.exists(_.athleteId == substitute)))
             assert(detail.frames.map(_.clock.minute).distinct.size >= 90)
             assert(detail.frames.size < allPlayback.size)
-            assert(detail.events.count(_.action == MatchAction.HalfTime) == 1)
-            assert(detail.events.last.action == MatchAction.FullTime)
+            assert(detail.events.count(_.fact == HalfTime) == 1)
+            assert(detail.events.last.fact == FullTime)
             assert(detail.shotTrackingComplete.contains(true), "Rebuild GRF with tools/build_grf_linux.sh to enable shot tracking")
             val keyframes = detail.frames.map(frame => (frame.clock.minute, frame.clock.second) -> frame).toMap
-            val shots = detail.events.collect { case MatchEvent(clock, MatchAction.Shot(team, athlete, target)) =>
+            val shots = detail.events.collect { case Timed(clock, Shot(touch, target), step) =>
+              val athlete = touch.by
+              assert(touch.kind == TouchKind.Unknown && step.isDefined)
+              val team = analysis.find(_.athleteId == athlete).get.teamId
               assert(target.isEmpty)
               val frame = keyframes((clock.minute, clock.second))
               val plan = detail.plans(if team == home then frame.homePlan else frame.awayPlan)
@@ -267,14 +272,14 @@ object FootballBackendSmoke extends IOApp.Simple:
             }
             assert(shots.nonEmpty)
             val shotsByPlayer = shots.groupMapReduce(identity)(_ => 1)(_ + _)
-            val goals = detail.events.collect { case MatchEvent(_, MatchAction.Goal(team, scorer)) =>
+            val goals = detail.events.collect { case Timed(_, Goal(team, scorer), _) =>
               assert(scorer.isEmpty)
               team
             }
             assert(goals.count(_ == home) == score.homeGoals && goals.count(_ == away) == score.awayGoals)
             assert(analysis.forall(player => player.recordedGoals == 0 && player.recoveries.isDefined &&
               player.recordedShots.contains(shotsByPlayer.getOrElse((player.teamId, player.athleteId), 0))))
-            val recoveries = detail.events.count(_.action.isInstanceOf[MatchAction.Recovery])
+            val recoveries = detail.events.count(_.fact.isInstanceOf[Recovery])
             assert(analysis.flatMap(_.recoveries).sum == recoveries)
             assert(table.find(_.teamId == home).exists(row => row.played == 1 && row.goalsFor == score.homeGoals))
           case _ => throw new AssertionError("Match did not finish with replay details")
@@ -296,7 +301,8 @@ object FootballBackendSmoke extends IOApp.Simple:
         val oldDetail = firstDetail.asJson.mapObject(_.remove("simulation").remove("shotTrackingComplete").add("field", oldField))
         assert(oldDetail.as[DetailedMatch] == Right(firstDetail.copy(simulation = None, shotTrackingComplete = None)))
         assert(!firstDetail.asJson.asObject.exists(_.contains("field")))
-        verifyLegacyMatchActions(homeRoster.head.id)
+        verifyTimeline(homeRoster.head.id)
+        services.matches.TimelineRegression.verify(firstDetail.frames.head, home, homeRoster.head.id)
       }
       _ <- database.run(services.dressingroom.TacticalRegression.verify)
       _ <- verifyArchivedAnalysis(database, firstSnapshot, result)
@@ -338,21 +344,23 @@ object FootballBackendSmoke extends IOApp.Simple:
       }
     yield ()
 
-  private def verifyLegacyMatchActions(player: AthleteId): Unit =
+  private def verifyTimeline(player: AthleteId): Unit =
     val teamOnly = Json.obj("teamId" -> home.asJson)
     val withPlayer = teamOnly.mapObject(_.add("athleteId", player.asJson))
     val target = ShotTarget(100, 51, 1.2)
     val withTarget = withPlayer.mapObject(_.add("target", target.asJson))
-    val legacy = Vector(
-      Json.obj("TeamGoal" -> teamOnly) -> MatchAction.Goal(home, None),
-      Json.obj("Goal" -> withPlayer) -> MatchAction.Goal(home, Some(player)),
-      Json.obj("Shot" -> withPlayer) -> MatchAction.Shot(home, player, None),
-      Json.obj("Shoot" -> withTarget) -> MatchAction.Shot(home, player, Some(target))
+    val legacy: Vector[(Json, TimelineFact)] = Vector(
+      Json.obj("TeamGoal" -> teamOnly) -> Goal(home, None),
+      Json.obj("Goal" -> withPlayer) -> Goal(home, Some(GoalCredit.ScoredBy(player))),
+      Json.obj("Shot" -> withPlayer) -> Shot(Touch(player, None, TouchKind.Unverified), None),
+      Json.obj("Shoot" -> withTarget) -> Shot(Touch(player, None, TouchKind.Unverified), Some(target))
     )
     legacy.foreach { (old, expected) =>
-      assert(old.as[MatchAction] == Right(expected))
+      assert(old.as[TimelineFact] == Right(expected))
+      val clock = MatchClock(5, 1)
+      assert(Json.obj("clock" -> clock.asJson, "action" -> old).as[Timed[TimelineFact]] == Right(Timed(clock, expected)))
       val current = expected.asJson
-      assert(current.as[MatchAction] == Right(expected))
+      assert(current.as[TimelineFact] == Right(expected))
       assert(current.asObject.exists(fields => !fields.contains("TeamGoal") && !fields.contains("Shoot")))
     }
 
@@ -366,8 +374,8 @@ object FootballBackendSmoke extends IOApp.Simple:
     val sample = detail.frames.head.copy(players = Vector(PlayerPosition(scorer, PitchPoint(-1, 100))))
     val replay = detail.copy(score = goal, simulation = None, shotTrackingComplete = None,
       frames = Vector(sample, sample.copy(clock = MatchClock(0, 1))),
-      events = Vector(MatchEvent(MatchClock(1, 0), MatchAction.Shot(home, scorer, None)),
-        MatchEvent(MatchClock(1, 1), MatchAction.Goal(home, Some(scorer)))))
+      events = Vector(Timed(MatchClock(1, 0), Shot(Touch(scorer, None, TouchKind.Unverified), None)),
+        Timed(MatchClock(1, 1), Goal(home, Some(GoalCredit.ScoredBy(scorer))))))
     val archived = finished.copy(id = MatchId("archived"), state = MatchState.Finished(goal, Some(replay)))
     val summary = finished.copy(id = MatchId("summary"), state = MatchState.Finished(goal, None))
     val grf = replay.copy(simulation = Some(MatchSimulation.Grf))
