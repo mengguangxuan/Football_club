@@ -31,7 +31,8 @@ private[matches] object GrfMatchEngine:
     snapshot: Option[String],
     frames: Vector[Observation],
     events: Vector[Event],
-    tracksShots: Boolean
+    tracksShots: Boolean,
+    tracksContacts: Boolean
   )
   private given Encoder[Slot] = deriveEncoder
   private given Encoder[Request] = deriveEncoder
@@ -124,9 +125,10 @@ private[matches] object GrfMatchEngine:
               frame
             }
             val tracksWholeMatch = result.tracksShots && (start == 0 || detail.shotTrackingComplete.contains(true))
+            val allContacts = result.tracksContacts && (start == 0 || detail.contactTrackingComplete.contains(true))
             Right((detail.copy(clock = playback.last.clock, score = result.score,
               events = detail.events ++ events.result(), frames = detail.frames ++ keyframes.result(),
-              shotTrackingComplete = Some(tracksWholeMatch)), playback, result.snapshot))
+              shotTrackingComplete = Some(tracksWholeMatch), contactTrackingComplete = Some(allContacts)), playback, result.snapshot))
       }
 
   private def clock(second: Int, sequence: Int): MatchClock = MatchClock(second / 60, sequence, Some(second % 60))

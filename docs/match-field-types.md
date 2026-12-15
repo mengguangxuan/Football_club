@@ -21,7 +21,7 @@
 | 想了解什么 | 代码位置 | 代表类型 |
 | --- | --- | --- |
 | 整场比赛的进度与结果 | [matchplay](../backend/src/main/scala/services/matches/objects/matchplay) | `Match`、`DetailedMatch`、`MatchResult` |
-| 单次进球与个人归属 | [scoring](../backend/src/main/scala/services/matches/objects/matchplay/scoring) | `Goal`、`GoalCredit` |
+| 进球归属与直接创造机会的关系 | [scoring](../backend/src/main/scala/services/matches/objects/matchplay/scoring) | `Goal`、`GoalCredit`、`KeyPass`、`ScoringShot`、`Assist` |
 | 谁在场、使用哪套方案 | [lineup](../backend/src/main/scala/services/matches/objects/matchplay/lineup) | `Player`、`Lineup`、`MatchPlan`、`Substitution` |
 | 某一刻球和球员的状态 | [field](../backend/src/main/scala/services/matches/objects/matchplay/field) | `MatchFrame`、`PitchPoint`、`BallControl`、`PlayerMotion` |
 | 谁触球、怎样出球、谁夺回球权 | [ballplay](../backend/src/main/scala/services/matches/objects/matchplay/ballplay) | `Touch`、`Pass`、`Shot`、`Recovery` |
@@ -193,7 +193,11 @@ GRF 的 `Foul` 带有处理状态，`RefereeBuffer` 可以包含尚未执行的�
 
 ### 用组合构造助攻
 
-把一次传球和一个进球放在一起，只得到一个候选对。助攻关系是这些候选对中符合判定规则的子集。下面用“队友最后一传直接形成射门并得分”这一种助攻口径试验组合。它是评审样例，其他助攻规则可以单独定义。
+把一次传球和一个进球放在一起，只得到一个候选对。助攻关系是这些候选对中符合判定规则的子集。第一版已在 [DirectScoring](../backend/src/main/scala/services/matches/utils/DirectScoring.scala) 实现“队友最后一传直接形成射门并得分”的口径。查询时从同场时间线和完整回放构造三组关系，结果不写回比赛。
+
+按记录顺序处理触球。五秒采样帧反映区间末尾的状态，在同一时刻的所有事实之后读取。接球队友可以直接射门，也可以连续触球后再射门。意向接球人只表示出球意图。实际接球由有意触球、直接射门或控球观测支持。出现其他人触球、意外折射、控制方改变、停赛或重新开球等证据时，结束当前关联。后一传取代前一传，补射单独判断。仅在得分队和进球人均与射门相符时建立直接得分关系。
+
+这个口径只统计有直接证据的关系。五秒采样之间无法保证观察到每次控球变化。发生折射后即使原射门者获记进球，也保留进球并排除直接助攻。旧存档缺少完整回放或阶段、控制信息时，相关统计显示未知。
 
 ```scala
 final case class KeyPass(pass: Timed[Pass], shot: Timed[Shot])

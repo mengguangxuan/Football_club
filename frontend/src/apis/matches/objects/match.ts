@@ -82,6 +82,7 @@ export interface MatchDetails {
   events: Timed<TimelineFact>[]; frames: MatchFrame[]
   simulation?: 'Grf' | null
   shotTrackingComplete?: boolean | null
+  contactTrackingComplete?: boolean | null
 }
 export type MatchState =
   | { Scheduled: Record<string, never> }

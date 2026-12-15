@@ -39,7 +39,8 @@ export function MatchAnalysis({ worldId, fixture, state, teamId }: {
         {detail?.simulation === 'Grf' && detail.shotTrackingComplete !== true &&
           load.players.some(player => player.recordedShots !== null) &&
           <p className="text-xs text-muted">本场只保存了部分时段的射门，表格显示已记录次数。</p>}
-        <p className="text-xs text-muted">「—」表示未记录。现有回放没有逐人助攻、关键传球和丢失球权的数据。</p>
+        <p className="text-xs text-muted">关键传球统计直接形成队友射门的最后一传。该次射门直接得分时，传球人另记一次助攻。补射和中途折射不算直接助攻。</p>
+        <p className="text-xs text-muted">「—」表示证据不足。记录不完整时只显示已确认的次数。</p>
       </>}
     </div>
   </section>

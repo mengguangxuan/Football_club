@@ -162,7 +162,8 @@ def advance(request, traces_dir):
             engine.get_state({"last_owner": owner})).decode("ascii")
         return {"score": {"homeGoals": score[0], "awayGoals": score[1]},
                 "snapshot": snapshot, "frames": frames, "events": confirmed_events(events),
-                "tracksShots": take_facts is not None or take_shots is not None}
+                "tracksShots": take_facts is not None or take_shots is not None,
+                "tracksContacts": take_facts is not None}
     finally:
         engine.close()
 

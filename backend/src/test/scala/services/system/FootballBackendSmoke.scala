@@ -255,6 +255,11 @@ object FootballBackendSmoke extends IOApp.Simple:
             assert(detail.plans(2).tactic == tactic)
             assert(detail.substitutionsHome == 1 && detail.substitutionsAway == 0)
             assert(detail.appearances == byPlayer.keySet)
+            assert(detail.contactTrackingComplete.contains(true))
+            services.matches.DirectScoringRegression.verifyCounts(result, detail)
+            assert(analysis.forall(p => p.keyPasses.isDefined && p.assists.isDefined &&
+              p.assists.get <= p.keyPasses.get))
+            assert(analysis.flatMap(_.assists).sum <= score.homeGoals + score.awayGoals)
             assert(laterPlayback.forall(_.players.exists(_.athleteId == substitute)))
             assert(detail.frames.map(_.clock.minute).distinct.size >= 90)
             assert(detail.frames.size < allPlayback.size)
@@ -312,11 +317,14 @@ object FootballBackendSmoke extends IOApp.Simple:
           "lastPossession" -> home.asJson,
           "regainedAt" -> 14.asJson
         )
-        val oldDetail = firstDetail.asJson.mapObject(_.remove("simulation").remove("shotTrackingComplete").add("field", oldField))
-        assert(oldDetail.as[DetailedMatch] == Right(firstDetail.copy(simulation = None, shotTrackingComplete = None)))
+        val oldDetail = firstDetail.asJson.mapObject(_.remove("simulation").remove("shotTrackingComplete")
+          .remove("contactTrackingComplete").add("field", oldField))
+        assert(oldDetail.as[DetailedMatch] == Right(firstDetail.copy(simulation = None, shotTrackingComplete = None,
+          contactTrackingComplete = None)))
         assert(!firstDetail.asJson.asObject.exists(_.contains("field")))
         verifyTimeline(homeRoster.head.id)
         services.matches.TimelineRegression.verify(firstDetail.frames.head, home, homeRoster.head.id)
+        services.matches.DirectScoringRegression.verify(firstDetail.frames.head)
       }
       _ <- database.run(services.dressingroom.TacticalRegression.verify)
       _ <- verifyArchivedAnalysis(database, firstSnapshot, result)
@@ -386,7 +394,7 @@ object FootballBackendSmoke extends IOApp.Simple:
     val scorer = detail.plans.head.lineup.starters.head.athleteId
     val goal = MatchResult(1, 0)
     val sample = detail.frames.head.copy(players = Vector(PlayerPosition(scorer, PitchPoint(-1, 100))))
-    val replay = detail.copy(score = goal, simulation = None, shotTrackingComplete = None,
+    val replay = detail.copy(score = goal, simulation = None, shotTrackingComplete = None, contactTrackingComplete = None,
       frames = Vector(sample, sample.copy(clock = MatchClock(0, 1))),
       events = Vector(Timed(MatchClock(1, 0), Shot(Touch(scorer, None, TouchKind.Unverified), None)),
         Timed(MatchClock(1, 1), Goal(home, Some(GoalCredit.ScoredBy(scorer))))))
@@ -412,6 +420,7 @@ object FootballBackendSmoke extends IOApp.Simple:
         _ <- IO {
           val stats = archive.toOption.flatMap(_.find(_.athleteId == scorer)).get
           assert(stats.recordedGoals == 1 && stats.recordedShots.contains(1) && stats.recoveries.isEmpty)
+          assert(stats.assists.isEmpty && stats.keyPasses.isEmpty)
           assert(stats.heatmap(5)(0) == 1 && stats.heatmap.map(_.sum).sum == 1)
           assert(summaryOnly == Right(Vector.empty))
           assert(partialStats.toOption.get.flatMap(_.recordedShots) == Vector(1))

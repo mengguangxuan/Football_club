@@ -15,14 +15,29 @@ private[matches] object MatchAnalysis:
     val recoveries = counts(detail.events) { case Recovery(team, athlete) => (team, athlete) }
     val recordsAllShots = detail.shotTrackingComplete.contains(true) || (detail.simulation.isEmpty && shots.nonEmpty)
     val recordsRecoveries = detail.simulation.contains(MatchSimulation.Grf) || recoveries.nonEmpty
-    val maps = heatmaps(heatmapFrames(detail, playback))
+    val completePlayback = playback.iterator.map(frame => MatchParticipation.seconds(frame.clock))
+      .sameElements((0 to MatchParticipation.seconds(detail.clock) by 5).iterator)
+    val maps = heatmaps(if completePlayback || detail.frames.isEmpty then playback else detail.frames.distinctBy(_.clock.minute))
+    val teams = detail.plans.flatMap(plan => plan.lineup.starters.map(_.athleteId -> plan.teamId)).toMap
+    val reliableFrames = completePlayback && playback.forall(frame => frame.phase.isDefined && frame.control.isDefined)
+    val relations = DirectScoring.derive(if reliableFrames then detail.events else Vector.empty, playback, teams)
+    val keys = relations.keyPasses.groupMapReduce(_.pass.fact.touch.by)(_ => 1)(_ + _)
+    val assists = relations.assists.groupMapReduce(_.pass.fact.touch.by)(_ => 1)(_ + _)
+    val complete = reliableFrames && detail.contactTrackingComplete.contains(true) && detail.shotTrackingComplete.contains(true)
 
     Vector(fixture.home, fixture.away).flatMap { team =>
+      val teamGoals = if team == fixture.home then detail.score.homeGoals else detail.score.awayGoals
+      val allGoalsCredited = detail.events.count {
+        case Timed(_, Goal(id, Some(_)), _) => id == team
+        case _ => false
+      } == teamGoals
       MatchParticipation.players(fixture.id, detail, team).filter(_.playedSeconds > 0).map { appearance =>
         val athlete = appearance.athleteId
         val player = (team, athlete)
         MatchPlayerAnalysis(athlete, team, appearance.playedSeconds, goals.getOrElse(player, 0),
           shots.get(athlete).orElse(Option.when(recordsAllShots)(0)),
+          keys.get(athlete).orElse(Option.when(complete)(0)),
+          assists.get(athlete).orElse(Option.when(complete && allGoalsCredited)(0)),
           Option.when(recordsRecoveries)(recoveries.getOrElse(player, 0)),
           maps.getOrElse(athlete, Vector.empty))
       }
@@ -32,12 +47,6 @@ private[matches] object MatchAnalysis:
     actor: PartialFunction[TimelineFact, (TeamId, AthleteId)]
   ): Map[(TeamId, AthleteId), Int] =
     events.iterator.map(_.fact).collect(actor).toVector.groupMapReduce(identity)(_ => 1)(_ + _)
-
-  private def heatmapFrames(detail: DetailedMatch, playback: Vector[MatchFrame]): Vector[MatchFrame] =
-    val complete = playback.iterator.map(frame => MatchParticipation.seconds(frame.clock))
-      .sameElements((0 to MatchParticipation.seconds(detail.clock) by 5).iterator)
-    if complete || detail.frames.isEmpty then playback
-    else detail.frames.distinctBy(_.clock.minute)
 
   private def heatmaps(frames: Vector[MatchFrame]): Map[AthleteId, Vector[Vector[Int]]] =
     def cell(coordinate: Double, size: Int): Int =

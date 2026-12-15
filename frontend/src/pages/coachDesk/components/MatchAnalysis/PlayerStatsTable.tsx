@@ -22,12 +22,14 @@ export function PlayerStatsTable({ players, roster, selectedId, totalGoals, sele
 
   return <div className="min-w-0">
     <div className="max-h-80 overflow-auto rounded-xl border border-line">
-      <table aria-label="球员数据" className="w-full min-w-[25rem] text-sm">
+      <table aria-label="球员数据" className="w-full min-w-[33rem] text-sm">
         <thead className="sticky top-0 z-10 bg-inset text-muted">
           <tr>
             <th scope="col" className="px-3 py-2.5 text-left">球员</th>
             <th scope="col" className="px-2 py-2.5 text-right">出场</th>
             <th scope="col" className="px-2 py-2.5 text-right">进球</th>
+            <th scope="col" className="px-2 py-2.5 text-right">助攻</th>
+            <th scope="col" className="px-2 py-2.5 text-right">关键传球</th>
             <th scope="col" className="px-2 py-2.5 text-right">射门</th>
             <th scope="col" className="px-3 py-2.5 text-right">夺回球权</th>
           </tr>
@@ -44,6 +46,8 @@ export function PlayerStatsTable({ players, roster, selectedId, totalGoals, sele
               </th>
               <td className="px-2 py-2 text-right tabular-nums">{timeLabel(player.playedSeconds)}</td>
               <td className="px-2 py-2 text-right tabular-nums">{metric(goals)}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{metric(player.assists)}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{metric(player.keyPasses)}</td>
               <td className="px-2 py-2 text-right tabular-nums">{metric(player.recordedShots)}</td>
               <td className="px-3 py-2 text-right tabular-nums">{metric(player.recoveries)}</td>
             </tr>
