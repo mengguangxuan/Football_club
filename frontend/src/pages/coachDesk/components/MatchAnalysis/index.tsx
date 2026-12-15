@@ -4,6 +4,7 @@ import { detailsOf, playerName, scoreOf, teamName } from '../../functions/footba
 import { Empty, PanelHeader } from '../Visuals'
 import { PlayerHeatmap } from './PlayerHeatmap'
 import { PlayerStatsTable } from './PlayerStatsTable'
+import { PassDistribution } from './PassDistribution'
 import { useMatchAnalysis } from './hooks/useMatchAnalysis'
 
 export function MatchAnalysis({ worldId, fixture, state, teamId }: {
@@ -30,11 +31,16 @@ export function MatchAnalysis({ worldId, fixture, state, teamId }: {
           {[fixture.home, fixture.away].map(team => <button key={team} type="button" aria-pressed={side === team}
             className={side === team ? 'primary' : 'secondary'} onClick={() => selectTeam(team)}>{teamName(state, team)}</button>)}
         </div>
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-          <PlayerStatsTable players={players} roster={roster} selectedId={selected?.athleteId}
-            totalGoals={(goals ?? 0) - ownGoals} selectPlayer={selectPlayer} />
+        <PlayerStatsTable players={players} roster={roster} selectedId={selected?.athleteId}
+          totalGoals={(goals ?? 0) - ownGoals} selectPlayer={selectPlayer} />
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           {selected && <PlayerHeatmap name={playerName(roster, selected.athleteId)} heatmap={selected.heatmap} />}
+          {selected?.passing && <PassDistribution name={playerName(roster, selected.athleteId)}
+            passing={selected.passing} roster={roster} />}
         </div>
+        <p className="text-xs text-muted">传球成功率按队友接到的次数除以已判定次数计算。中断和未判定的传球只计入传球总数。选择球员可查看实际接球队友。</p>
+        {detail?.contactTrackingComplete !== true && players.some(player => player.passing) &&
+          <p className="text-xs text-muted">本场触球记录可能不完整，传球统计仅覆盖已记录的部分。</p>}
         {ownGoals > 0 && <p className="text-xs text-muted">本队另有 {ownGoals} 球来自对方乌龙。</p>}
         {detail?.simulation === 'Grf' && detail.shotTrackingComplete !== true &&
           load.players.some(player => player.recordedShots !== null) &&

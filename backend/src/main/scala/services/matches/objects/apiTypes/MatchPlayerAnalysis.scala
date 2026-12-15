@@ -12,6 +12,7 @@ final case class MatchPlayerAnalysis(
   recordedShots: Option[Int],
   keyPasses: Option[Int],
   assists: Option[Int],
+  passing: Option[PlayerPassing],
   recoveries: Option[Int],
   heatmap: Vector[Vector[Int]]
 )

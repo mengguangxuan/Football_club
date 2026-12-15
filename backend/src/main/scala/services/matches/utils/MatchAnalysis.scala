@@ -20,7 +20,10 @@ private[matches] object MatchAnalysis:
     val maps = heatmaps(if completePlayback || detail.frames.isEmpty then playback else detail.frames.distinctBy(_.clock.minute))
     val teams = detail.plans.flatMap(plan => plan.lineup.starters.map(_.athleteId -> plan.teamId)).toMap
     val reliableFrames = completePlayback && playback.forall(frame => frame.phase.isDefined && frame.control.isDefined)
-    val relations = DirectScoring.derive(if reliableFrames then detail.events else Vector.empty, playback, teams)
+    val events = if reliableFrames then detail.events else Vector.empty
+    val passes = Passing.outcomes(events, playback, teams).groupBy(_.pass.fact.touch.by)
+    val allPasses = reliableFrames && detail.contactTrackingComplete.contains(true)
+    val relations = DirectScoring.derive(events, playback, teams)
     val keys = relations.keyPasses.groupMapReduce(_.pass.fact.touch.by)(_ => 1)(_ + _)
     val assists = relations.assists.groupMapReduce(_.pass.fact.touch.by)(_ => 1)(_ + _)
     val complete = reliableFrames && detail.contactTrackingComplete.contains(true) && detail.shotTrackingComplete.contains(true)
@@ -38,6 +41,7 @@ private[matches] object MatchAnalysis:
           shots.get(athlete).orElse(Option.when(recordsAllShots)(0)),
           keys.get(athlete).orElse(Option.when(complete)(0)),
           assists.get(athlete).orElse(Option.when(complete && allGoalsCredited)(0)),
+          passes.get(athlete).orElse(Option.when(allPasses)(Vector.empty)).map(Passing.summary),
           Option.when(recordsRecoveries)(recoveries.getOrElse(player, 0)),
           maps.getOrElse(athlete, Vector.empty))
       }

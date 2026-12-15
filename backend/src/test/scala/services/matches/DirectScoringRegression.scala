@@ -21,9 +21,13 @@ object DirectScoringRegression:
     val players = MatchAnalysis.players(fixture, sample, playback)
     val creator = players.find(_.athleteId == passer).get
     assert(creator.keyPasses.contains(1) && creator.assists.contains(1))
+    assert(creator.passing.exists(p => p.completed == 1 && p.connections.map(_.receiver) == Vector(shooter)))
+    assert(players.filterNot(_.athleteId == passer).forall(_.passing.exists(_.attempts == 0)))
     assert(players.filterNot(_.athleteId == passer).forall(p => p.keyPasses.contains(0) && p.assists.contains(0)))
     val partial = MatchAnalysis.players(fixture, sample.copy(contactTrackingComplete = None), playback)
     assert(partial.flatMap(_.keyPasses) == Vector(1) && partial.flatMap(_.assists) == Vector(1))
+    assert(partial.flatMap(_.passing).map(_.attempts) == Vector(1))
+    assert(MatchAnalysis.players(fixture, sample, playback.tail).forall(_.passing.isEmpty))
     assert(MatchAnalysis.players(fixture, sample, playback.tail).forall(p => p.keyPasses.isEmpty && p.assists.isEmpty))
 
   def verify(frame: MatchFrame): Unit =

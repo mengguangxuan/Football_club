@@ -270,6 +270,15 @@ object FootballBackendSmoke extends IOApp.Simple:
             assert(detail.events.exists(_.fact.isInstanceOf[Touch]))
             val passes = detail.events.collect { case Timed(_, pass: Pass, _) => pass }
             assert(passes.exists(_.intendedReceiver.isDefined))
+            assert(analysis.forall(_.passing.isDefined))
+            assert(analysis.flatMap(_.passing).map(_.attempts).sum == passes.size)
+            analysis.foreach { player =>
+              val stats = player.passing.get
+              assert(stats.completed + stats.opponentControl + stats.returnedToPasser + stats.outOfPlay + stats.unresolved == stats.attempts)
+              assert(stats.connections.map(_.count).sum == stats.completed)
+              assert(stats.connections.forall(link => link.receiver != player.athleteId &&
+                analysis.exists(p => p.athleteId == link.receiver && p.teamId == player.teamId)))
+            }
             passes.foreach { pass =>
               assert(pass.touch.at.isDefined && pass.target.isEmpty)
               val team = analysis.find(_.athleteId == pass.touch.by).get.teamId
@@ -325,6 +334,7 @@ object FootballBackendSmoke extends IOApp.Simple:
         verifyTimeline(homeRoster.head.id)
         services.matches.TimelineRegression.verify(firstDetail.frames.head, home, homeRoster.head.id)
         services.matches.DirectScoringRegression.verify(firstDetail.frames.head)
+        services.matches.PassingRegression.verify(firstDetail.frames.head)
       }
       _ <- database.run(services.dressingroom.TacticalRegression.verify)
       _ <- verifyArchivedAnalysis(database, firstSnapshot, result)
@@ -421,6 +431,7 @@ object FootballBackendSmoke extends IOApp.Simple:
           val stats = archive.toOption.flatMap(_.find(_.athleteId == scorer)).get
           assert(stats.recordedGoals == 1 && stats.recordedShots.contains(1) && stats.recoveries.isEmpty)
           assert(stats.assists.isEmpty && stats.keyPasses.isEmpty)
+          assert(stats.passing.isEmpty)
           assert(stats.heatmap(5)(0) == 1 && stats.heatmap.map(_.sum).sum == 1)
           assert(summaryOnly == Right(Vector.empty))
           assert(partialStats.toOption.get.flatMap(_.recordedShots) == Vector(1))

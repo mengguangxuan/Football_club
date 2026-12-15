@@ -33,14 +33,10 @@ private[matches] object DirectScoring:
       case TouchKind.IntentionalKick | TouchKind.IntentionalNonKick => true
       case _ => false
 
-    val frames = playback.iterator.buffered
-    events.foreach { event =>
-      // Each frame describes the end of its five-second bucket, after all events in it.
-      while frames.hasNext && MatchParticipation.seconds(frames.head.clock) < MatchParticipation.seconds(event.clock) do
-        val frame = frames.next()
-        if !frame.phase.contains(PlayPhase.OpenPlay) then reset()
-        else frame.control.flatMap(_.controller).foreach(receive)
-
+    MatchSequence.foreach(events, playback) { frame =>
+      if !frame.phase.contains(PlayPhase.OpenPlay) then reset()
+      else frame.control.flatMap(_.controller).foreach(receive)
+    } { event =>
       event.fact match
         case p: Pass =>
           reset()

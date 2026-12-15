@@ -61,6 +61,8 @@ sbt run
 
 `keyPasses` 统计直接创造队友射门的最后一传，`assists` 统计其中该脚射门直接得分的次数。[判定规则](match-field-types.md#用组合构造助攻)要求完整回放包含比赛阶段和控球观测。全场同时启用触球和射门采集时，未形成关键传球返回 0。助攻返回 0 还要求该队所有进球归属已知。采集范围不完整或未知时，只返回已确认的正数，其余为 `null`。`contactTrackingComplete` 由各半场的原生采集能力共同决定，旧存档允许缺失。
 
+`passing` 返回[传球结果](match-field-types.md#从传球构造接球关系)汇总。总次数 `attempts` 等于 `completed`、`opponentControl`、`outOfPlay`、`returnedToPasser`、`unresolved` 五项之和。成功率为 `completed / (attempts - unresolved)`，分母为零时无定义。`connections` 按实际接球队友汇总，包含 `receiver` 和 `count`，次数之和等于成功次数。缺少完整回放、比赛阶段或控球观测时返回 `null`。采集覆盖不明时仅对有明确传球记录的球员返回汇总。
+
 创建时提供 `worldId`、`operationId` 和 `setup`。之后的写操作在 `write` 字段里传存档 ID、预期版本和本次操作 ID。例如：
 
 ```json
