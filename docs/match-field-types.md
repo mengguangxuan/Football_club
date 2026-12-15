@@ -20,7 +20,8 @@
 
 | 想了解什么 | 代码位置 | 代表类型 |
 | --- | --- | --- |
-| 比赛进度、结果与进球归属 | [matchplay](../backend/src/main/scala/services/matches/objects/matchplay) | `Match`、`DetailedMatch`、`MatchResult`、`Goal`、`GoalCredit` |
+| 整场比赛的进度与结果 | [matchplay](../backend/src/main/scala/services/matches/objects/matchplay) | `Match`、`DetailedMatch`、`MatchResult` |
+| 单次进球与个人归属 | [scoring](../backend/src/main/scala/services/matches/objects/matchplay/scoring) | `Goal`、`GoalCredit` |
 | 谁在场、使用哪套方案 | [lineup](../backend/src/main/scala/services/matches/objects/matchplay/lineup) | `Player`、`Lineup`、`MatchPlan`、`Substitution` |
 | 某一刻球和球员的状态 | [field](../backend/src/main/scala/services/matches/objects/matchplay/field) | `MatchFrame`、`PitchPoint`、`BallControl`、`PlayerMotion` |
 | 谁触球、怎样出球、谁夺回球权 | [ballplay](../backend/src/main/scala/services/matches/objects/matchplay/ballplay) | `Touch`、`Pass`、`Shot`、`Recovery` |
