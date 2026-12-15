@@ -7,10 +7,28 @@
 > **类型的名称应当揭示其表达能力的边界。**
 >
 > **当对象之间的关系具有明确的定义域和值域时，优先通过类型的组合表达这种关系。**
+>
+> **领域对象应独立于组织、查询和展示它们的方式。**
 
 本版按[项目的领域类型原则](../AGENTS.md#二领域类型)重审第 0–3 层。评审每个名字时，先给出一个正例和一个容易混淆的反例，再检查字段是否足以区分两者。第 4–5 层用来检验底层事实是否够用。
 
 一个例子贯穿本稿。A 想把球传给 B，防守人 D 碰到球，最后 C 接到了球。我们希望分别回答四个问题。A 想传给谁？谁实际碰了球？谁获得控制？这次进攻是否延续？每个答案都有自己的证据，缺一项时仍能回答其余问题。
+
+## 在代码里查找类型
+
+文档按推导层次说明类型之间的依赖，源码按足球概念组织。各目录共享 Scala 包 `services.matches.objects`。
+
+| 想了解什么 | 代码位置 | 代表类型 |
+| --- | --- | --- |
+| 比赛进度、结果与进球归属 | [matchplay](../backend/src/main/scala/services/matches/objects/matchplay) | `Match`、`DetailedMatch`、`MatchResult`、`Goal`、`GoalCredit` |
+| 谁在场、使用哪套方案 | [lineup](../backend/src/main/scala/services/matches/objects/matchplay/lineup) | `Player`、`Lineup`、`MatchPlan`、`Substitution` |
+| 某一刻球和球员的状态 | [field](../backend/src/main/scala/services/matches/objects/matchplay/field) | `MatchFrame`、`PitchPoint`、`BallControl`、`PlayerMotion` |
+| 谁触球、怎样出球、谁夺回球权 | [ballplay](../backend/src/main/scala/services/matches/objects/matchplay/ballplay) | `Touch`、`Pass`、`Shot`、`Recovery` |
+| 裁判判罚与恢复比赛 | [officiating](../backend/src/main/scala/services/matches/objects/matchplay/officiating) | `Foul`、`CardShown`、`RestartTaken` |
+| 时间、记录顺序与回放读写 | [timeline](../backend/src/main/scala/services/matches/objects/matchplay/timeline) | `MatchClock`、`Timed`、`TimelineFact`、`TimelineFactCodec` |
+| 旧存档专用记录 | [legacy](../backend/src/main/scala/services/matches/objects/matchplay/legacy) | `Pressure`、`Progression`、`Stop`、`Carry`、`Kickoff` |
+
+例如，查某一帧谁控球，去 `field` 找 `BallControl`。查谁夺回球权，去 `ballplay` 找 `Recovery`。传球可以用于判断助攻、关键传球或失权，这些统计共用 `ballplay/Pass.scala` 中的定义。
 
 ## 一览
 
@@ -33,11 +51,11 @@ GRF 的 `Player` 随一场比赛运行。我们的游戏跨赛季，必须先回
 | --- | --- | --- | --- |
 | [Athlete](../backend/src/main/scala/services/squad/objects/athlete/Athlete.scala) | 生涯中的 `AthleteId` | 个人资料、能力、位置适应性、长期体能和伤停 | 取相应生涯版本。某日效力的俱乐部由 `SquadMembership` 查询 |
 | **`Player`** | `(MatchId, AthleteId)` | 本场代表队、报名身份、截至当前记录时刻的参赛状态和上场秒数 | 由报名名单、方案和比赛时钟计算 |
-| [PlayerPosition](../backend/src/main/scala/services/matches/objects/matchplay/PlayerPosition.scala) | 一帧中的 `AthleteId` | 实际平面位置。运动与身体观测待扩展 | 每帧只保存一次观测，帧提供时间和比赛上下文 |
+| [PlayerPosition](../backend/src/main/scala/services/matches/objects/matchplay/field/PlayerPosition.scala) | 一帧中的 `AthleteId` | 实际平面位置。运动与身体观测待扩展 | 每帧只保存一次观测，帧提供时间和比赛上下文 |
 
 ### Player 已实现的边界
 
-[Player](../backend/src/main/scala/services/matches/objects/matchplay/Player.scala) 是查询视图。[GetMatchPlayersMessage](../backend/src/main/scala/services/matches/api/GetMatchPlayersMessage.scala) 供后端服务读取指定版本的比赛详情。由 [MatchParticipation](../backend/src/main/scala/services/matches/utils/MatchParticipation.scala) 按队计算，无需额外存表或复制整份 `Athlete`。
+[Player](../backend/src/main/scala/services/matches/objects/matchplay/lineup/Player.scala) 是查询视图。[GetMatchPlayersMessage](../backend/src/main/scala/services/matches/api/GetMatchPlayersMessage.scala) 供后端服务读取指定版本的比赛详情。由 [MatchParticipation](../backend/src/main/scala/services/matches/utils/MatchParticipation.scala) 按队计算，无需额外存表或复制整份 `Athlete`。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -65,7 +83,7 @@ GRF 的 `Player` 随一场比赛运行。我们的游戏跨赛季，必须先回
 
 ## 1　球场状态与球员看到的世界
 
-[MatchFrame](../backend/src/main/scala/services/matches/objects/matchplay/MatchFrame.scala) 当前保存时刻、双方方案索引、球的平面位置和球员位置。第四版保留这一采样入口。新帧还记录引擎步号、球高、运动分量、控制观测和比赛模式。旧帧读回缺失字段时保留未知。
+[MatchFrame](../backend/src/main/scala/services/matches/objects/matchplay/field/MatchFrame.scala) 当前保存时刻、双方方案索引、球的平面位置和球员位置。第四版保留这一采样入口。新帧还记录引擎步号、球高、运动分量、控制观测和比赛模式。旧帧读回缺失字段时保留未知。
 
 | 类型 | 表达什么 | 边界反例 |
 | --- | --- | --- |
@@ -94,7 +112,7 @@ GRF 的 `MentalImage` 可取历史观测并包含球路预测。`PlayerImage` �
 
 ### 先定义足球事实，再组织时间线
 
-[TimelineFact](../backend/src/main/scala/services/matches/objects/matchplay/TimelineFact.scala) 是回放使用的 Scala 3 联合类型。每种事实都独立定义。`BallContact` 组合普通触球、传球、射门和解围，`RefereeDecision` 组合犯规、进攻有利和出牌。回放再组合这两个集合与其他记录。[TimelineFactCodec](../backend/src/main/scala/services/matches/objects/matchplay/TimelineFactCodec.scala) 负责回放的 JSON 标签和旧格式转换。[Timed](../backend/src/main/scala/services/matches/objects/matchplay/Timed.scala) 组合比赛时刻、事实和可选的观测步号。[BallContacts](../backend/src/main/scala/services/matches/utils/BallContacts.scala) 可分别提取射门及已核实的触球，保持顺序并保留同刻的不同记录。
+[TimelineFact](../backend/src/main/scala/services/matches/objects/matchplay/timeline/TimelineFact.scala) 是回放使用的 Scala 3 联合类型。每种事实都独立定义。`BallContact` 组合普通触球、传球、射门和解围，`RefereeDecision` 组合犯规、进攻有利和出牌。回放再组合这两个集合与其他记录。[TimelineFactCodec](../backend/src/main/scala/services/matches/objects/matchplay/timeline/TimelineFactCodec.scala) 负责回放的 JSON 标签和旧格式转换。[Timed](../backend/src/main/scala/services/matches/objects/matchplay/timeline/Timed.scala) 组合比赛时刻、事实和可选的观测步号。[BallContacts](../backend/src/main/scala/services/matches/utils/BallContacts.scala) 可分别提取射门及已核实的触球，保持顺序并保留同刻的不同记录。
 
 以下为 Scala 类型草图。沿用现有的身份、时钟、坐标和射门目标类型。代码仅示意结构，省略编解码和校验。
 

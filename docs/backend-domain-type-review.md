@@ -45,7 +45,7 @@
 
 ### MatchAction 与 MatchEvent
 
-旧版 `MatchAction`（现已迁至 [TimelineFact](../backend/src/main/scala/services/matches/objects/matchplay/TimelineFact.scala)）同时容纳传球、夺回球权、换人、半场结束、进球。它们共有的是可按时间排列。需要知道“谁出脚”的函数不该接受半场结束作为候选输入。
+旧版 `MatchAction`（现已迁至 [TimelineFact](../backend/src/main/scala/services/matches/objects/matchplay/timeline/TimelineFact.scala)）同时容纳传球、夺回球权、换人、半场结束、进球。它们共有的是可按时间排列。需要知道“谁出脚”的函数不该接受半场结束作为候选输入。
 
 | 领域问题 | 应接收的概念 | 需要排除的反例 |
 | --- | --- | --- |
