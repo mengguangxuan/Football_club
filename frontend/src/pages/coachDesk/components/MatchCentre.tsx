@@ -52,6 +52,8 @@ function FixtureBoard({ worldId, state, team, fixture, tactic, lineup, busy, run
   const details = detailsOf(fixture)
   const beforeHalfTime = (details?.clock.minute ?? 0) < 45
   const events = details?.events ?? []
+  const [showContacts, setShowContacts] = useState(false)
+  const visibleEvents = showContacts ? events : events.filter(({ fact }) => !('Touch' in fact || 'Pass' in fact))
   const playback = useMatchPlayback(worldId, fixture.id, details?.clock.minute ?? 0, mode === 'full')
   const fullReplay = mode === 'full' && playback.frames.length > 0
   const frames = fullReplay ? playback.frames : details?.frames ?? []
@@ -183,9 +185,14 @@ function FixtureBoard({ worldId, state, team, fixture, tactic, lineup, busy, run
     <div className="space-y-5">
       {inPlay && currentPlan && <Substitutions state={state} fixture={fixture} plan={currentPlan} roster={matchRoster} busy={busy} run={run} />}
       <section className="panel">
-        <PanelHeader title="比赛事件" description={events.length ? events.length + ' 条比赛记录' : undefined} />
+        <PanelHeader title="比赛事件" description={events.length ? visibleEvents.length + ' 条比赛记录' : undefined} />
+        {events.some(({ fact }) => 'Touch' in fact || 'Pass' in fact) &&
+          <label className="mb-3 flex items-center gap-2 px-5 text-sm text-muted">
+            <input type="checkbox" checked={showContacts} onChange={event => setShowContacts(event.target.checked)} />
+            显示普通触球和传球
+          </label>}
         <div className="max-h-[470px] overflow-y-auto px-5 pb-5">
-          {events.length ? [...events].reverse().map((event, eventIndex) => <button type="button"
+          {visibleEvents.length ? [...visibleEvents].reverse().map((event, eventIndex) => <button type="button"
             className="flex w-full items-start gap-3 border-t border-line py-3 text-left text-sm hover:text-accent"
             key={eventIndex}
             onClick={() => {

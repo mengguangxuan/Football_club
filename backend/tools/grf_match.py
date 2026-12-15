@@ -76,6 +76,40 @@ def frame(observation, second):
     }
 
 
+def step_events(facts, second, step, score, next_score):
+    remaining = [after - before for before, after in zip(score, next_score, strict=True)]
+    for kind, side, player, other, touch, x, y in facts:
+        if kind in ("Goal", "OwnGoal"):
+            # The score belongs to the beneficiary, even for an own goal.
+            if kind == "OwnGoal":
+                side = 1 - side
+            if remaining[side] <= 0:
+                raise ValueError("GRF goal credit disagrees with score")
+            remaining[side] -= 1
+        yield {"kind": kind, "second": second, "step": step, "side": side, "player": player,
+               "other": other if other >= 0 else None, "touch": touch, "point": pitch_point((x, y))}
+    for side, count in enumerate(remaining):
+        for _ in range(count):
+            yield {"kind": "Goal", "second": second, "step": step, "side": side, "player": None}
+
+
+def confirmed_events(events):
+    # GRF keeps one pending foul. Preserve its original place among contacts
+    # only when the referee subsequently confirms it in this segment.
+    pending = None
+    for event in events:
+        if event["kind"] == "FoulCandidate":
+            pending = event
+        elif event["kind"] == "AdvantagePlayed":
+            pending = None
+        elif event["kind"] == "Foul":
+            if pending and all(pending[key] == event[key] for key in ("side", "player", "other")):
+                pending["kind"] = "Foul"
+                event["kind"] = "FoulDecision"
+            pending = None
+    return [e for e in events if e["kind"] not in ("FoulCandidate", "FoulDecision")]
+
+
 def advance(request, traces_dir):
     build_scenario(request)
     settings = config.Config({
@@ -89,8 +123,11 @@ def advance(request, traces_dir):
         previous = request["snapshot"]
         saved = engine.set_state(base64.b64decode(previous, validate=True)) if previous else {}
         observation = engine.observation()
-        take_shots = getattr(engine._env, "take_shots", None)
-        if take_shots is not None:
+        take_facts = getattr(engine._env, "take_facts", None)
+        take_shots = None if take_facts else getattr(engine._env, "take_shots", None)
+        if take_facts:
+            take_facts()
+        elif take_shots is not None:
             take_shots()
         start = request["startSecond"]
         end = request["endSecond"]
@@ -112,9 +149,7 @@ def advance(request, traces_dir):
                     events.extend({"kind": "Shot", "second": second, "step": step, "side": side, "player": player}
                                   for side, player in take_shots())
                 next_score = observation["score"]
-                for side, goals in enumerate(next_score):
-                    for _ in range(goals - score[side]):
-                        events.append({"kind": "Goal", "second": second, "step": step, "side": side, "player": None})
+                events.extend(step_events(take_facts() if take_facts else (), second, step, score, next_score))
                 new_owner = int(observation["ball_owned_team"])
                 if new_owner != -1:
                     if owner != -1 and owner != new_owner and next_score == score:
@@ -126,8 +161,8 @@ def advance(request, traces_dir):
         snapshot = None if end == MATCH_SECONDS else base64.b64encode(
             engine.get_state({"last_owner": owner})).decode("ascii")
         return {"score": {"homeGoals": score[0], "awayGoals": score[1]},
-                "snapshot": snapshot, "frames": frames, "events": events,
-                "tracksShots": take_shots is not None}
+                "snapshot": snapshot, "frames": frames, "events": confirmed_events(events),
+                "tracksShots": take_facts is not None or take_shots is not None}
     finally:
         engine.close()
 

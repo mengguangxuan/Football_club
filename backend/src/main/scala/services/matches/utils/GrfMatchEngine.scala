@@ -15,7 +15,7 @@ import scala.util.Using
 
 private[matches] object GrfMatchEngine:
   private enum EventKind:
-    case Goal, Recovery, Shot
+    case Goal, OwnGoal, Recovery, Touch, Pass, Shot, Foul, Yellow, Red, AdvantagePlayed
 
   private final case class Slot(x: Double, y: Double, role: String)
   private final case class Request(seed: Int, startSecond: Int, endSecond: Int, teams: Vector[Vector[Slot]], snapshot: Option[String])
@@ -24,7 +24,8 @@ private[matches] object GrfMatchEngine:
     second: Int, step: Int, ball: BallMotion, teams: Vector[Vector[Sample]],
     ownerSide: Int, ownerSlot: Int, phase: PlayPhase
   )
-  private final case class Event(kind: EventKind, second: Int, step: Int, side: Int, player: Option[Int])
+  private final case class Event(kind: EventKind, second: Int, step: Int, side: Int, player: Option[Int],
+    other: Option[Int], point: Option[PitchPoint], touch: Option[TouchKind])
   private final case class Response(
     score: MatchResult,
     snapshot: Option[String],
@@ -71,8 +72,13 @@ private[matches] object GrfMatchEngine:
           val validEvents = result.events.forall { event =>
             seconds.contains(event.second) && players.lift(event.side).exists { lineup =>
               event.kind match
-                case EventKind.Goal => event.player.isEmpty
-                case EventKind.Recovery | EventKind.Shot => event.player.exists(lineup.indices.contains)
+                case EventKind.Goal => event.player.forall(lineup.indices.contains)
+                case EventKind.OwnGoal => event.player.exists(players(1 - event.side).indices.contains)
+                case kind => event.player.exists(lineup.indices.contains) && (kind match
+                  case EventKind.Pass => event.other.forall(lineup.indices.contains) && event.touch.isDefined
+                  case EventKind.Touch => event.touch.isDefined
+                  case EventKind.Foul => event.other.forall(players(1 - event.side).indices.contains)
+                  case _ => true)
             }
           }
           val valid = validFrames && validEvents && (result.snapshot.isDefined == (end < 90 * 60))
@@ -86,12 +92,21 @@ private[matches] object GrfMatchEngine:
               val observed = timeline.getOrElse(second, Vector.empty)
               val facts = observed.map[TimelineFact] { event =>
                 val team = teams(event.side)
+                val lineup = players(event.side)
+                val opponents = players(1 - event.side)
+                def actor = lineup(event.player.get)
+                def contact = Touch(actor, event.point, event.touch.getOrElse(TouchKind.Unknown))
                 event.kind match
-                  case EventKind.Goal => Goal(team, None)
-                  case EventKind.Recovery => Recovery(team, players(event.side)(event.player.get))
-                  case EventKind.Shot =>
-                    val shooter = players(event.side)(event.player.get)
-                    Shot(Touch(shooter, None, TouchKind.Unknown), None)
+                  case EventKind.Goal => Goal(team, event.player.map(i => GoalCredit.ScoredBy(lineup(i))))
+                  case EventKind.OwnGoal => Goal(team, Some(GoalCredit.OwnGoalBy(opponents(event.player.get))))
+                  case EventKind.Recovery => Recovery(team, actor)
+                  case EventKind.Touch => contact
+                  case EventKind.Pass => Pass(contact, event.other.map(lineup), None)
+                  case EventKind.Shot => Shot(contact, None)
+                  case EventKind.Foul => Foul(team, Some(actor), event.other.map(opponents), event.point)
+                  case EventKind.Yellow => CardShown(actor, CardColor.Yellow)
+                  case EventKind.Red => CardShown(actor, CardColor.Red)
+                  case EventKind.AdvantagePlayed => AdvantagePlayed(team)
               } ++ Option.when(second == 45 * 60)(HalfTime) ++ Option.when(second == 90 * 60)(FullTime)
               facts.zipWithIndex.foreach { (fact, index) =>
                 events += Timed(clock(second, index + 1), fact, observed.lift(index).map(_.step))
@@ -103,7 +118,7 @@ private[matches] object GrfMatchEngine:
               val frame = MatchFrame(clock(second, facts.size), indices(0), indices(1), observation.ball,
                 positions, Some(motion), Some(BallControl(controller)), Some(observation.phase), Some(observation.step))
               if second % 60 == 0 || facts.exists {
-                case _: Goal | _: Shot => true
+                case _: Goal | _: Shot | _: Foul | _: CardShown => true
                 case _ => false
               } then keyframes += frame
               frame

@@ -14,6 +14,8 @@ export function MatchAnalysis({ worldId, fixture, state, teamId }: {
   const roster = detail?.participants ?? state.athletes
   const score = scoreOf(fixture)
   const goals = side === fixture.home ? score?.homeGoals : score?.awayGoals
+  const ownGoals = detail?.events.filter(({ fact }) => 'Goal' in fact && fact.Goal.teamId === side &&
+    fact.Goal.credit && 'OwnGoalBy' in fact.Goal.credit).length ?? 0
 
   return <section className="panel min-w-0">
     <PanelHeader title="赛后分析" />
@@ -30,9 +32,10 @@ export function MatchAnalysis({ worldId, fixture, state, teamId }: {
         </div>
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <PlayerStatsTable players={players} roster={roster} selectedId={selected?.athleteId}
-            totalGoals={goals ?? 0} selectPlayer={selectPlayer} />
+            totalGoals={(goals ?? 0) - ownGoals} selectPlayer={selectPlayer} />
           {selected && <PlayerHeatmap name={playerName(roster, selected.athleteId)} heatmap={selected.heatmap} />}
         </div>
+        {ownGoals > 0 && <p className="text-xs text-muted">本队另有 {ownGoals} 球来自对方乌龙。</p>}
         {detail?.simulation === 'Grf' && detail.shotTrackingComplete !== true &&
           load.players.some(player => player.recordedShots !== null) &&
           <p className="text-xs text-muted">本场只保存了部分时段的射门，表格显示已记录次数。</p>}

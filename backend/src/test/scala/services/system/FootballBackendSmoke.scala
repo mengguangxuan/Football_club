@@ -260,9 +260,17 @@ object FootballBackendSmoke extends IOApp.Simple:
             assert(detail.events.last.fact == FullTime)
             assert(detail.shotTrackingComplete.contains(true), "Rebuild GRF with tools/build_grf_linux.sh to enable shot tracking")
             val keyframes = detail.frames.map(frame => (frame.clock.minute, frame.clock.second) -> frame).toMap
+            assert(detail.events.exists(_.fact.isInstanceOf[Touch]))
+            val passes = detail.events.collect { case Timed(_, pass: Pass, _) => pass }
+            assert(passes.exists(_.intendedReceiver.isDefined))
+            passes.foreach { pass =>
+              assert(pass.touch.at.isDefined && pass.target.isEmpty)
+              val team = analysis.find(_.athleteId == pass.touch.by).get.teamId
+              assert(pass.intendedReceiver.forall(id => analysis.exists(p => p.athleteId == id && p.teamId == team)))
+            }
             val shots = detail.events.collect { case Timed(clock, Shot(touch, target), step) =>
               val athlete = touch.by
-              assert(touch.kind == TouchKind.Unknown && step.isDefined)
+              assert(touch.kind != TouchKind.Unknown && touch.at.isDefined && step.isDefined)
               val team = analysis.find(_.athleteId == athlete).get.teamId
               assert(target.isEmpty)
               val frame = keyframes((clock.minute, clock.second))
@@ -273,11 +281,15 @@ object FootballBackendSmoke extends IOApp.Simple:
             assert(shots.nonEmpty)
             val shotsByPlayer = shots.groupMapReduce(identity)(_ => 1)(_ + _)
             val goals = detail.events.collect { case Timed(_, Goal(team, scorer), _) =>
-              assert(scorer.isEmpty)
+              scorer.foreach {
+                case GoalCredit.ScoredBy(id) => assert(analysis.exists(p => p.athleteId == id && p.teamId == team))
+                case GoalCredit.OwnGoalBy(id) => assert(analysis.exists(p => p.athleteId == id && p.teamId != team))
+              }
               team
             }
             assert(goals.count(_ == home) == score.homeGoals && goals.count(_ == away) == score.awayGoals)
-            assert(analysis.forall(player => player.recordedGoals == 0 && player.recoveries.isDefined &&
+            val credited = detail.events.collect { case Timed(_, Goal(_, Some(GoalCredit.ScoredBy(id))), _) => id }
+            assert(analysis.forall(player => player.recordedGoals == credited.count(_ == player.athleteId) && player.recoveries.isDefined &&
               player.recordedShots.contains(shotsByPlayer.getOrElse((player.teamId, player.athleteId), 0))))
             val recoveries = detail.events.count(_.fact.isInstanceOf[Recovery])
             assert(analysis.flatMap(_.recoveries).sum == recoveries)
