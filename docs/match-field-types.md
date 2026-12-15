@@ -94,7 +94,7 @@ GRF 的 `MentalImage` 可取历史观测并包含球路预测。`PlayerImage` �
 
 ### 先定义足球事实，再组织时间线
 
-[TimelineFact](../backend/src/main/scala/services/matches/objects/matchplay/TimelineFact.scala) 是回放所需的封闭集合，具体动作各有独立类型。[Timed](../backend/src/main/scala/services/matches/objects/matchplay/Timed.scala) 组合比赛时刻、事实和可选的观测步号。[BallContacts](../backend/src/main/scala/services/matches/utils/BallContacts.scala) 可分别提取射门及已核实的触球，保持顺序并保留同刻的不同记录。
+[TimelineFact](../backend/src/main/scala/services/matches/objects/matchplay/TimelineFact.scala) 是回放使用的 Scala 3 联合类型。每种事实都独立定义。`BallContact` 组合普通触球、传球、射门和解围，`RefereeDecision` 组合犯规、进攻有利和出牌。回放再组合这两个集合与其他记录。[TimelineFactCodec](../backend/src/main/scala/services/matches/objects/matchplay/TimelineFactCodec.scala) 负责回放的 JSON 标签和旧格式转换。[Timed](../backend/src/main/scala/services/matches/objects/matchplay/Timed.scala) 组合比赛时刻、事实和可选的观测步号。[BallContacts](../backend/src/main/scala/services/matches/utils/BallContacts.scala) 可分别提取射门及已核实的触球，保持顺序并保留同刻的不同记录。
 
 以下为 Scala 类型草图。沿用现有的身份、时钟、坐标和射门目标类型。代码仅示意结构，省略编解码和校验。
 
@@ -156,7 +156,7 @@ GRF 的 `Foul` 带有处理状态，`RefereeBuffer` 可以包含尚未执行的�
 ### 旧记录怎样接入
 
 1. **只在读写边界处理旧标签。** 现有 JSON 和回放顺序保持可读。旧 `Shoot` 读作射门，`TeamGoal` 读作个人未知的进球。缺少触球证据的历史动作保留原含义，不加入已核实的触球次数。
-2. **按证据解释旧分类。** `Recovery` 表示观察到控制方改变，不能直接计抢断。`Progression`、`Pressure` 保留旧口径。`Carry` 描述一段带球过程，`Stop` 需要停球证据，二者都不能自动折算为一次新触球。旧 `Kickoff` 仅在确认实际开球后映射为 `RestartTaken`。
+2. **按证据解释旧分类。** `Recovery` 保留 GRF 逐步观测到的控制方变化，五秒采样可能漏掉短暂易手，不能直接计抢断。`Progression`、`Pressure` 只用于旧记录。后续可从传球、站位、运动和控制证据推导推进与压迫。`Carry` 描述一段带球过程，`Stop` 需要停球证据，二者都不能自动折算为一次新触球。旧 `Kickoff` 仅在确认实际开球后映射为 `RestartTaken`。
 3. **展示时合并。** 回放可以把上述具体记录合并为封闭的时间线联合类型，按时间与原顺序展示。它只负责遍历和显示。统计函数仍分别消费传球、射门、判罚等窄类型。回放列表经过筛选后可能丢失中间触球，不用于判定助攻。
 
 ## 3　人与人、人与球、人与空间

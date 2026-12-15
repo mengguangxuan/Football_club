@@ -1,5 +1,7 @@
 package services.matches
 
+import services.matches.objects.TimelineFactCodec.given
+
 import io.circe.Json
 import io.circe.syntax.*
 import services.matches.objects.*
@@ -22,7 +24,18 @@ object TimelineRegression:
     val shot = Shot(kick, None)
     val facts: Vector[TimelineFact] = Vector(Pass(kick, None, None), kick, Clearance(kick), shot, shot,
       Foul(team, Some(athlete), None, Some(point)), AdvantagePlayed(team), CardShown(athlete, CardColor.Yellow),
-      RestartTaken(RestartKind.FreeKick, team, None, None), Goal(team, Some(GoalCredit.OwnGoalBy(athlete))))
+      RestartTaken(RestartKind.FreeKick, team, None, None), Goal(team, Some(GoalCredit.OwnGoalBy(athlete))),
+      Recovery(team, athlete), PlanApplied(team, 0), Substitution(team, Vector(athlete), Vector.empty),
+      Pressure(team, athlete, athlete), Progression(team, athlete, athlete), Stop(team, athlete),
+      Carry(team, athlete, PitchDirection(1, 0)), Kickoff(team), HalfTime, FullTime)
+    facts.foreach { fact =>
+      val tag = fact.productPrefix
+      assert(fact.asJson.asObject.exists(_.keys.toList == List(tag)))
+    }
+    assert((HalfTime: TimelineFact).asJson == Json.obj("HalfTime" -> Json.obj()))
+    assert((shot: TimelineFact).asJson == Json.obj("Shot" -> shot.asJson))
+    assert(Json.obj("Unknown" -> Json.obj()).as[TimelineFact].isLeft)
+    assert(Json.obj("HalfTime" -> Json.obj(), "FullTime" -> Json.obj()).as[TimelineFact].isLeft)
     val timeline = legacy +: facts.map(fact => Timed(clock, fact, Some(7)))
     assert(timeline.asJson.as[Vector[Timed[TimelineFact]]] == Right(timeline))
     assert(BallContacts.verified(timeline) == Vector.fill(5)(Timed(clock, kick, Some(7))))

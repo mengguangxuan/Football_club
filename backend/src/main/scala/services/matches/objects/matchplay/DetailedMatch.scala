@@ -1,5 +1,7 @@
 package services.matches.objects
 
+import services.matches.objects.TimelineFactCodec.given
+
 import services.squad.objects.{Athlete, AthleteId}
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}

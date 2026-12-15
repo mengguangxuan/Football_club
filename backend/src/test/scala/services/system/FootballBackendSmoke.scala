@@ -1,5 +1,7 @@
 package services.system
 
+import services.matches.objects.TimelineFactCodec.given
+
 import cats.effect.{IO, IOApp, Resource}
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.parser.decode

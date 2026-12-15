@@ -1,5 +1,7 @@
 package services.matches.tables.MatchReplayTable
 
+import services.matches.objects.TimelineFactCodec.given
+
 import cats.effect.IO
 import services.career.objects.{CareerId, CareerSnapshot}
 import services.matches.objects.{DetailedMatch, Timed, TimelineFact, MatchFrame, MatchId, MatchState}
