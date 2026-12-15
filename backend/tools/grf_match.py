@@ -56,8 +56,26 @@ def displacement(direction):
             "dy": round(float(direction[1]) / 0.42 * 50, 6)}
 
 
-def frame(observation, second):
+def control_reading(observation):
     mode = observation["game_mode"]
+    return {
+        "ownerSide": int(observation["ball_owned_team"]),
+        "ownerSlot": int(observation["ball_owned_player"]),
+        "phase": ({"OpenPlay": {}} if mode == int(e_GameMode.e_GameMode_Normal)
+                  else {"Preparing": {"kind": RESTARTS[mode]}}),
+    }
+
+
+def possession_change(owner, reading, scored):
+    if scored or "OpenPlay" not in reading["phase"]:
+        return -1, False
+    side = reading["ownerSide"]
+    if side == -1:
+        return owner, False
+    return side, owner != -1 and owner != side
+
+
+def frame(observation, second, intermediate=()):
     direction = observation["ball_direction"]
     return {
         "second": second,
@@ -66,10 +84,8 @@ def frame(observation, second):
                  "height": float(observation["ball"][2]),
                  "displacement": displacement(direction),
                  "verticalDisplacement": float(direction[2])},
-        "ownerSide": int(observation["ball_owned_team"]),
-        "ownerSlot": int(observation["ball_owned_player"]),
-        "phase": ({"OpenPlay": {}} if mode == int(e_GameMode.e_GameMode_Normal)
-                  else {"Preparing": {"kind": RESTARTS[mode]}}),
+        **control_reading(observation),
+        "intermediate": intermediate,
         "teams": [[{"point": pitch_point(point), "movement": displacement(motion)}
                    for point, motion in zip(observation[key], observation[key + "_direction"], strict=True)]
                   for key in ("left_team", "right_team")],
@@ -135,11 +151,12 @@ def advance(request, traces_dir):
             raise ValueError("The saved engine state does not match the start of the segment")
         frames = [frame(observation, 0)] if start == 0 else []
         events = []
-        owner = saved.get("last_owner", int(observation["ball_owned_team"]))
+        owner = -1 if start in (0, MATCH_SECONDS // 2) else saved.get("last_owner", -1)
         score = observation["score"]
         done = False
         for second in range(start + 5, end + 1, 5):
             target_step = second * GAME_STEPS // MATCH_SECONDS
+            intermediate = []
             while GAME_STEPS - observation["steps_left"] < target_step:
                 if done:
                     raise ValueError("GRF ended the match before the segment boundary")
@@ -150,14 +167,15 @@ def advance(request, traces_dir):
                                   for side, player in take_shots())
                 next_score = observation["score"]
                 events.extend(step_events(take_facts() if take_facts else (), second, step, score, next_score))
-                new_owner = int(observation["ball_owned_team"])
-                if new_owner != -1:
-                    if owner != -1 and owner != new_owner and next_score == score:
-                        events.append({"kind": "Recovery", "second": second, "step": step, "side": new_owner,
-                                       "player": int(observation["ball_owned_player"])})
-                    owner = new_owner
+                reading = control_reading(observation)
+                if step < target_step:
+                    intermediate.append(reading)
+                owner, changed = possession_change(owner, reading, next_score != score)
+                if changed:
+                    events.append({"kind": "Recovery", "second": second, "step": step, "side": owner,
+                                   "player": reading["ownerSlot"]})
                 score = next_score
-            frames.append(frame(observation, second))
+            frames.append(frame(observation, second, intermediate))
         snapshot = None if end == MATCH_SECONDS else base64.b64encode(
             engine.get_state({"last_owner": owner})).decode("ascii")
         return {"score": {"homeGoals": score[0], "awayGoals": score[1]},

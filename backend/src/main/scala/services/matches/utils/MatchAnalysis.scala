@@ -2,14 +2,14 @@ package services.matches.utils
 
 import scala.collection.mutable
 import services.matches.objects.{DetailedMatch, Goal, GoalCredit, Match, MatchFrame, MatchSimulation, Recovery, Timed, TimelineFact}
-import services.matches.objects.apiTypes.MatchPlayerAnalysis
+import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport, TeamPossessionStats}
 import services.squad.objects.{AthleteId, TeamId}
 
 private[matches] object MatchAnalysis:
   private val columns = 10
   private val rows = 6
 
-  private[matches] def players(fixture: Match, detail: DetailedMatch, playback: Vector[MatchFrame]): Vector[MatchPlayerAnalysis] =
+  def report(fixture: Match, detail: DetailedMatch, playback: Vector[MatchFrame]): MatchReport =
     val goals = counts(detail.events) { case Goal(team, Some(GoalCredit.ScoredBy(athlete))) => (team, athlete) }
     val shots = BallContacts.shots(detail.events).groupMapReduce(_.fact.touch.by)(_ => 1)(_ + _)
     val recoveries = counts(detail.events) { case Recovery(team, athlete) => (team, athlete) }
@@ -21,14 +21,23 @@ private[matches] object MatchAnalysis:
     val teams = detail.plans.flatMap(plan => plan.lineup.starters.map(_.athleteId -> plan.teamId)).toMap
     val reliableFrames = completePlayback && playback.forall(frame => frame.phase.isDefined && frame.control.isDefined)
     val events = if reliableFrames then detail.events else Vector.empty
-    val passes = Passing.outcomes(events, playback, teams).groupBy(_.pass.fact.touch.by)
+    val outcomes = Passing.outcomes(events, playback, teams)
+    val passes = outcomes.groupBy(_.pass.fact.touch.by)
+    val tracked = reliableFrames && MatchSequence.complete(playback)
+    val periods = if tracked then Possessions.periods(events, playback, teams) else Vector.empty
+    val changes = Possessions.changes(periods, outcomes, events)
+    val possession = if !tracked then Vector.empty else Vector(fixture.home, fixture.away).map { team =>
+      val owned = periods.filter(_.teamId == team)
+      TeamPossessionStats(team, owned.size, owned.map(p => p.endStep - p.startStep).sum,
+        changes.count(_.before.teamId == team))
+    }
     val allPasses = reliableFrames && detail.contactTrackingComplete.contains(true)
     val relations = DirectScoring.derive(events, playback, teams)
     val keys = relations.keyPasses.groupMapReduce(_.pass.fact.touch.by)(_ => 1)(_ + _)
     val assists = relations.assists.groupMapReduce(_.pass.fact.touch.by)(_ => 1)(_ + _)
     val complete = reliableFrames && detail.contactTrackingComplete.contains(true) && detail.shotTrackingComplete.contains(true)
 
-    Vector(fixture.home, fixture.away).flatMap { team =>
+    val players = Vector(fixture.home, fixture.away).flatMap { team =>
       val teamGoals = if team == fixture.home then detail.score.homeGoals else detail.score.awayGoals
       val allGoalsCredited = detail.events.count {
         case Timed(_, Goal(id, Some(_)), _) => id == team
@@ -43,9 +52,13 @@ private[matches] object MatchAnalysis:
           assists.get(athlete).orElse(Option.when(complete && allGoalsCredited)(0)),
           passes.get(athlete).orElse(Option.when(allPasses)(Vector.empty)).map(Passing.summary),
           Option.when(recordsRecoveries)(recoveries.getOrElse(player, 0)),
+          Option.when(tracked && allPasses)(changes.count(_.lostPass.exists(_.fact.touch.by == athlete))),
+          Option.when(tracked && allPasses)(changes.count(_.interception.exists(_.fact.by == athlete))),
           maps.getOrElse(athlete, Vector.empty))
       }
     }
+
+    MatchReport(players, possession)
 
   private def counts(events: Vector[Timed[TimelineFact]])(
     actor: PartialFunction[TimelineFact, (TeamId, AthleteId)]

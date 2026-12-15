@@ -2,7 +2,7 @@
 
 import unittest
 
-from grf_match import confirmed_events, step_events
+from grf_match import confirmed_events, possession_change, step_events
 
 
 def records(step, kinds, score=(0, 0)):
@@ -11,6 +11,16 @@ def records(step, kinds, score=(0, 0)):
 
 
 class GrfFactsTest(unittest.TestCase):
+    def test_loose_ball_preserves_owner_but_restarts_do_not(self):
+        away = {"phase": {"OpenPlay": {}}, "ownerSide": 1}
+        loose = dict(away, ownerSide=-1)
+        restart = dict(away, phase={"Preparing": {"kind": "ThrowIn"}})
+        self.assertEqual(possession_change(0, loose, False), (0, False))
+        self.assertEqual(possession_change(0, away, False), (1, True))
+        self.assertEqual(possession_change(0, restart, False), (-1, False))
+        self.assertEqual(possession_change(0, away, True), (-1, False))
+        self.assertEqual(possession_change(-1, away, False), (1, False))
+
     def test_score_is_counted_once(self):
         shot, goal = records(1, ["Shot", "Goal"], (1, 0))
         self.assertEqual(shot["point"], {"x": 50, "y": 50})

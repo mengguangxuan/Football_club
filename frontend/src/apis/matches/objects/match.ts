@@ -46,6 +46,7 @@ export interface MatchFrame {
   motion: { athleteId: string; displacement: PitchDirection }[] | null
   control: { controller: string | null } | null
   phase: PlayPhase | null; engineStep: number | null
+  intermediate?: { control: { controller: string | null }; phase: PlayPhase }[] | null
 }
 export interface Timed<A> { clock: MatchClock; fact: A; engineStep: number | null }
 export interface Touch {

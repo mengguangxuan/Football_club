@@ -45,12 +45,11 @@ private[matches] object Passing:
       case frame if frame.phase.exists(_ != PlayPhase.OpenPlay) => MatchParticipation.seconds(frame.clock)
     }.toSet
     MatchSequence.foreach(events, playback) { frame =>
-      frame.phase match
-        case Some(PlayPhase.OpenPlay) =>
-          frame.control.flatMap(_.controller).foreach(by => observedControl(by, frame.clock, frame.engineStep))
-        case Some(PlayPhase.Preparing(kind)) => restart(kind, frame.clock, frame.engineStep)
-        case Some(PlayPhase.Stopped) => finish(Some(Timed(frame.clock, PassEnd.Interrupted, frame.engineStep)))
-        case None => finish(None)
+      frame.fact.phase match
+        case PlayPhase.OpenPlay =>
+          frame.fact.control.controller.foreach(by => observedControl(by, frame.clock, frame.engineStep))
+        case PlayPhase.Preparing(kind) => restart(kind, frame.clock, frame.engineStep)
+        case PlayPhase.Stopped => finish(Some(Timed(frame.clock, PassEnd.Interrupted, frame.engineStep)))
     } { event =>
       def play(touch: Touch): Unit =
         if intentional(touch) then control(touch.by, event.clock, event.engineStep)

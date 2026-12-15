@@ -34,8 +34,11 @@ private[matches] object DirectScoring:
       case _ => false
 
     MatchSequence.foreach(events, playback) { frame =>
-      if !frame.phase.contains(PlayPhase.OpenPlay) then reset()
-      else frame.control.flatMap(_.controller).foreach(receive)
+      if frame.fact.phase != PlayPhase.OpenPlay then reset()
+      else frame.fact.control.controller.foreach { by =>
+        val release = pass.exists(p => p.fact.touch.by == by && p.engineStep.exists(frame.engineStep.contains))
+        if !release then receive(by)
+      }
     } { event =>
       event.fact match
         case p: Pass =>

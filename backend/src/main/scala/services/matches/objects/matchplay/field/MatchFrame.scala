@@ -12,7 +12,8 @@ final case class MatchFrame(
   motion: Option[Vector[PlayerMotion]] = None,
   control: Option[BallControl] = None,
   phase: Option[PlayPhase] = None,
-  engineStep: Option[Int] = None
+  engineStep: Option[Int] = None,
+  intermediate: Option[Vector[ControlReading]] = None
 )
 
 object MatchFrame:

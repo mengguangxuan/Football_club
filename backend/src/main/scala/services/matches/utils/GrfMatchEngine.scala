@@ -20,9 +20,10 @@ private[matches] object GrfMatchEngine:
   private final case class Slot(x: Double, y: Double, role: String)
   private final case class Request(seed: Int, startSecond: Int, endSecond: Int, teams: Vector[Vector[Slot]], snapshot: Option[String])
   private final case class Sample(point: PitchPoint, movement: PitchDirection)
+  private final case class Reading(ownerSide: Int, ownerSlot: Int, phase: PlayPhase)
   private final case class Observation(
     second: Int, step: Int, ball: BallMotion, teams: Vector[Vector[Sample]],
-    ownerSide: Int, ownerSlot: Int, phase: PlayPhase
+    ownerSide: Int, ownerSlot: Int, phase: PlayPhase, intermediate: Vector[Reading]
   )
   private final case class Event(kind: EventKind, second: Int, step: Int, side: Int, player: Option[Int],
     other: Option[Int], point: Option[PitchPoint], touch: Option[TouchKind])
@@ -37,6 +38,7 @@ private[matches] object GrfMatchEngine:
   private given Encoder[Slot] = deriveEncoder
   private given Encoder[Request] = deriveEncoder
   private given Decoder[Sample] = deriveDecoder
+  private given Decoder[Reading] = deriveDecoder
   private given Decoder[Observation] = deriveDecoder
   private given Decoder[EventKind] = Decoder.decodeString.emap { name =>
     EventKind.values.find(_.toString == name).toRight(s"Unknown GRF event: $name")
@@ -65,10 +67,12 @@ private[matches] object GrfMatchEngine:
           Left(CareerError.InvalidState("GRF 暂时无法推进比赛，请检查后端的引擎配置和日志。比赛进度已保留。"))
         case Right(result) =>
           val seconds = ((if start == 0 then 0 else start + 5) to end by 5).toVector
+          def validOwner(side: Int, slot: Int): Boolean =
+            (side == -1 && slot == -1) || players.lift(side).exists(_.indices.contains(slot))
           val validFrames = result.frames.map(_.second) == seconds && result.frames.forall { frame =>
-            val unowned = frame.ownerSide == -1 && frame.ownerSlot == -1
             frame.teams.map(_.size) == players.map(_.size) &&
-              (unowned || players.lift(frame.ownerSide).exists(_.indices.contains(frame.ownerSlot)))
+              validOwner(frame.ownerSide, frame.ownerSlot) &&
+              frame.intermediate.forall(r => validOwner(r.ownerSide, r.ownerSlot))
           }
           val validEvents = result.events.forall { event =>
             seconds.contains(event.second) && players.lift(event.side).exists { lineup =>
@@ -116,12 +120,16 @@ private[matches] object GrfMatchEngine:
               val positions = samples.map((id, sample) => PlayerPosition(id, sample.point))
               val motion = samples.map((id, sample) => PlayerMotion(id, sample.movement))
               val controller = players.lift(observation.ownerSide).flatMap(_.lift(observation.ownerSlot))
+              val readings = observation.intermediate.map { r =>
+                ControlReading(BallControl(players.lift(r.ownerSide).flatMap(_.lift(r.ownerSlot))), r.phase)
+              }
               val frame = MatchFrame(clock(second, facts.size), indices(0), indices(1), observation.ball,
-                positions, Some(motion), Some(BallControl(controller)), Some(observation.phase), Some(observation.step))
+                positions, Some(motion), Some(BallControl(controller)), Some(observation.phase), Some(observation.step),
+                Some(readings))
               if second % 60 == 0 || facts.exists {
                 case _: Goal | _: Shot | _: Foul | _: CardShown => true
                 case _ => false
-              } then keyframes += frame
+              } then keyframes += frame.copy(intermediate = None)
               frame
             }
             val tracksWholeMatch = result.tracksShots && (start == 0 || detail.shotTrackingComplete.contains(true))

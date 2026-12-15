@@ -21,7 +21,7 @@ import services.career.tables.WorldFrameTable.{WorldFrameTable, WorldFrameTableI
 import services.dressingroom.api.*
 import services.dressingroom.routes.DressingRoomRoutes
 import services.matches.api.*
-import services.matches.objects.apiTypes.MatchPlayerAnalysis
+import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport}
 import services.matches.routes.MatchRoutes
 import services.squad.api.TransferAthleteMessage
 import services.squad.routes.SquadRoutes
@@ -232,10 +232,17 @@ object FootballBackendSmoke extends IOApp.Simple:
       allPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
         GetMatchPlaybackMessage(world, fixture, 0, 90))
       analysis <- send[GetMatchAnalysisMessage, Vector[MatchPlayerAnalysis]]("getmatchanalysis", analysisRequest)
+      report <- send[GetMatchReportMessage, MatchReport]("getmatchreport", GetMatchReportMessage(world, fixture))
       table <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, season, None))
       history <- send[GetWorldHistoryMessage, CareerTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
       _ <- IO {
         assert(allPlayback == firstPlayback ++ laterPlayback)
+        assert(report.players == analysis && report.possession.map(_.teamId) == Vector(home, away))
+        assert(report.possession.forall(t => t.periods > 0 && t.steps >= t.periods && t.turnovers <= t.periods))
+        assert(report.possession.map(_.steps).sum <= allPlayback.last.engineStep.get)
+        assert(analysis.forall(p => p.passLosses.isDefined && p.interceptions.isDefined))
+        assert(analysis.flatMap(_.interceptions).sum <= analysis.flatMap(_.passLosses).sum)
+        assert(analysis.flatMap(_.passLosses).sum <= report.possession.map(_.turnovers).sum)
         val seconds = allPlayback.map(frame => frame.clock.minute * 60 + frame.clock.second.getOrElse(0))
         assert(seconds == (0 to 5400 by 5).toVector)
         val samples = allPlayback.flatMap(_.players.map(_.athleteId)).groupMapReduce(identity)(_ => 1)(_ + _)
@@ -335,6 +342,7 @@ object FootballBackendSmoke extends IOApp.Simple:
         services.matches.TimelineRegression.verify(firstDetail.frames.head, home, homeRoster.head.id)
         services.matches.DirectScoringRegression.verify(firstDetail.frames.head)
         services.matches.PassingRegression.verify(firstDetail.frames.head)
+        services.matches.PossessionRegression.verify(firstDetail.frames.head)
       }
       _ <- database.run(services.dressingroom.TacticalRegression.verify)
       _ <- verifyArchivedAnalysis(database, firstSnapshot, result)
@@ -432,6 +440,7 @@ object FootballBackendSmoke extends IOApp.Simple:
           assert(stats.recordedGoals == 1 && stats.recordedShots.contains(1) && stats.recoveries.isEmpty)
           assert(stats.assists.isEmpty && stats.keyPasses.isEmpty)
           assert(stats.passing.isEmpty)
+          assert(stats.passLosses.isEmpty && stats.interceptions.isEmpty)
           assert(stats.heatmap(5)(0) == 1 && stats.heatmap.map(_.sum).sum == 1)
           assert(summaryOnly == Right(Vector.empty))
           assert(partialStats.toOption.get.flatMap(_.recordedShots) == Vector(1))

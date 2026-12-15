@@ -3,7 +3,7 @@ package services.matches.routes
 import services.career.objects.apiTypes.WorldUpdate
 import services.matches.api.*
 import services.matches.objects.{Match, MatchFrame}
-import services.matches.objects.apiTypes.MatchPlayerAnalysis
+import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport}
 import services.system.api.APIRoute
 
 object MatchRoutes:
@@ -16,5 +16,6 @@ object MatchRoutes:
     APIRoute[ResolveMatchSummaryMessage, WorldUpdate],
     APIRoute[GetMatchMessage, Match],
     APIRoute[GetMatchPlaybackMessage, Vector[MatchFrame]],
+    APIRoute[GetMatchReportMessage, MatchReport],
     APIRoute[GetMatchAnalysisMessage, Vector[MatchPlayerAnalysis]]
   )

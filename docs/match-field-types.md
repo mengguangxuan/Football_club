@@ -24,6 +24,7 @@
 | 进球归属与直接创造机会的关系 | [scoring](../backend/src/main/scala/services/matches/objects/matchplay/scoring) | `Goal`、`GoalCredit`、`KeyPass`、`ScoringShot`、`Assist` |
 | 谁在场、使用哪套方案 | [lineup](../backend/src/main/scala/services/matches/objects/matchplay/lineup) | `Player`、`Lineup`、`MatchPlan`、`Substitution` |
 | 某一刻球和球员的状态 | [field](../backend/src/main/scala/services/matches/objects/matchplay/field) | `MatchFrame`、`PitchPoint`、`BallControl`、`PlayerMotion` |
+| 球队连续控球与运动战易主 | [possession](../backend/src/main/scala/services/matches/objects/matchplay/possession) | `TeamPossession`、`Turnover` |
 | 谁触球、怎样出球、谁夺回球权 | [ballplay](../backend/src/main/scala/services/matches/objects/matchplay/ballplay) | `Touch`、`Pass`、`Shot`、`Recovery` |
 | 裁判判罚与恢复比赛 | [officiating](../backend/src/main/scala/services/matches/objects/matchplay/officiating) | `Foul`、`CardShown`、`RestartTaken` |
 | 时间、记录顺序与回放读写 | [timeline](../backend/src/main/scala/services/matches/objects/matchplay/timeline) | `MatchClock`、`Timed`、`TimelineFact`、`TimelineFactCodec` |
@@ -197,7 +198,7 @@ GRF 的 `Foul` 带有处理状态，`RefereeBuffer` 可以包含尚未执行的�
 
 按记录顺序处理触球。五秒采样帧反映区间末尾的状态，在同一时刻的所有事实之后读取。接球队友可以直接射门，也可以连续触球后再射门。意向接球人只表示出球意图。实际接球由有意触球、直接射门或控球观测支持。出现其他人触球、意外折射、控制方改变、停赛或重新开球等证据时，结束当前关联。后一传取代前一传，补射单独判断。仅在得分队和进球人均与射门相符时建立直接得分关系。
 
-这个口径只统计有直接证据的关系。五秒采样之间无法保证观察到每次控球变化。发生折射后即使原射门者获记进球，也保留进球并排除直接助攻。旧存档缺少完整回放或阶段、控制信息时，相关统计显示未知。
+这个口径只统计有直接证据的关系。新版完整回放在五秒采样之间补存每个 GRF 观测步的控球和阶段。发生折射后即使原射门者获记进球，也保留进球并排除直接助攻。旧存档缺少完整回放或阶段、控制信息时，相关统计显示未知。
 
 ```scala
 final case class KeyPass(pass: Timed[Pass], shot: Timed[Shot])
@@ -256,7 +257,7 @@ def directAssist(
 | `OutOfPlay` | 观察到角球、球门球或界外球准备或执行，算未成功 |
 | `Interrupted` 或缺少结束项 | 犯规、进球、半场边界、中断或证据不足，仅计尝试次数 |
 
-五秒一次的回放帧可能遗漏短暂的控球和死球变化。此处统计已判定传球的成功率。后续若需要精确区分传球失误、拦截与带球失权，还需更完整的控球证据。
+旧回放五秒一次的采样可能遗漏短暂的控球和死球变化。此处统计已判定传球的成功率。新回放还可将传球结果与逐步控球记录组合，判断有明确证据的传球失权与拦截。
 
 ### 其他跨时刻关系
 
@@ -265,9 +266,11 @@ def directAssist(
 
 ## 4　从直接控制到连续回合
 
-`TeamPossession` 表达某队持续掌握球权的时间区间，包含球队、起止边界及相关事实。建议按左闭右开处理，进行中的回合允许缺结束时刻。球在飞行、对手发生一次意外折射、回放刚好切换采样区间，都不足以单独结束回合。确认对手控制、比赛中断或半场结束时关闭回合。暂时无法归属的争议球区间允许留空。
+[MatchSequence](../backend/src/main/scala/services/matches/utils/MatchSequence.scala) 按引擎步号合并时间线与控球观测。同一步先处理触球等记录，再读取步末观测。完整回放的 `MatchFrame.intermediate` 只保存前一帧之后、当前帧之前的 `ControlReading`，每项组合 `BallControl` 和 `PlayPhase`。连续数组的步号由当前帧步号倒推。空数组表示中间没有步，字段缺失表示未采集。关键帧不重复保存这些观测。
 
-`Turnover` 表达回合间的球权转换，分别保留前后球队、相关球员、地点和原因的证据。传球被截、带球被断、停球失误要有相应动作支持。死球交接和运动战易主分开查询。“随后被反击”或“导致射门”由后续事件及明确时间窗判定。
+[Possessions](../backend/src/main/scala/services/matches/utils/Possessions.scala) 从完整回放构造 `TeamPossession`。每段保留球队、起止步号、首位和最后一位确认控球的球员。区间左闭右开。同队传递、无人控制的飞行阶段或单纯折射延续原回合，直到确认对手控制、比赛中断或半场结束。开球前和恢复比赛后尚未确认控球方的时间留空。控球率为该队回合总步数占两队回合总步数之比。
+
+`Turnover` 组合首尾相接且属于不同球队的两个回合。死球和中场边界会留下间隔。仅当上一回合最后控球人传出球，且传球结果指向下一回合起始步和首位控球人时，才归属传球失权。再找到该对手在传出之后、确认控制之前或同一步的有意触球，才记一次拦截。带球被断、停球失误和反击仍待另行判定。引擎观测步内发生又消失的控制无法由步末观测还原。
 
 ## 5　用一次折射检验整个设计
 

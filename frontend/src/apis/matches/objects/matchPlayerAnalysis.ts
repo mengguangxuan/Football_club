@@ -18,5 +18,19 @@ export interface MatchPlayerAnalysis {
   assists: number | null
   passing: PlayerPassing | null
   recoveries: number | null
+  passLosses: number | null
+  interceptions: number | null
   heatmap: number[][]
+}
+
+export interface TeamPossessionStats {
+  teamId: string
+  periods: number
+  steps: number
+  turnovers: number
+}
+
+export interface MatchReport {
+  players: MatchPlayerAnalysis[]
+  possession: TeamPossessionStats[]
 }

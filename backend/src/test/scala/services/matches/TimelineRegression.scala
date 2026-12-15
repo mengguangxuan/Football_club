@@ -13,7 +13,7 @@ object TimelineRegression:
     val point = PitchPoint(12, 34)
     val clock = MatchClock(12, 1, Some(4))
     val oldFrame = frame.asJson.mapObject(_.remove("motion").remove("control").remove("phase")
-      .remove("engineStep").add("ball", point.asJson))
+      .remove("engineStep").remove("intermediate").add("ball", point.asJson))
     assert(oldFrame.as[MatchFrame] == Right(MatchFrame(frame.clock, frame.homePlan, frame.awayPlan,
       BallMotion(point, None, None, None), frame.players)))
     val oldPass = Json.obj("clock" -> clock.asJson, "action" -> Json.obj("Pass" -> Json.obj(
