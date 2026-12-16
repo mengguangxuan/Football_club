@@ -7,6 +7,18 @@ sbt run
 sbt "Test / runMain services.system.FootballBackendSmoke"
 ```
 
+## 分层测试
+
+[统一入口](../backend/src/test/scala/services/system/FootballBackendSmoke.scala)依次运行以下三层，任一层失败就停止。日常修改可单独运行前两层，均无需启动 GRF。
+
+| 层次 | 测试内容 | 运行命令 |
+| --- | --- | --- |
+| 单元 | 使用固定输入检查编解码、排赛与开赛条件、传球、助攻和控球关系，无需数据库 | `sbt "Test / runMain services.system.FootballUnitTests"` |
+| 集成 | 分别使用临时 SQLite 数据库验证更衣室反馈、旧存档分析和账号开局 | `sbt "Test / runMain services.system.FootballIntegrationTests"` |
+| 完整流程 | 前两层通过后，再验证生涯开局、训练、GRF 比赛、赛后数据、回放存储和跨赛季操作 | `sbt "Test / runMain services.system.FootballBackendSmoke"` |
+
+## 服务启动配置
+
 服务默认监听 `127.0.0.1:8080`。可以用 `sbt "run 8081"` 改端口，用环境变量 `FOOTBALL_DB_PATH` 指定 SQLite 文件。默认使用 `data/football.sqlite3`。账号各自持有一个单人生涯存档。俱乐部目录在启动时从 `club-catalog.json` 导入 SQLite，包含五大联赛各四家俱乐部。
 
 ## 服务边界

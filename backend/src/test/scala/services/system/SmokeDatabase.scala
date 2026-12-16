@@ -1,0 +1,18 @@
+package services.system
+
+import cats.effect.{IO, Resource}
+import java.nio.file.{Files, Path}
+import services.career.tables.WorldFrameTable.WorldFrameTableInitializer
+
+private[system] object SmokeDatabase:
+  def use(test: Database => IO[Unit]): IO[Unit] =
+    val databaseFile = Resource.make(IO.blocking {
+      // sbt may use a fresh class loader for each runMain in the same JVM.
+      Class.forName("org.sqlite.JDBC")
+      val target = Files.createDirectories(Path.of("target"))
+      Files.createTempFile(target, "football-smoke-", ".sqlite3")
+    })(path => IO.blocking(Files.deleteIfExists(path)).void)
+    databaseFile.use { path =>
+      val database = new Database(path)
+      database.initialize(WorldFrameTableInitializer.initialize) *> test(database)
+    }

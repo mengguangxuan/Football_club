@@ -12,13 +12,14 @@ import services.matches.objects.{DefensiveBlock, DefensiveInstructions, Detailed
 import services.squad.objects.{AthleteId, Coach, CoachAppointment, CoachControl, CoachId, TeamId}
 
 object TacticalRegression:
-  def verify(connection: Connection): IO[Unit] =
-    val legacy = decode[TeamInstructions](
-      """{"buildUp":"Wide","defence":"HighPress","transition":"Counter"}""")
-    val expected = TeamInstructions(
+  private val expected = TeamInstructions(
       PossessionInstructions(PassingStyle.Mixed, ProgressionFocus.Flanks),
       DefensiveInstructions(DefensiveBlock.High, PressingTrigger.OnReception),
       TransitionInstructions(OnRegain.Counter, OnLoss.Regroup))
+
+  def verifyCodecs(): Unit =
+    val legacy = decode[TeamInstructions](
+      """{"buildUp":"Wide","defence":"HighPress","transition":"Counter"}""")
     assert(legacy == Right(expected))
     assert(expected.asJson.as[TeamInstructions] == Right(expected))
     assert(decode[PositionInstruction]("""{"slotId":"rb","duty":"Cover"}""") ==
@@ -27,6 +28,8 @@ object TacticalRegression:
       """{"inPossession":null,"buildUp":"Wide","defence":"HighPress","transition":"Counter"}""").isLeft)
     val oldInstructions = expected.asJson.mapObject(_.remove("mentality").remove("width").remove("adaptToScore"))
     assert(oldInstructions.as[TeamInstructions] == Right(expected))
+
+  def verify(connection: Connection): IO[Unit] =
     verifyPlayingTimeConcerns(expected, connection)
 
   private def verifyPlayingTimeConcerns(instructions: TeamInstructions, connection: Connection): IO[Unit] =

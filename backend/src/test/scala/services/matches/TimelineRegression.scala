@@ -10,6 +10,7 @@ import services.squad.objects.{AthleteId, TeamId}
 
 object TimelineRegression:
   def verify(frame: MatchFrame, team: TeamId, athlete: AthleteId): Unit =
+    verifyLegacyFacts(team, athlete)
     val point = PitchPoint(12, 34)
     val clock = MatchClock(12, 1, Some(4))
     val oldFrame = frame.asJson.mapObject(_.remove("motion").remove("control").remove("phase")
@@ -42,3 +43,23 @@ object TimelineRegression:
     assert(BallContacts.shots(timeline) == Vector.fill(2)(Timed(clock, shot, Some(7))))
     assert(Json.fromString("Invalid").as[TouchKind].isLeft)
     assert(BallControl(None).asJson.as[BallControl] == Right(BallControl(None)))
+
+  private def verifyLegacyFacts(home: TeamId, player: AthleteId): Unit =
+    val teamOnly = Json.obj("teamId" -> home.asJson)
+    val withPlayer = teamOnly.mapObject(_.add("athleteId", player.asJson))
+    val target = ShotTarget(100, 51, 1.2)
+    val withTarget = withPlayer.mapObject(_.add("target", target.asJson))
+    val legacy: Vector[(Json, TimelineFact)] = Vector(
+      Json.obj("TeamGoal" -> teamOnly) -> Goal(home, None),
+      Json.obj("Goal" -> withPlayer) -> Goal(home, Some(GoalCredit.ScoredBy(player))),
+      Json.obj("Shot" -> withPlayer) -> Shot(Touch(player, None, TouchKind.Unverified), None),
+      Json.obj("Shoot" -> withTarget) -> Shot(Touch(player, None, TouchKind.Unverified), Some(target))
+    )
+    legacy.foreach { (old, expected) =>
+      assert(old.as[TimelineFact] == Right(expected))
+      val clock = MatchClock(5, 1)
+      assert(Json.obj("clock" -> clock.asJson, "action" -> old).as[Timed[TimelineFact]] == Right(Timed(clock, expected)))
+      val current = expected.asJson
+      assert(current.as[TimelineFact] == Right(expected))
+      assert(current.asObject.exists(fields => !fields.contains("TeamGoal") && !fields.contains("Shoot")))
+    }

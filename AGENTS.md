@@ -62,6 +62,8 @@
 
 ## 五、验证、提交与推送
 
+- **先测试小单元，再测试由它们组合成的大单元。** 先用最少的固定输入验证单条规则和类型编解码，再验证模块之间的协作，最后运行完整业务流程。小单元测试应能独立运行，不依赖大流程产生的数据。按测试对象和场景拆分文件，统一入口只负责组织执行顺序。
+
 - 在每次完成一项项目修改后，检查 `git diff` 和暂存范围，并运行与改动相关的验证。Scala 后端从 `backend/` 运行 `sbt compile` 和 `sbt "Test / runMain services.system.FootballBackendSmoke"`。前端从 `frontend/` 运行 `npm run build`，涉及交互时联调本机后端。仅修改文档时检查内容、路径和链接。
 - **每次完成修改后都要提交并推送到 GitHub。** 默认推送当前任务的提交到 `origin/main`。远端为 [mengguangxuan/Football_club](https://github.com/mengguangxuan/Football_club)。推送后确认远端提交与本地一致。远端有新的提交时先检查分歧，保留双方历史。
 - 提交只包含本次范围内的源码、测试、配置和文档。构建产物、缓存、编辑器本地配置、数据库、日志和凭据按 `.gitignore` 排除。遇到实际阻碍时，向用户说明本地提交和远端推送各自的状态。
