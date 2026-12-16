@@ -28,6 +28,26 @@ private[system] object MatchReportSmoke:
         assert(report.players == analysis && report.possession.map(_.teamId) == Vector(home, away))
         assert(report.possession.forall(t => t.periods > 0 && t.steps >= t.periods && t.turnovers <= t.periods))
         assert(report.possession.map(_.steps).sum <= allPlayback.last.engineStep.get)
+        assert(report.teams.map(_.teamId) == Vector(home, away))
+        report.teams.zip(report.possession).foreach { (team, possession) =>
+          val squad = analysis.filter(_.teamId == team.teamId)
+          val field = team.field.get
+          val p = field.passing.get
+          assert(team.halfTimeGoals.isDefined && team.defensiveLine.exists(x => x > 0 && x < 100))
+          assert(team.losses.exists(_.size == possession.turnovers))
+          assert(squad.flatMap(_.keeperDistribution).size == 1)
+          assert(squad.forall(p => p.keeperDistribution.forall(k => p.passing.exists(s =>
+            s.attempts == k.attempts && s.completed == k.completed))))
+          assert(team.highPress.isDefined && team.cornerSetups.isDefined)
+          assert(field.touches == squad.flatMap(_.field).map(_.touches).sum)
+          assert(field.fouls == squad.flatMap(_.field).map(_.fouls).sum)
+          assert(field.boxShots <= field.locatedShots && field.locatedShots == squad.flatMap(_.recordedShots).sum)
+          assert(p.defensive.attempts + p.middle.attempts + p.attacking.attempts == squad.flatMap(_.passing).map(_.attempts).sum)
+          assert(p.progressive <= p.forward && p.forward <= p.located && p.located <= squad.flatMap(_.passing).map(_.completed).sum)
+          assert(squad.forall(player => player.movement.exists(m => m.samples == player.heatmap.map(_.sum).sum &&
+            m.running.exists(_.metres >= 0)) && player.finalFitness == history.frames.last.state.athletes
+              .find(_.id == player.athleteId).map(_.condition.fitness)))
+        }
         assert(analysis.forall(p => p.passLosses.isDefined && p.interceptions.isDefined))
         assert(analysis.flatMap(_.interceptions).sum <= analysis.flatMap(_.passLosses).sum)
         assert(analysis.flatMap(_.passLosses).sum <= report.possession.map(_.turnovers).sum)

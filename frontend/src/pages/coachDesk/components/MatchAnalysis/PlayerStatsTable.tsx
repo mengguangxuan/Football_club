@@ -22,7 +22,7 @@ export function PlayerStatsTable({ players, roster, selectedId, totalGoals, sele
 
   return <div className="min-w-0">
     <div className="max-h-80 overflow-auto rounded-xl border border-line">
-      <table aria-label="球员数据" className="w-full min-w-[53rem] text-sm">
+      <table aria-label="球员数据" className="w-full min-w-[66rem] text-sm">
         <thead className="sticky top-0 z-10 bg-inset text-muted">
           <tr>
             <th scope="col" className="px-3 py-2.5 text-left">球员</th>
@@ -31,11 +31,13 @@ export function PlayerStatsTable({ players, roster, selectedId, totalGoals, sele
             <th scope="col" className="px-2 py-2.5 text-right">助攻</th>
             <th scope="col" className="px-2 py-2.5 text-right">关键传球</th>
             <th scope="col" className="px-2 py-2.5 text-right">射门</th>
+            <th scope="col" className="px-2 py-2.5 text-right">触球</th>
             <th scope="col" className="px-2 py-2.5 text-right">传球</th>
             <th scope="col" className="px-2 py-2.5 text-right">成功率</th>
             <th scope="col" className="px-3 py-2.5 text-right">夺回球权</th>
             <th scope="col" className="px-2 py-2.5 text-right">传球失权</th>
             <th scope="col" className="px-3 py-2.5 text-right">拦截</th>
+            <th scope="col" className="px-2 py-2.5 text-right">体能</th>
           </tr>
         </thead>
         <tbody>
@@ -55,6 +57,7 @@ export function PlayerStatsTable({ players, roster, selectedId, totalGoals, sele
               <td className="px-2 py-2 text-right tabular-nums">{metric(player.assists)}</td>
               <td className="px-2 py-2 text-right tabular-nums">{metric(player.keyPasses)}</td>
               <td className="px-2 py-2 text-right tabular-nums">{metric(player.recordedShots)}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{metric(player.field?.touches ?? null)}</td>
               <td className="px-2 py-2 text-right tabular-nums">{metric(passing?.attempts ?? null)}</td>
               <td className="px-2 py-2 text-right tabular-nums">
                 {passing && known > 0
@@ -64,6 +67,7 @@ export function PlayerStatsTable({ players, roster, selectedId, totalGoals, sele
               <td className="px-3 py-2 text-right tabular-nums">{metric(player.recoveries)}</td>
               <td className="px-2 py-2 text-right tabular-nums">{metric(player.passLosses)}</td>
               <td className="px-3 py-2 text-right tabular-nums">{metric(player.interceptions)}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{metric(player.finalFitness)}</td>
             </tr>
           })}
         </tbody>

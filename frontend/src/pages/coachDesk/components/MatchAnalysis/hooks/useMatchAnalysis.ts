@@ -1,3 +1,4 @@
+import type { AnalysisView } from '../AnalysisNavigation'
 import { useEffect, useState } from 'react'
 import { GetMatchReportApi } from '../../../../../apis/matches/GetMatchReportApi'
 import type { MatchReport } from '../../../../../apis/matches/objects/matchPlayerAnalysis'
@@ -10,6 +11,7 @@ type Load =
 
 export function useMatchAnalysis(worldId: string, matchId: string, teamId: string) {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
+  const [view, setView] = useState<AnalysisView>('赛后速览')
   const [attempt, setAttempt] = useState(0)
   const [side, setSide] = useState(teamId)
   const [athleteId, selectPlayer] = useState<string>()
@@ -40,5 +42,5 @@ export function useMatchAnalysis(worldId: string, matchId: string, teamId: strin
     setAttempt(value => value + 1)
   }
 
-  return { load, players, side, selected, selectTeam, selectPlayer, retry }
+  return { view, setView, load, players, side, selected, selectTeam, selectPlayer, retry }
 }

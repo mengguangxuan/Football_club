@@ -2,7 +2,7 @@ package services.matches.utils
 
 import scala.collection.mutable
 import services.matches.objects.{DetailedMatch, Goal, GoalCredit, Match, MatchFrame, MatchSimulation, Recovery, Timed, TimelineFact}
-import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport, TeamPossessionStats}
+import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport, TeamAnalysis, TeamPossessionStats}
 import services.squad.objects.{AthleteId, TeamId}
 
 private[matches] object MatchAnalysis:
@@ -37,6 +37,23 @@ private[matches] object MatchAnalysis:
     val assists = relations.assists.groupMapReduce(_.pass.fact.touch.by)(_ => 1)(_ + _)
     val complete = reliableFrames && detail.contactTrackingComplete.contains(true) && detail.shotTrackingComplete.contains(true)
 
+    val pitch = new PitchAnalysis(fixture, detail, playback, outcomes, reliableFrames, tracked)
+    val movement = new MovementAnalysis(detail, if completePlayback then playback else Vector.empty, tracked)
+    val impacts = Option.when(tracked)(TurnoverEffects.derive(changes, events, teams, pitch.locate, playback))
+    val goalsByTeam = detail.events.collect { case Timed(_, Goal(team, _), _) => team }
+    val breakIndex = detail.events.indexWhere(_.fact == services.matches.objects.HalfTime)
+    val summaries = Vector(fixture.home, fixture.away).map { team =>
+      val home = team == fixture.home
+      val ids = teams.collect { case (id, t) if t == team => id }.toSet
+      val expected = if home then detail.score.homeGoals else detail.score.awayGoals
+      val half = Option.when(breakIndex >= 0 && goalsByTeam.count(_ == team) == expected) {
+        detail.events.take(breakIndex).count(_.fact match
+          case Goal(t, _) => t == team
+          case _ => false)
+      }
+      TeamAnalysis(team, half, pitch.field(team, ids), pitch.corners(team), pitch.highPress(team, changes), movement.line(home),
+        pitch.regainPoints(team), impacts.map(_.filter(_.turnover.before.teamId == team)))
+    }
     val players = Vector(fixture.home, fixture.away).flatMap { team =>
       val teamGoals = if team == fixture.home then detail.score.homeGoals else detail.score.awayGoals
       val allGoalsCredited = detail.events.count {
@@ -54,11 +71,14 @@ private[matches] object MatchAnalysis:
           Option.when(recordsRecoveries)(recoveries.getOrElse(player, 0)),
           Option.when(tracked && allPasses)(changes.count(_.lostPass.exists(_.fact.touch.by == athlete))),
           Option.when(tracked && allPasses)(changes.count(_.interception.exists(_.fact.by == athlete))),
-          maps.getOrElse(athlete, Vector.empty))
+          maps.getOrElse(athlete, Vector.empty), pitch.field(team, Set(athlete)),
+          movement.movement(athlete, team == fixture.home), pitch.keeper(athlete, periods),
+          detail.participants.find(_.id == athlete).filter(_ => detail.simulation.contains(MatchSimulation.Grf) && detail.contactTrackingComplete.contains(true))
+            .map(a => MatchFitness.after(a.condition.fitness, appearance.started)))
       }
     }
 
-    MatchReport(players, possession)
+    MatchReport(players, possession, summaries)
 
   private def counts(events: Vector[Timed[TimelineFact]])(
     actor: PartialFunction[TimelineFact, (TeamId, AthleteId)]

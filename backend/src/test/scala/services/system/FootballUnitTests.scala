@@ -15,6 +15,7 @@ object FootballUnitTests extends IOApp.Simple:
       phase = Some(PlayPhase.OpenPlay), engineStep = Some(0))
     services.dressingroom.TacticalRegression.verifyCodecs()
     services.matches.FixtureRulesRegression.verify()
+    services.matches.FieldRegression.verify()
     TimelineRegression.verify(frame, home, player)
     PassingRegression.verify(frame)
     DirectScoringRegression.verify(frame)

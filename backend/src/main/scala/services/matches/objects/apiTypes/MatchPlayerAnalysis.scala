@@ -16,7 +16,11 @@ final case class MatchPlayerAnalysis(
   recoveries: Option[Int],
   passLosses: Option[Int],
   interceptions: Option[Int],
-  heatmap: Vector[Vector[Int]]
+  heatmap: Vector[Vector[Int]],
+  field: Option[FieldStats],
+  movement: Option[PlayerMovement],
+  keeperDistribution: Option[KeeperDistribution],
+  finalFitness: Option[Int]
 )
 
 object MatchPlayerAnalysis:

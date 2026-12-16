@@ -13,7 +13,7 @@ import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.matches.tables.MatchEngineStateTable.MatchEngineStateTable
 import services.matches.tables.MatchPlaybackTable.MatchPlaybackTable
 import services.dressingroom.api.{PrepareTeamRelationshipsMessage, ReviewMatchParticipationMessage}
-import services.matches.utils.{FixtureRules, GrfMatchEngine, MatchParticipation}
+import services.matches.utils.{FixtureRules, GrfMatchEngine, MatchFitness, MatchParticipation}
 import services.squad.objects.AthleteId
 import services.system.api.APIMessage
 
@@ -56,8 +56,8 @@ final case class AdvanceMatchMessage(
   private def applyFatigue(state: CareerState, played: Map[AthleteId, Player]): CareerState =
     state.copy(athletes = state.athletes.map { player =>
       played.get(player.id).fold(player) { appearance =>
-        val fatigue = if appearance.started then 12 else 7
-        player.copy(condition = player.condition.copy(fitness = (player.condition.fitness - fatigue).max(0)))
+        val remaining = MatchFitness.after(player.condition.fitness, appearance.started)
+        player.copy(condition = player.condition.copy(fitness = remaining))
       }
     })
 

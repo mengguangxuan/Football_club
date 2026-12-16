@@ -51,6 +51,7 @@ private[system] object ArchivedAnalysisRegression:
         _ <- IO {
           val stats = archive.toOption.flatMap(_.find(_.athleteId == scorer)).get
           assert(stats.recordedGoals == 1 && stats.recordedShots.contains(1) && stats.recoveries.isEmpty)
+          assert(stats.field.isEmpty && stats.movement.isEmpty && stats.finalFitness.isEmpty)
           assert(stats.assists.isEmpty && stats.keyPasses.isEmpty)
           assert(stats.passing.isEmpty)
           assert(stats.passLosses.isEmpty && stats.interceptions.isEmpty)
