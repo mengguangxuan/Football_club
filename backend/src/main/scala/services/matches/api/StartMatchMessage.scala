@@ -1,14 +1,16 @@
 package services.matches.api
 
+import cats.data.EitherT
 import cats.effect.IO
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent}
-import services.matches.objects.{MatchId, MatchSelection}
+import services.matches.objects.{DetailedMatch, MatchClock, MatchId, MatchResult, MatchSelection, MatchSimulation, MatchState}
 import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
-import services.matches.utils.MatchRules
+import services.squad.api.GetSquadAtMessage
+import services.matches.utils.{FixtureRules, LineupRules}
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.system.api.APIMessage
 
@@ -21,8 +23,22 @@ final case class StartMatchMessage(
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldFrameTable.writeSteps(connection, write, request) { state =>
-      MatchRules.start(connection, state, matchId, home, away)
-        .map(_.map(next => Vector(CareerChange(next, Vector(CareerEvent.MatchStarted(matchId))))))
+      (for
+        fixture <- EitherT.fromEither[IO](FixtureRules.ready(state, matchId))
+        homeRoster <- EitherT.liftF(GetSquadAtMessage(state, fixture.home, state.at).plan(connection))
+        awayRoster <- EitherT.liftF(GetSquadAtMessage(state, fixture.away, state.at).plan(connection))
+        clock = MatchClock(0, 0)
+        homePlan <- EitherT.fromEither[IO](LineupRules.validatePlan(state, fixture.home, clock, home, homeRoster))
+        awayPlan <- EitherT.fromEither[IO](LineupRules.validatePlan(state, fixture.away, clock, away, awayRoster))
+      yield
+        val plans = Vector(homePlan, awayPlan)
+        val registered = plans.flatMap(p => LineupRules.players(p.lineup)).toSet
+        val detail = DetailedMatch(clock, MatchResult(0, 0), plans,
+          state.athletes.filter(a => registered.contains(a.id)), Set.empty, 0, 0, Vector.empty, Vector.empty,
+          simulation = Some(MatchSimulation.Grf))
+        val next = FixtureRules.replace(state, fixture.copy(state = MatchState.Playing(detail)))
+        Vector(CareerChange(next, Vector(CareerEvent.MatchStarted(matchId))))
+      ).value
     }
 
 object StartMatchMessage:

@@ -23,6 +23,8 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 ## 详细比赛引擎
 
+比赛操作由 [matches/api](../backend/src/main/scala/services/matches/api) 中各消息的 `plan` 组织。例如，[开赛](../backend/src/main/scala/services/matches/api/StartMatchMessage.scala)读取双方名单、校验阵容并创建比赛状态，[推进](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala)调用 GRF、处理终场结算并保存回放。`FixtureRules` 和 `LineupRules` 提供赛程、阵容和换人校验等纯函数。
+
 新开球的详细比赛默认使用 Google Research Football（GRF）。Scala 在后台调用无界面的 Python 进程。GRF 使用双方的开球布阵和位置角色，由内置 AI 操控球员。部署和冒烟测试都需要可运行的 GRF 环境。
 
 将 [GRF 源码](https://github.com/google-research/football) 克隆到 `backend/football/`。已验证的上游提交为 `3d9e754720a95621bba6475c4d3b0d56fe919014`。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh`。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf`。

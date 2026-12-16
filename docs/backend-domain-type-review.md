@@ -16,13 +16,13 @@
 
 ## 1　报名、首发和实战出场出现分歧
 
-**可按代码推演的路径**　开球时 A 首发、B 替补。尚未推进至中场，在 0′ 换下 A、换上 B，此后不再换人。前端在 `Playing` 状态展示[临场换人](../frontend/src/pages/coachDesk/components/MatchCentre.tsx#L184)，[后端调整方案](../backend/src/main/scala/services/matches/utils/MatchRules.scala#L53)也允许在该时刻换人。
+**可按代码推演的路径**　开球时 A 首发、B 替补。尚未推进至中场，在 0′ 换下 A、换上 B，此后不再换人。前端在 `Playing` 状态展示[临场换人](../frontend/src/pages/coachDesk/components/MatchCentre.tsx#L184)，[后端调整方案](https://github.com/mengguangxuan/Football_club/blob/2bf0838240374847453994918ae25e9014e99ee9/backend/src/main/scala/services/matches/utils/MatchRules.scala#L53)也允许在该时刻换人。
 
 | 读取方 | 当前依据 | 对这场比赛的解释 |
 | --- | --- | --- |
-| [比赛启动与换人](../backend/src/main/scala/services/matches/utils/MatchRules.scala#L45) | 初始首发加历次换入，组成 `appearances` | A、B 都已出场，消耗一个换人名额 |
+| [比赛启动与换人](https://github.com/mengguangxuan/Football_club/blob/2bf0838240374847453994918ae25e9014e99ee9/backend/src/main/scala/services/matches/utils/MatchRules.scala#L45) | 初始首发加历次换入，组成 `appearances` | A、B 都已出场，消耗一个换人名额 |
 | [赛后分析](../backend/src/main/scala/services/matches/utils/MatchAnalysis.scala#L37) | 同队相邻方案的生效时间差 | A 为 0 秒，B 为 5400 秒 |
-| [体能结算](../backend/src/main/scala/services/matches/utils/MatchRules.scala#L116) | 最初两份方案的首发扣 12，其余出场者扣 7，最低为 0 | A 按首发扣 12，B 打完全场按替补扣 7 |
+| [体能结算](https://github.com/mengguangxuan/Football_club/blob/2bf0838240374847453994918ae25e9014e99ee9/backend/src/main/scala/services/matches/utils/MatchRules.scala#L116) | 最初两份方案的首发扣 12，其余出场者扣 7，最低为 0 | A 按首发扣 12，B 打完全场按替补扣 7 |
 | [出场诉求](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L55) | 初始替补与 `appearances` 之差，并检查原有不满者是否出场 | A 即使踢了 0 秒也满足清除原有出场不满的出场条件 |
 
 **建议先定一条产品规则。** 对新开比赛，首次推进前允许修正首发，第一次实际模拟时确定首发，修正不消耗换人名额。另一种可行选择是开球即锁定首发，至中场才开放换人。两种做法都要让前端与 API 一致，保留旧存档的已生效方案。
@@ -57,7 +57,7 @@
 
 建议让具体领域函数依赖各自需要的窄类型，统一的时间线仍可保留在展示和存储边界。把 `MatchEvent` 换成 `Timed[A]` 只能表达“带时间”，无法单独解决下列引用问题。
 
-**现有反例**　[一次换人](../backend/src/main/scala/services/matches/utils/MatchRules.scala#L76)将 `Substitution` 和 `PlanApplied` 放在同一个 `MatchClock` 上。两条记录可按向量顺序显示，但时钟三字段合起来也不能唯一定位一条记录。[GRF 接入](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L77)还会把多步动作归到同一个五秒采样点。需要关联传球与射门时，建议按比赛和稳定追加序号引用，保留原始发生顺序。旧记录可用未筛选的完整列表位置定位，不能据此补造精确触球时刻。
+**现有反例**　[一次换人](https://github.com/mengguangxuan/Football_club/blob/2bf0838240374847453994918ae25e9014e99ee9/backend/src/main/scala/services/matches/utils/MatchRules.scala#L76)将 `Substitution` 和 `PlanApplied` 放在同一个 `MatchClock` 上。两条记录可按向量顺序显示，但时钟三字段合起来也不能唯一定位一条记录。[GRF 接入](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L77)还会把多步动作归到同一个五秒采样点。需要关联传球与射门时，建议按比赛和稳定追加序号引用，保留原始发生顺序。旧记录可用未筛选的完整列表位置定位，不能据此补造精确触球时刻。
 
 ### 统计中“零次”的含义
 

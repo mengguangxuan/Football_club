@@ -6,10 +6,10 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent, SeasonId}
-import services.matches.objects.MatchId
+import services.matches.objects.{Match, MatchId, MatchState}
 import services.squad.objects.TeamId
 import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
-import services.matches.utils.MatchRules
+import services.matches.utils.FixtureRules
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.system.api.APIMessage
 
@@ -24,8 +24,11 @@ final case class ScheduleMatchMessage(
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldFrameTable.write(connection, write, request) { state =>
-      MatchRules.scheduleMatch(state, matchId, seasonId, home, away, kickoff)
-        .map(next => CareerChange(next, Vector(CareerEvent.MatchScheduled(matchId))))
+      val fixture = Match(matchId, seasonId, home, away, kickoff, MatchState.Scheduled)
+      FixtureRules.validateSchedule(state, fixture).map { _ =>
+        val next = state.copy(matches = state.matches :+ fixture)
+        CareerChange(next, Vector(CareerEvent.MatchScheduled(matchId)))
+      }
     }
 
 object ScheduleMatchMessage:

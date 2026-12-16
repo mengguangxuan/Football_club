@@ -1,17 +1,20 @@
 package services.matches.api
 
+import cats.data.EitherT
 import cats.effect.IO
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
-import services.career.objects.CareerError
-import services.matches.objects.MatchId
+import services.career.objects.{CareerError, CareerEvent, CareerState}
+import services.matches.objects.{MatchId, MatchSimulation, MatchState, Player}
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.matches.tables.MatchEngineStateTable.MatchEngineStateTable
 import services.matches.tables.MatchPlaybackTable.MatchPlaybackTable
-import services.matches.utils.MatchRules
+import services.dressingroom.api.{PrepareTeamRelationshipsMessage, ReviewMatchParticipationMessage}
+import services.matches.utils.{FixtureRules, GrfMatchEngine, MatchParticipation}
+import services.squad.objects.AthleteId
 import services.system.api.APIMessage
 
 final case class AdvanceMatchMessage(
@@ -21,16 +24,42 @@ final case class AdvanceMatchMessage(
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldFrameTable.writeChanges(connection, write, request) { state =>
-      MatchEngineStateTable.read(connection, write.worldId, matchId).flatMap { snapshot =>
-        MatchRules.advance(connection, state, matchId, snapshot).map(_.map { (step, playback, saved) =>
-          Vector(step) -> (playback -> saved)
-        })
-      }
+      (for
+        snapshot <- EitherT.liftF[IO, CareerError, Option[String]](MatchEngineStateTable.read(connection, write.worldId, matchId))
+        fixture <- EitherT.fromEither[IO](FixtureRules.find(state, matchId))
+        detail <- EitherT.fromEither[IO](FixtureRules.current(fixture))
+        _ <- EitherT.cond[IO](detail.simulation.contains(MatchSimulation.Grf), (),
+          CareerError.InvalidState("这场比赛使用了已停用的本地引擎，已记录的比分和回放仍可查看。"))
+        teams = Vector(fixture.home, fixture.away)
+        prepared <- EitherT.liftF(PrepareTeamRelationshipsMessage(state, teams).plan(connection))
+        result <- EitherT(GrfMatchEngine.advance(prepared.seed, fixture, detail, snapshot))
+        (stepped, playback, saved) = result
+        played = teams.flatMap(team => MatchParticipation.players(matchId, stepped, team))
+          .filter(_.playedSeconds > 0).map(player => player.athleteId -> player).toMap
+        recorded = stepped.copy(appearances = played.keySet)
+        finished = recorded.clock.minute >= 90
+        next = if finished then MatchState.Finished(recorded.score, Some(recorded)) else MatchState.Playing(recorded)
+        settled = fixture.copy(state = next)
+        updated = FixtureRules.replace(prepared, settled)
+        after = if finished then applyFatigue(updated, played) else updated
+        review <- EitherT.liftF(ReviewMatchParticipationMessage(state, after, settled).plan(connection))
+      yield
+        val event = if finished then CareerEvent.MatchFinished(matchId) else CareerEvent.MatchChanged(matchId)
+        Vector(review.copy(events = event +: review.events)) -> (playback -> saved)
+      ).value
     } { (revision, extra) =>
       val (playback, snapshot) = extra
       MatchPlaybackTable.append(connection, write.worldId, matchId, revision, playback) *>
         MatchEngineStateTable.save(connection, write.worldId, matchId, snapshot)
     }
+
+  private def applyFatigue(state: CareerState, played: Map[AthleteId, Player]): CareerState =
+    state.copy(athletes = state.athletes.map { player =>
+      played.get(player.id).fold(player) { appearance =>
+        val fatigue = if appearance.started then 12 else 7
+        player.copy(condition = player.condition.copy(fitness = (player.condition.fitness - fatigue).max(0)))
+      }
+    })
 
 object AdvanceMatchMessage:
   given Encoder[AdvanceMatchMessage] = deriveEncoder

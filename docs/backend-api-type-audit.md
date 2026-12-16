@@ -49,6 +49,6 @@
 | `AthleteTrait` | 当前决策逻辑未读取球员特征，在本地审查过的存档中该列表也为空。可等个人风格参与模拟时再明确字段和行为，处理旧存档时保留读取兼容。 [球员资料](../backend/src/main/scala/services/squad/objects/athlete/AthleteProfile.scala) |
 | `CareerTimeline`、`MatchSelection` 和 `ImportedOpening` | 核对放置位置。`CareerTimeline` 是分页查询结果，`MatchSelection` 是提交的名单及战术版本，`ImportedOpening` 是导入文件和开局表的载荷。可按各自边界放置。 [历史查询](../backend/src/main/scala/services/career/api/GetWorldHistoryMessage.scala) · [阵容选择](../backend/src/main/scala/services/matches/objects/matchplay/lineup/MatchSelection.scala) · [开局载荷](../backend/src/main/scala/services/career/objects/career/ImportedOpening.scala) |
 | `AccountCredentials` | 这份内部记录供账号验证和表读写使用，可以限制到账号服务并移除未用到的 JSON 编解码器。 [凭据记录](../backend/src/main/scala/services/accounts/objects/AccountCredentials.scala) |
-| `Finished.result` 和 `DetailedMatch.score` | 详细比赛结束时，同一个比分同时保存在两个字段里。后续可统一比分来源，覆盖摘要赛果、详细赛果、积分榜和旧存档读取。 [终场结算](../backend/src/main/scala/services/matches/utils/MatchRules.scala) |
+| `Finished.result` 和 `DetailedMatch.score` | 详细比赛结束时，同一个比分同时保存在两个字段里。后续可统一比分来源，覆盖摘要赛果、详细赛果、积分榜和旧存档读取。 [终场结算](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala) |
 
 第一批比赛类型精简已在 `2d173c0` 完成。旧引擎的 `MatchField` 和 `MatchBall` 已移除，回放读取 `MatchFrame`。新代码统一使用 `Goal` 和 `Shot`，旧事件在后端 JSON 解码时转换，HTTP 响应输出统一格式。阵容导入记录已在 `5686eed` 收到 `apiTypes/SquadImport`。 [比赛事件](../backend/src/main/scala/services/matches/objects/matchplay/timeline/TimelineFact.scala) · [导入格式](../backend/src/main/scala/services/squad/objects/apiTypes/SquadImport.scala)
