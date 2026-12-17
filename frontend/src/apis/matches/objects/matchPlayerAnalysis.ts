@@ -1,4 +1,5 @@
-import type { PitchPoint, MatchClock } from './match'
+import type { PitchPoint } from './match'
+import type { TurnoverImpact } from './matchRelations'
 
 export interface PlayerPassing {
   attempts: number
@@ -59,20 +60,14 @@ export interface PlayerMovement {
     accelerations: number; decelerations: number
   }
 }
-export interface TurnoverImpact {
-  turnover: {
-    before: { lastController: string }
-    after: { firstController: string; startStep: number }
-    lostPass: { clock: MatchClock } | null
-  }
-  afterCarry: boolean | null
-  at: PitchPoint | null
-  shots: { clock: MatchClock; engineStep: number }[]
-  goal: { clock: MatchClock } | null
-}
 export interface TeamAnalysis {
   teamId: string; halfTimeGoals: number | null; field: FieldStats | null
   cornerSetups: number | null; defensiveLine: number | null
   highPress: { opponentPasses: number; interceptions: number; fouls: number } | null
   recoveries: PitchPoint[] | null; losses: TurnoverImpact[] | null
+}
+
+export interface PlayerDistribution { athleteId: string; teamId: string; passing: PlayerPassing | null }
+export interface PlayerTracking {
+  athleteId: string; teamId: string; movement: PlayerMovement | null; heatmap: number[][]
 }

@@ -12,7 +12,7 @@ import services.system.api.APIMessage
 final case class GetMatchAnalysisMessage(worldId: CareerId, matchId: MatchId)
   extends APIMessage[Either[CareerError, Vector[MatchPlayerAnalysis]]]:
   override def plan(connection: Connection): IO[Either[CareerError, Vector[MatchPlayerAnalysis]]] =
-    GetMatchReportMessage(worldId, matchId).plan(connection).map(_.map(_.players))
+    GetPlayerMatchStatsMessage(worldId, matchId).plan(connection)
 
 object GetMatchAnalysisMessage:
   given Encoder[GetMatchAnalysisMessage] = deriveEncoder

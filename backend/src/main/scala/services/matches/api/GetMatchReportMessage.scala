@@ -4,26 +4,27 @@ import cats.effect.IO
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import java.sql.Connection
-import services.career.objects.{CareerError, CareerId}
-import services.matches.objects.{MatchId, MatchState}
-import services.matches.objects.apiTypes.MatchReport
-import services.matches.tables.MatchPlaybackTable.MatchPlaybackTable
-import services.matches.utils.MatchAnalysis
-import services.system.api.APIMessage
+import services.career.objects.CareerId
+import services.matches.objects.*
+import services.matches.utils.RecordedMatch
+import services.matches.objects.apiTypes.{MatchReport, TeamPossessionStats}
 
-final case class GetMatchReportMessage(worldId: CareerId, matchId: MatchId)
-  extends APIMessage[Either[CareerError, MatchReport]]:
-  override def plan(connection: Connection): IO[Either[CareerError, MatchReport]] =
-    GetMatchMessage(worldId, matchId, None).plan(connection).flatMap {
-      case Left(error) => IO.pure(Left(error))
-      case Right(fixture) => fixture.state match
-        case MatchState.Finished(_, Some(detail)) =>
-          MatchPlaybackTable.read(connection, worldId, matchId, 0, detail.clock.minute).map { playback =>
-            Right(MatchAnalysis.report(fixture, detail, playback))
-          }
-        case MatchState.Finished(_, None) => IO.pure(Right(MatchReport(Vector.empty, Vector.empty)))
-        case _ => IO.pure(Left(CareerError.InvalidState("比赛结束后才能查看赛后分析。")))
-    }
+final case class GetMatchReportMessage(worldId: CareerId, matchId: MatchId) extends MatchQuery[MatchReport]:
+  override protected def summaryOnly: MatchReport = MatchReport(Vector.empty, Vector.empty)
+
+  private[matches] override def plan(connection: Connection, recording: RecordedMatch): IO[MatchReport] =
+    for
+      players <- GetPlayerMatchStatsMessage(worldId, matchId).plan(connection, recording)
+      teams <- GetTeamMatchStatsMessage(worldId, matchId).plan(connection, recording)
+      periods <- GetPossessionsMessage(worldId, matchId).plan(connection, recording)
+    yield
+      val possession = teams.flatMap { team =>
+        team.losses.map { losses =>
+          val owned = periods.filter(_.teamId == team.teamId)
+          TeamPossessionStats(team.teamId, owned.size, owned.map(p => p.endStep - p.startStep).sum, losses.size)
+        }
+      }
+      MatchReport(players, possession, teams)
 
 object GetMatchReportMessage:
   given Encoder[GetMatchReportMessage] = deriveEncoder

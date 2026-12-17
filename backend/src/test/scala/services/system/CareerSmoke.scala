@@ -39,6 +39,7 @@ private[system] object CareerSmoke:
         ScheduleMatchMessage(write(saved, "fixture"), fixture, season, home, away, kickoff))
       analysisRequest = GetMatchAnalysisMessage(world, fixture)
       _ <- reject("getmatchanalysis", analysisRequest, 409)
+      _ <- reject("getpassoutcomes", GetPassOutcomesMessage(world, fixture), 409)
       _ <- reject("getmatchanalysis", analysisRequest.copy(matchId = MatchId("missing")), 404)
     yield scheduled
 

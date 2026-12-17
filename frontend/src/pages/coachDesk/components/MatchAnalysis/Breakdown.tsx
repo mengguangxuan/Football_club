@@ -1,4 +1,5 @@
-import type { FieldStats, MatchPlayerAnalysis, TurnoverImpact } from '../../../../apis/matches/objects/matchPlayerAnalysis'
+import type { TurnoverImpact } from '../../../../apis/matches/objects/matchRelations'
+import type { FieldStats, MatchPlayerAnalysis } from '../../../../apis/matches/objects/matchPlayerAnalysis'
 import { lossZone, quickShot, rate, ratio, territory } from './metrics'
 
 type Value = string | number | null | undefined

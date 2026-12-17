@@ -21,7 +21,7 @@
 | 读取方 | 当前依据 | 对这场比赛的解释 |
 | --- | --- | --- |
 | [比赛启动与换人](https://github.com/mengguangxuan/Football_club/blob/2bf0838240374847453994918ae25e9014e99ee9/backend/src/main/scala/services/matches/utils/MatchRules.scala#L45) | 初始首发加历次换入，组成 `appearances` | A、B 都已出场，消耗一个换人名额 |
-| [赛后分析](../backend/src/main/scala/services/matches/utils/MatchAnalysis.scala#L37) | 同队相邻方案的生效时间差 | A 为 0 秒，B 为 5400 秒 |
+| [赛后分析](https://github.com/mengguangxuan/Football_club/blob/2bf0838240374847453994918ae25e9014e99ee9/backend/src/main/scala/services/matches/utils/MatchAnalysis.scala#L37) | 同队相邻方案的生效时间差 | A 为 0 秒，B 为 5400 秒 |
 | [体能结算](https://github.com/mengguangxuan/Football_club/blob/2bf0838240374847453994918ae25e9014e99ee9/backend/src/main/scala/services/matches/utils/MatchRules.scala#L116) | 最初两份方案的首发扣 12，其余出场者扣 7，最低为 0 | A 按首发扣 12，B 打完全场按替补扣 7 |
 | [出场诉求](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L55) | 初始替补与 `appearances` 之差，并检查原有不满者是否出场 | A 即使踢了 0 秒也满足清除原有出场不满的出场条件 |
 
@@ -61,7 +61,7 @@
 
 ### 统计中“零次”的含义
 
-[MatchAnalysis](../backend/src/main/scala/services/matches/utils/MatchAnalysis.scala#L13) 分别依赖进球归属、`shotTrackingComplete`、模拟器类型和已有事件推断可用性。旧比赛存在一次射门时，会推定其余人未射门。[前端](../frontend/src/pages/coachDesk/components/MatchAnalysis/PlayerStatsTable.tsx#L21)还要用球队总进球减去已归属进球，才知道个人零值能否显示。
+[MatchAnalysis](https://github.com/mengguangxuan/Football_club/blob/2bf0838240374847453994918ae25e9014e99ee9/backend/src/main/scala/services/matches/utils/MatchAnalysis.scala#L13) 分别依赖进球归属、`shotTrackingComplete`、模拟器类型和已有事件推断可用性。旧比赛存在一次射门时，会推定其余人未射门。[前端](../frontend/src/pages/coachDesk/components/MatchAnalysis/PlayerStatsTable.tsx#L21)还要用球队总进球减去已归属进球，才知道个人零值能否显示。
 
 建议按指标返回记录范围与已知次数，区分未记录、部分记录、完整记录。球队比分确定和个人进球归属完整是两个条件。保留已有采集声明，避免为每一项新统计都在 `DetailedMatch` 增加一个独立布尔字段。验证完整零次、仅部分时间有采集、全部进球未署名、旧数据只出现一次射门四种输入。
 

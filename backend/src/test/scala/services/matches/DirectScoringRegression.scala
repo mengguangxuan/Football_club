@@ -1,11 +1,15 @@
 package services.matches
 
 import services.matches.objects.*
-import services.matches.utils.{DirectScoring, MatchAnalysis}
+import cats.effect.IO
+import java.sql.Connection
+import services.career.objects.CareerId
+import services.matches.api.{GetMatchReportMessage, MatchQuery}
+import services.matches.utils.DirectScoring
 import services.squad.objects.{AthleteId, TeamId}
 
 object DirectScoringRegression:
-  def verifyCounts(fixture: Match, detail: DetailedMatch): Unit =
+  def verifyCounts(fixture: Match, detail: DetailedMatch, connection: Connection): IO[Unit] =
     val team = fixture.home
     val starters = detail.plans.find(_.teamId == team).get.lineup.starters
     val passer = starters(0).athleteId
@@ -18,20 +22,26 @@ object DirectScoringRegression:
     val sample = detail.copy(clock = MatchClock(0, 3, Some(10)), events = events, score = MatchResult(1, 0))
     val playback = Vector(0, 5, 10).map(second => detail.frames.head.copy(
       clock = MatchClock(0, 0, Some(second)), phase = Some(PlayPhase.OpenPlay), control = Some(BallControl(None))))
-    val report = MatchAnalysis.report(fixture, sample, playback)
-    val players = report.players
-    assert(report.possession.isEmpty && players.forall(p => p.passLosses.isEmpty && p.interceptions.isEmpty))
-    val creator = players.find(_.athleteId == passer).get
-    assert(creator.keyPasses.contains(1) && creator.assists.contains(1))
-    assert(creator.passing.exists(p => p.completed == 1 && p.connections.map(_.receiver) == Vector(shooter)))
-    assert(players.filterNot(_.athleteId == passer).forall(_.passing.exists(_.attempts == 0)))
-    assert(players.filterNot(_.athleteId == passer).forall(p => p.keyPasses.contains(0) && p.assists.contains(0)))
-    val partial = MatchAnalysis.report(fixture, sample.copy(contactTrackingComplete = None), playback).players
-    assert(partial.flatMap(_.keyPasses) == Vector(1) && partial.flatMap(_.assists) == Vector(1))
-    assert(partial.flatMap(_.passing).map(_.attempts) == Vector(1))
-    val incomplete = MatchAnalysis.report(fixture, sample, playback.tail)
-    assert(incomplete.possession.isEmpty)
-    assert(incomplete.players.forall(p => p.passing.isEmpty && p.keyPasses.isEmpty && p.assists.isEmpty))
+    val query = GetMatchReportMessage(CareerId("direct-scoring"), fixture.id)
+    def analyze(d: DetailedMatch, frames: Vector[MatchFrame]) =
+      MatchQuery.recording(connection, fixture, d, frames).flatMap(play => query.plan(connection, play))
+    for
+      report <- analyze(sample, playback)
+      partialReport <- analyze(sample.copy(contactTrackingComplete = None), playback)
+      incomplete <- analyze(sample, playback.tail)
+    yield
+      val players = report.players
+      assert(report.possession.isEmpty && players.forall(p => p.passLosses.isEmpty && p.interceptions.isEmpty))
+      val creator = players.find(_.athleteId == passer).get
+      assert(creator.keyPasses.contains(1) && creator.assists.contains(1))
+      assert(creator.passing.exists(p => p.completed == 1 && p.connections.map(_.receiver) == Vector(shooter)))
+      assert(players.filterNot(_.athleteId == passer).forall(_.passing.exists(_.attempts == 0)))
+      assert(players.filterNot(_.athleteId == passer).forall(p => p.keyPasses.contains(0) && p.assists.contains(0)))
+      val partial = partialReport.players
+      assert(partial.flatMap(_.keyPasses) == Vector(1) && partial.flatMap(_.assists) == Vector(1))
+      assert(partial.flatMap(_.passing).map(_.attempts) == Vector(1))
+      assert(incomplete.possession.isEmpty)
+      assert(incomplete.players.forall(p => p.passing.isEmpty && p.keyPasses.isEmpty && p.assists.isEmpty))
 
   def verify(frame: MatchFrame): Unit =
     val a = AthleteId("passer")

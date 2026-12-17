@@ -69,7 +69,13 @@ sbt run
 | 调整球员归属、教练任职，记录一次谈话 | `TransferAthleteMessage`、`AppointCoachMessage`、`RecordConversationMessage` |
 | 查询近期球员行动 | `GetAthleteActionsMessage` |
 | 查询当前状态、历史帧、比赛回放和积分 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage` |
-| 查询完赛球员统计与活动热图 | `GetMatchAnalysisMessage` |
+| 传球结局、得分关系 | `GetPassOutcomesMessage`、`GetScoringRelationsMessage` |
+| 控球回合、失权及其后果 | `GetPossessionsMessage`、`GetTurnoversMessage` |
+| 跑动与热图、传球网络 | `GetPlayerMovementMessage`、`GetPassingNetworkMessage` |
+| 球员统计、球队统计 | `GetPlayerMatchStatsMessage`、`GetTeamMatchStatsMessage` |
+| 综合报告、兼容旧版球员统计 | `GetMatchReportMessage`、`GetMatchAnalysisMessage` |
+
+各查询的筛选字段、响应类型及调用关系见[赛后查询分层](match-statistics.md#赛后查询分层)。
 
 `POST /api/getmatchreport` 接收 `worldId`、`matchId`，一次返回球员统计 `players`、按主客队排列的控球 `possession` 和球队分析 `teams`。区域、接球位置、门将组织、失权后果和运动采样见[赛后统计口径](match-statistics.md)。每队返回控球回合数 `periods`、回合累计引擎步数 `steps` 和运动战失权次数 `turnovers`。缺少连续控球观测时 `possession` 为空数组。球员的 `passLosses` 和 `interceptions` 还要求全场采集触球，否则返回 `null`。详见[判定规则](match-field-types.md#4从直接控制到连续回合)。
 

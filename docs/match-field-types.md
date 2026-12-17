@@ -41,7 +41,7 @@
 | 2　动作与判罚 | 谁实际做了什么？ | 现有传球、射门、进球、换人等记录 | `Touch`、`Pass`、`Shot`、`Foul` 等独立类型 | 发生时记录 |
 | 3　关系与结果 | 谁能到球？传球到哪儿结束？ | 具体事实、身份、向量 | `KeyPass`、`ScoringShot`、`Assist` 等 | 按问题推导 |
 | 4　连续过程 | 哪段时间由谁控制，怎样易主？ | 方案、帧、事件 | `TeamPossession`、`Turnover` | 按时间组织证据 |
-| 5　统计视图 | 怎样从一次统计回到原始动作？ | `MatchAnalysis`、`MatchPlayerAnalysis` | 按实际查询扩展 | 查询时汇总 |
+| 5　统计视图 | 怎样从一次统计回到原始动作？ | `GetPlayerMatchStatsMessage`、`MatchPlayerAnalysis` | 按实际查询扩展 | 查询时汇总 |
 
 **另有一条决策路径**，从观察到认知、意图、执行，最终产生新状态。当前由 GRF 负责。分析可以读取其中有证据的部分，无需先在 Scala 重写球员 AI。
 
@@ -292,7 +292,7 @@ A、B、C 是队友，D 是对手。下表是评审用例。假设这段时间�
 
 若③改为 D 控制球再被 C 抢回，两次控制转换会把原进攻切成多个回合。若只有①和④附近的五秒采样，两种过程都可能发生。此时应标示证据缺口，不能补造中间过程。
 
-[MatchAnalysis](../backend/src/main/scala/services/matches/utils/MatchAnalysis.scala) 负责按口径聚合，[MatchPlayerAnalysis](../backend/src/main/scala/services/matches/objects/apiTypes/MatchPlayerAnalysis.scala) 负责传输球员统计。完整采集下的零次、部分采集下的已记录次数和从未采集要能区分。换一套统计规则后应能用同一批事实重新计算。
+[球员统计查询](../backend/src/main/scala/services/matches/api/analysis/GetPlayerMatchStatsMessage.scala) 组合进球关系、传球网络、控球与跑动结果，[MatchPlayerAnalysis](../backend/src/main/scala/services/matches/objects/apiTypes/MatchPlayerAnalysis.scala) 负责传输球员统计。完整采集下的零次、部分采集下的已记录次数和从未采集要能区分。换一套统计规则后应能用同一批事实重新计算。
 
 ## GRF 对照与实施边界
 

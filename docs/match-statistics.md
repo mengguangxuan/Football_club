@@ -6,6 +6,27 @@
 
 `getmatchreport` 返回球员 `players`、双方控球 `possession` 和主客队顺序的 `teams`。`getmatchanalysis` 沿用球员数组。球员和球队共用 `field`。可累加项目按球队汇总，比率先合计分子、分母再相除。无法判定时返回空值，旧存档可能只保存部分事件。半场进球按 `HalfTime` 之前的事件统计，并要求全场进球数与赛果一致。
 
+## 赛后查询分层
+
+前端分析页用一次 `getmatchreport` 取得整份报告。只展示一类数据时，可用 [前端 API](../frontend/src/apis/matches) 单独查询。以下接口均通过 `POST /api/<接口名>` 调用，请求携带当前生涯的 `worldId` 和 `matchId`，沿用生涯权限检查。
+
+| 接口名 | 可选筛选 | 返回内容 |
+| --- | --- | --- |
+| `getpassoutcomes` | `athleteId` 传球人 | 每次传球及其结局，未确定时 `end` 为空值 |
+| `getscoringrelations` | 全场 | `keyPasses`、`scoringShots`、`assists`，均保留关联动作与时钟 |
+| `getpossessions` | `teamId` 控球队 | 连续控球区间及首末控球人 |
+| `getturnovers` | `teamId` 失权队 | 失权前后回合、传球与拦截证据、随后射门和进球 |
+| `getplayermovement` | `athleteId` | 出场球员的跑动、平均站位和热图 |
+| `getpassingnetwork` | `athleteId` 传球人 | 每名传球人的统计和实际接球队友分布 |
+| `getplayermatchstats` | `athleteId` | 与报告 `players` 一致的球员统计 |
+| `getteammatchstats` | `teamId` | 与报告 `teams` 一致的球队统计 |
+
+除得分关系外均返回数组。省略筛选字段时返回全场，指定对象未出场或不属于该场时返回空数组。先判断实际传球、回合和对方行动，再按对象筛选。未完赛返回 409，找不到比赛返回 404。简略结算返回空集合。关系查询只列可确认的记录，空集合不能证明旧存档中的次数为零。需要判断采集完整性时参照比赛详情中的采集标记和报告中的可空统计字段。
+
+[MatchQuery](../backend/src/main/scala/services/matches/api/analysis/MatchQuery.scala) 的公开 `plan(connection)` 读取比赛、检查状态并加载回放。服务内部的 `plan(connection, recording)` 复用同一份只读记录。出场名单、传球结局、控球回合、易主和位置索引在一次请求内按需计算，跨请求不共享。独立调用多个 HTTP 接口会分别读取存档。
+
+[综合报告](../backend/src/main/scala/services/matches/api/GetMatchReportMessage.scala) 组合球员统计、球队统计和控球回合。球员统计使用得分关系、传球网络、控球回合和跑动查询，球队统计使用失权查询。旧 `getmatchanalysis` 直接调用球员统计，继续返回原来的数组。
+
 ## 空间和传球
 
 - 主队向右，客队将两轴同时反转后再判定方向。图上保留实际坐标。GRF 的球场半长、半宽为 55、36 米，显示坐标的单位分别为 1.088、0.70224 米。禁区从球门线向内 16.5 米，半宽 20.15 米。

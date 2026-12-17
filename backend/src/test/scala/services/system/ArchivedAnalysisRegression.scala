@@ -5,7 +5,7 @@ import services.career.objects.{CareerId, CareerSnapshot, CareerState}
 import services.career.objects.apiTypes.WorldUpdate
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.matches.objects.*
-import services.matches.api.GetMatchAnalysisMessage
+import services.matches.api.{GetMatchAnalysisMessage, GetScoringRelationsMessage, GetTeamMatchStatsMessage}
 import SmokeData.*
 
 private[system] object ArchivedAnalysisRegression:
@@ -18,7 +18,6 @@ private[system] object ArchivedAnalysisRegression:
     val detail = DetailedMatch(MatchClock(90, 0), MatchResult(0, 0), plans, athletes, positions.map(_.athleteId).toSet,
       0, 0, Vector.empty, Vector(frame), Some(MatchSimulation.Grf), Some(true), Some(true))
     val finished = Match(fixture, season, home, away, kickoff, MatchState.Finished(detail.score, Some(detail)))
-    services.matches.DirectScoringRegression.verifyCounts(finished, detail)
     val worldId = CareerId("archived-analysis")
     val scorer = detail.plans.head.lineup.starters.head.athleteId
     val goal = MatchResult(1, 0)
@@ -42,8 +41,11 @@ private[system] object ArchivedAnalysisRegression:
     val snapshot = CareerSnapshot(0, Vector.empty, state)
     database.run { connection =>
       for
+        _ <- services.matches.DirectScoringRegression.verifyCounts(finished, detail, connection)
         _ <- WorldFrameTable.append(connection, worldId, Vector(snapshot), "archive", "{}", WorldUpdate(worldId, 0, Vector.empty))
         archive <- GetMatchAnalysisMessage(worldId, archived.id).plan(connection)
+        simpleTeams <- GetTeamMatchStatsMessage(worldId, summary.id).plan(connection)
+        simpleScoring <- GetScoringRelationsMessage(worldId, summary.id).plan(connection)
         summaryOnly <- GetMatchAnalysisMessage(worldId, summary.id).plan(connection)
         partialStats <- GetMatchAnalysisMessage(worldId, partial.id).plan(connection)
         untrackedStats <- GetMatchAnalysisMessage(worldId, untracked.id).plan(connection)
@@ -56,7 +58,8 @@ private[system] object ArchivedAnalysisRegression:
           assert(stats.passing.isEmpty)
           assert(stats.passLosses.isEmpty && stats.interceptions.isEmpty)
           assert(stats.heatmap(5)(0) == 1 && stats.heatmap.map(_.sum).sum == 1)
-          assert(summaryOnly == Right(Vector.empty))
+          assert(summaryOnly == Right(Vector.empty) && simpleTeams == Right(Vector.empty))
+          assert(simpleScoring == Right(ScoringRelations(Vector.empty, Vector.empty, Vector.empty)))
           assert(partialStats.toOption.get.flatMap(_.recordedShots) == Vector(1))
           assert(untrackedStats.toOption.get.forall(_.recordedShots.isEmpty))
           assert(trackedStats.toOption.get.forall(_.recordedShots.contains(0)))

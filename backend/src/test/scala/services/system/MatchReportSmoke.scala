@@ -21,6 +21,7 @@ private[system] object MatchReportSmoke:
         GetMatchPlaybackMessage(world, fixture, 0, 90))
       analysis <- send[GetMatchAnalysisMessage, Vector[MatchPlayerAnalysis]]("getmatchanalysis", GetMatchAnalysisMessage(world, fixture))
       report <- send[GetMatchReportMessage, MatchReport]("getmatchreport", GetMatchReportMessage(world, fixture))
+      _ <- MatchQuerySmoke.verify(routes, report)
       table <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, season, None))
       history <- send[GetWorldHistoryMessage, CareerTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
       _ <- IO {

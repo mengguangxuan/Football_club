@@ -1,4 +1,5 @@
-import type { MatchPlayerAnalysis, FieldStats, TurnoverImpact, ZonePassing } from '../../../../apis/matches/objects/matchPlayerAnalysis'
+import type { TurnoverImpact } from '../../../../apis/matches/objects/matchRelations'
+import type { MatchPlayerAnalysis, FieldStats, ZonePassing } from '../../../../apis/matches/objects/matchPlayerAnalysis'
 
 export function ratio(count: number, total: number) {
   return total ? Math.round(count * 100 / total) + '%' : '—'
@@ -24,5 +25,5 @@ export function lossZone(loss: TurnoverImpact, home: boolean) {
 }
 
 export function quickShot(loss: TurnoverImpact) {
-  return loss.shots.some(s => s.engineStep - loss.turnover.after.startStep <= 6)
+  return loss.shots.some(s => s.engineStep != null && s.engineStep - loss.turnover.after.startStep <= 6)
 }
