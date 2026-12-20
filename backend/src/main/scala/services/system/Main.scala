@@ -84,7 +84,7 @@ object Main extends IOApp:
           if bytes.length > maxBodyBytes then IO.pure(413 -> APIRoute.errorBody("BodySize", "Request body is too large"))
           else
             val body = new String(bytes, UTF_8)
-            database.run { connection =>
+            database.runRoute { connection =>
               access match
                 case Access.Public => route.run(body, connection)
                 case Access.SignedIn => RouteAccess.signedIn(route, body, token, connection)

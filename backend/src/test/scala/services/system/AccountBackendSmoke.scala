@@ -33,14 +33,14 @@ private[system] object AccountBackendSmoke:
       response._2.as[A].fold(error => throw error, identity)
 
     def open(name: String, input: Json) =
-      database.run(connection => public(name).run(input.noSpaces, connection))
+      database.runRoute(connection => public(name).run(input.noSpaces, connection))
     def account(name: String, token: String, input: Json) =
-      database.run(connection => RouteAccess.signedIn(secured(name), input.noSpaces, Some(token), connection))
+      database.runRoute(connection => RouteAccess.signedIn(secured(name), input.noSpaces, Some(token), connection))
     def career(name: String, token: Option[String], input: Json) =
-      database.run(connection => RouteAccess.career(careers(name), input.noSpaces, token, connection))
+      database.runRoute(connection => RouteAccess.career(careers(name), input.noSpaces, token, connection))
     def startCareer(token: String) =
       val input = Json.obj("tactics" -> Json.arr())
-      database.run(connection => RouteAccess.signedIn(starts("startimportedcareer"), input.noSpaces, Some(token), connection))
+      database.runRoute(connection => RouteAccess.signedIn(starts("startimportedcareer"), input.noSpaces, Some(token), connection))
 
     val credential = Json.obj("username" -> "coach_test".asJson, "password" -> "fake-smoke-password".asJson)
     val choice = Json.obj("clubId" -> "man-utd".asJson, "accountId" -> "spoofed".asJson)

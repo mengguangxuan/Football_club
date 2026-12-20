@@ -14,12 +14,12 @@ private[system] final class SmokeRoutes(database: Database):
     DressingRoomRoutes.apiMessages ++ SquadRoutes.apiMessages).map(route => route.name -> route).toMap
 
   def send[A: Encoder, R: Decoder](name: String, message: A): IO[R] =
-    database.run(connection => routes(name).run(message.asJson.noSpaces, connection)).map { case (status, json) =>
+    database.runRoute(connection => routes(name).run(message.asJson.noSpaces, connection)).map { case (status, json) =>
       assert(status == 200, s"$name returned $status: $json")
       json.as[R].fold(throw _, identity)
     }
 
   def reject[A: Encoder](name: String, message: A, expected: Int): IO[Unit] =
-    database.run(connection => routes(name).run(message.asJson.noSpaces, connection)).map { case (status, json) =>
+    database.runRoute(connection => routes(name).run(message.asJson.noSpaces, connection)).map { case (status, json) =>
       assert(status == expected, s"$name returned $status: $json")
     }

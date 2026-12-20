@@ -8,6 +8,7 @@ import org.sqlite.SQLiteConfig
 private[system] final class Database(path: Path):
   private def open: Resource[IO, Connection] = Resource.fromAutoCloseable(IO.blocking {
     val config = new SQLiteConfig()
+    config.enforceForeignKeys(true)
     config.setBusyTimeout(5000)
     config.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE)
     DriverManager.getConnection(s"jdbc:sqlite:$path", config.toProperties)
@@ -16,11 +17,23 @@ private[system] final class Database(path: Path):
   private[system] def initialize(init: Connection => IO[Unit]): IO[Unit] =
     IO.blocking(Files.createDirectories(path.toAbsolutePath.getParent)) *> open.use(init)
 
-  private[system] def run[A](action: Connection => IO[A]): IO[A] =
+  /** The transaction owns the connection until the result has been classified.
+    * Keep cancellation enabled for the business operation, never during commit/rollback.
+    */
+  private[system] def runTransaction[E, A](action: Connection => IO[Either[E, A]]): IO[Either[E, A]] =
     open.use { connection =>
-      Resource.makeCase(IO.blocking(connection.setAutoCommit(false))) { (_, exit) =>
-        exit match
-          case Resource.ExitCase.Succeeded => IO.blocking(connection.commit())
-          case _ => IO.blocking(connection.rollback())
-      }.use(_ => action(connection))
+      IO.uncancelable { poll =>
+        val rollback = IO.blocking(connection.rollback())
+        IO.blocking(connection.setAutoCommit(false)) *>
+          poll(IO.defer(action(connection))).onCancel(rollback).flatMap {
+            case rejected @ Left(_) => rollback.as(rejected)
+            case accepted @ Right(_) => IO.blocking(connection.commit()).as(accepted)
+          }.onError { case _ => rollback }
+      }
     }
+
+  private[system] def runRoute(action: Connection => IO[api.APIRoute.Result]): IO[(Int, io.circe.Json)] =
+    runTransaction(action).map(_.fold(identity, value => 200 -> value))
+
+  private[system] def run[A](action: Connection => IO[A])(using scala.util.NotGiven[A <:< Either[?, ?]]): IO[A] =
+    runTransaction[Nothing, A](c => action(c).map(Right(_))).map(_.merge)

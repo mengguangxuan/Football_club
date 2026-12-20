@@ -17,7 +17,7 @@ object ImportRecruitmentSquads extends IOApp:
         snapshot <- IO.fromEither(decode[SquadImport](json))
         _ <- database.initialize(connection =>
           RecruitmentClubTableInitializer.initialize(connection) *> RecruitmentRosterTableInitializer.initialize(connection))
-        result <- database.run(connection => ImportSquadsMessage(snapshot).plan(connection))
+        result <- database.runTransaction(connection => ImportSquadsMessage(snapshot).plan(connection))
         status <- result match
           case Left(error) => IO.println(error).as(ExitCode.Error)
           case Right(count) => IO.println(s"Imported recruitment rosters for $count clubs").as(ExitCode.Success)

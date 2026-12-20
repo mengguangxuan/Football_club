@@ -85,7 +85,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(resumed, "return"), fixture, home, a), 400)
       terminal = AdvanceMatchMessage(write(resumed, "finish"), fixture)
       _ <- sql("CREATE TRIGGER fail_report AFTER INSERT ON football_match_reports BEGIN SELECT RAISE(ABORT,'test rollback'); END")
-      failure <- database.run(terminal.plan).attempt
+      failure <- database.runTransaction(terminal.plan).attempt
       _ <- IO(assert(failure.left.exists(_.getMessage.contains("test rollback")), failure))
       unchanged <- current
       rolledBack <- count("reports")

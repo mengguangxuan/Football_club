@@ -6,6 +6,9 @@ import services.career.tables.WorldFrameTable.WorldFrameTableInitializer
 
 private[system] object SmokeDatabase:
   def use(test: Database => IO[Unit]): IO[Unit] =
+    empty(database => database.initialize(WorldFrameTableInitializer.initialize) *> test(database))
+
+  def empty(test: Database => IO[Unit]): IO[Unit] =
     val databaseFile = Resource.make(IO.blocking {
       // sbt may use a fresh class loader for each runMain in the same JVM.
       Class.forName("org.sqlite.JDBC")
@@ -14,5 +17,5 @@ private[system] object SmokeDatabase:
     })(path => IO.blocking(Files.deleteIfExists(path)).void)
     databaseFile.use { path =>
       val database = new Database(path)
-      database.initialize(WorldFrameTableInitializer.initialize) *> test(database)
+      test(database)
     }
