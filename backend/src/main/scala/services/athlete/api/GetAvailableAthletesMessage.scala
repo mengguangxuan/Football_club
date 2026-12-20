@@ -1,0 +1,16 @@
+package services.athlete.api
+
+import cats.effect.IO
+import java.sql.Connection
+import java.time.Instant
+import services.career.objects.CareerError
+import services.squad.objects.AthleteId
+import services.system.api.APIMessage
+import services.timeline.objects.ReadAt
+
+final case class GetAvailableAthletesMessage(at: ReadAt, ids: Set[AthleteId], effectiveAt: Instant)
+    extends APIMessage[Either[CareerError, Set[AthleteId]]]:
+  def plan(connection: Connection): IO[Either[CareerError, Set[AthleteId]]] =
+    GetAthletesMessage(at, ids).plan(connection).map(_.map { athletes =>
+      athletes.filter(_.condition.unavailableUntil.forall(!_.isAfter(effectiveAt))).map(_.id).toSet
+    })

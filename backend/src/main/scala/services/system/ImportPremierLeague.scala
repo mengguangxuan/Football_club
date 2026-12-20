@@ -1,11 +1,11 @@
 package services.system
 
+import services.career.api.InitializeOpeningMessage
 import cats.effect.{ExitCode, IO, IOApp}
 import io.circe.parser.decode
 import java.nio.file.{Files, Path}
 import services.career.objects.ImportedOpening
 import services.career.api.ImportOpeningMessage
-import services.career.tables.OpeningTable.OpeningTableInitializer
 
 object ImportPremierLeague extends IOApp:
   override def run(args: List[String]): IO[ExitCode] = args match
@@ -14,7 +14,7 @@ object ImportPremierLeague extends IOApp:
       for
         json <- IO.blocking(Files.readString(Path.of(input)))
         opening <- IO.fromEither(decode[ImportedOpening](json))
-        _ <- database.initialize(OpeningTableInitializer.initialize)
+        _ <- database.initialize(InitializeOpeningMessage.plan)
         result <- database.runTransaction(connection => ImportOpeningMessage(opening).plan(connection))
         status <- result match
           case Left(error) => IO.println(error.toString).as(ExitCode.Error)

@@ -1,0 +1,73 @@
+package services.system
+
+import cats.effect.{IO, IOApp}
+import services.athlete.api.GetAthletesMessage
+import services.career.api.{CreateVersionedCareerMessage, GetCareerMessage}
+import services.career.objects.{CareerEvent, CareerId}
+import services.career.objects.apiTypes.WorldWrite
+import services.squad.api.{GetRegisteredSquadMessage, TransferRegisteredAthleteMessage}
+import services.squad.objects.{AthleteId, TeamId}
+import services.timeline.api.{GetRevisionPageMessage, ResolveRevisionMessage}
+import services.timeline.objects.ReadAt
+import SmokeData.*
+
+object VersionedCareerSmoke extends IOApp.Simple:
+  def run: IO[Unit] = SmokeDatabase.empty { db =>
+    val create = CreateVersionedCareerMessage(WorldWrite(world, -1, "create"), world.value, setup)
+    val player = homeRoster(5)
+    val other = CareerId("independent")
+    val transfer = TransferRegisteredAthleteMessage(WorldWrite(world, 0, "move"), world.value, player.id, away)
+    def members(at: ReadAt, club: TeamId) =
+      db.runTransaction(GetRegisteredSquadMessage(at, club, at.instant).plan).map(_.fold(e => throw new AssertionError(e), identity))
+    def read(id: CareerId, revision: Option[Long] = None) =
+      db.runTransaction(ResolveRevisionMessage(id, revision).plan).map(_.toOption.get)
+    for
+      _ <- db.initialize(VersionedStore.initialize)
+      invalid = create.copy(setup = setup.copy(squads = setup.squads :+ setup.squads.head))
+      rejected <- db.runTransaction(invalid.plan)
+      noOwner <- db.runTransaction(GetCareerMessage(world, world.value).plan)
+      noTimeline <- db.runTransaction(ResolveRevisionMessage(world).plan)
+      _ <- IO(assert(rejected.isLeft && noOwner.isLeft && noTimeline.isLeft))
+      opened <- db.runTransaction(create.plan)
+      again <- db.runTransaction(create.plan)
+      separate <- db.runTransaction(create.copy(write = create.write.copy(worldId = other), actor = other.value).plan)
+      _ <- IO(assert(opened.exists(_.revision == 0) && opened == again && separate.isRight))
+      original <- read(world)
+      registered <- members(original, home)
+      _ <- IO(assert(registered.members == homeRoster.map(_.id).toSet && registered.coach.exists(_.coachId == coach)))
+      unauthorized <- db.runTransaction(transfer.copy(actor = other.value).plan)
+      missing <- db.runTransaction(transfer.copy(athleteId = AthleteId("unknown")).plan)
+      same <- db.runTransaction(transfer.copy(teamId = home).plan)
+      before <- read(world)
+      _ <- IO(assert(unauthorized.isLeft && missing.isLeft && same.isLeft && before == original))
+      moved <- db.runTransaction(transfer.plan)
+      retry <- db.runTransaction(transfer.plan)
+      altered <- db.runTransaction(transfer.copy(teamId = home).plan)
+      _ <- IO(assert(moved.exists(_.revision == 1) && retry == moved && altered.isLeft))
+      current <- read(world)
+      past <- read(world, Some(0))
+      first <- members(past, home)
+      second <- members(current, home)
+      destination <- members(current, away)
+      otherAt <- read(other)
+      separateTeam <- members(otherAt, home)
+      athlete <- db.runTransaction(GetAthletesMessage(current, Set(player.id)).plan)
+      _ <- IO {
+        assert(past.instant == current.instant && past == original)
+        assert(first == registered && separateTeam == registered)
+        assert(!second.members(player.id) && destination.members(player.id))
+        assert(athlete.contains(Vector(player)))
+      }
+      back <- db.runTransaction(transfer.copy(write = WorldWrite(world, 1, "return"), teamId = home).plan)
+      last <- read(world)
+      backHome <- members(last, home)
+      historic <- members(current, away)
+      log <- db.runTransaction(GetRevisionPageMessage(world, -1, 10).plan)
+      _ <- IO {
+        assert(back.exists(_.revision == 2) && backHome.members(player.id) && historic.members(player.id))
+        assert(log.exists(_.entries.flatMap(_.events) == Vector(CareerEvent.Created,
+          CareerEvent.AthleteTransferred(player.id, away), CareerEvent.AthleteTransferred(player.id, home))))
+        println("Versioned career opened, transferred twice at one instant and checked across two independent careers")
+      }
+    yield ()
+  }

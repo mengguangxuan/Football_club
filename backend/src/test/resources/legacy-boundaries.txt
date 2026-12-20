@@ -1,10 +1,4 @@
-accounts/api/ChooseClubMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
-accounts/api/ListClubsMessage.scala services.career.tables.OpeningTable.OpeningTable
 career/tables/WorldFrameTable/WorldFrameTable.scala services.matches.tables.MatchReplayTable.MatchReplayTable
-career/tables/WorldFrameTable/WorldFrameTableInitializer.scala services.matches.tables.MatchEngineStateTable.MatchEngineStateTableInitializer
-career/tables/WorldFrameTable/WorldFrameTableInitializer.scala services.matches.tables.MatchPlaybackTable.MatchPlaybackTableInitializer
-career/tables/WorldFrameTable/WorldFrameTableInitializer.scala services.matches.tables.MatchReplayTable.MatchReplayTableInitializer
-career/tables/WorldFrameTable/WorldFrameTableInitializer.scala services.matches.tables.MatchReportTable.MatchReportTableInitializer
 dressingroom/api/GetAthleteActionsMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
 dressingroom/api/PrepareTeamRelationshipsMessage.scala CareerState
 dressingroom/api/ReactToTrainingMessage.scala CareerChange
@@ -52,16 +46,6 @@ squad/api/TransferAthleteMessage.scala CareerChange
 squad/api/TransferAthleteMessage.scala WorldFrameTable.write
 squad/api/TransferAthleteMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
 squad/utils/SquadRules.scala CareerState
-system/ImportPremierLeague.scala services.career.tables.OpeningTable.OpeningTableInitializer
-system/ImportRecruitmentSquads.scala services.squad.tables.RecruitmentClubTable.RecruitmentClubTableInitializer
-system/ImportRecruitmentSquads.scala services.squad.tables.RecruitmentRosterTable.RecruitmentRosterTableInitializer
-system/Main.scala services.accounts.tables.AccountTable.AccountTableInitializer
-system/Main.scala services.accounts.tables.ClubCatalogTable.ClubCatalogTableInitializer
-system/Main.scala services.accounts.tables.SessionTable.SessionTableInitializer
-system/Main.scala services.career.tables.OpeningTable.OpeningTableInitializer
-system/Main.scala services.career.tables.WorldFrameTable.WorldFrameTableInitializer
-system/Main.scala services.squad.tables.RecruitmentClubTable.RecruitmentClubTableInitializer
-system/Main.scala services.squad.tables.RecruitmentRosterTable.RecruitmentRosterTableInitializer
 training/api/CompleteDueTrainingMessage.scala CareerChange
 training/api/CompleteDueTrainingMessage.scala CareerState
 training/api/ScheduleTrainingMessage.scala CareerChange

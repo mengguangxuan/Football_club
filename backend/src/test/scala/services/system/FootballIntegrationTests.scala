@@ -7,6 +7,10 @@ object FootballIntegrationTests extends IOApp.Simple:
     for
       _ <- TransactionRegression.run
       _ <- RouteTransactionRegression.run
+      _ <- services.timeline.TimelineTableTest.run
+      _ <- TimelineRegression.run
+      _ <- services.matches.PlayingMatchTest.run
+      _ <- VersionedCareerSmoke.run
       _ <- SmokeDatabase.use(_.run(services.dressingroom.TacticalRegression.verify))
       _ <- SmokeDatabase.use(ArchivedAnalysisRegression.run)
       _ <- SmokeDatabase.use(AccountBackendSmoke.run)

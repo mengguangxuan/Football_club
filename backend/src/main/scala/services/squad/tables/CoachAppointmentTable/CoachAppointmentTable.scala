@@ -1,0 +1,53 @@
+package services.squad.tables.CoachAppointmentTable
+
+import cats.effect.IO
+import io.circe.parser.decode
+import io.circe.syntax.*
+import java.sql.Connection
+import scala.util.Using
+import services.squad.objects.{CoachAppointment, CoachId, TeamId}
+import services.timeline.objects.{ReadAt, WriteStep}
+
+private[squad] object CoachAppointmentTable:
+  private val insertSql = """
+    INSERT INTO coach_appointments(world_id,period_id,revision,team_id,coach_id,cancelled,payload)
+    VALUES (?,?,?,?,?,?,?)
+    """
+  def append(c: Connection, step: WriteStep, entries: Vector[(String, CoachAppointment, Boolean)]): IO[Unit] = IO.blocking {
+    Using.resource(c.prepareStatement(insertSql)) { q =>
+      entries.foreach { (period, item, cancelled) =>
+        q.setString(1, step.at.worldId.value)
+        q.setString(2, period)
+        q.setLong(3, step.at.revision)
+        q.setString(4, item.teamId.value)
+        q.setString(5, item.coachId.value)
+        q.setBoolean(6, cancelled)
+        q.setString(7, item.asJson.noSpaces)
+        q.addBatch()
+      }
+      q.executeBatch()
+      ()
+    }
+  }
+
+  // A period keeps the same parties. Apply cancellation only after selecting its last version.
+  private val readSql = """
+    SELECT p.period_id,p.payload FROM coach_appointments p
+    WHERE p.world_id=? AND (p.team_id=? OR p.coach_id=?) AND p.revision=(
+      SELECT MAX(r.revision) FROM coach_appointments r
+      WHERE r.world_id=p.world_id AND r.period_id=p.period_id AND r.revision<=?
+    ) AND p.cancelled=0 ORDER BY p.period_id
+    """
+  def periods(c: Connection, at: ReadAt, subject: Either[TeamId, CoachId]): IO[Vector[(String, CoachAppointment)]] = IO.blocking {
+    Using.resource(c.prepareStatement(readSql)) { q =>
+      q.setString(1, at.worldId.value)
+      q.setString(2, subject.left.toOption.map(_.value).orNull)
+      q.setString(3, subject.toOption.map(_.value).orNull)
+      q.setLong(4, at.revision)
+      Using.resource(q.executeQuery()) { rows =>
+        val entries = Vector.newBuilder[(String, CoachAppointment)]
+        while rows.next() do entries += rows.getString(1) -> decode[CoachAppointment](rows.getString(2)).fold(throw _, identity)
+        entries.result()
+      }
+    }
+  }

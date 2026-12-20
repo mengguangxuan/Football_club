@@ -1,12 +1,13 @@
 package services.system
 
 import cats.effect.{IO, Resource}
+import services.career.api.InitializeCareerMessage
+import services.matches.api.InitializeMatchesMessage
 import java.nio.file.{Files, Path}
-import services.career.tables.WorldFrameTable.WorldFrameTableInitializer
 
 private[system] object SmokeDatabase:
   def use(test: Database => IO[Unit]): IO[Unit] =
-    empty(database => database.initialize(WorldFrameTableInitializer.initialize) *> test(database))
+    empty(database => database.initialize(c => InitializeCareerMessage.plan(c) *> InitializeMatchesMessage.plan(c)) *> test(database))
 
   def empty(test: Database => IO[Unit]): IO[Unit] =
     val databaseFile = Resource.make(IO.blocking {

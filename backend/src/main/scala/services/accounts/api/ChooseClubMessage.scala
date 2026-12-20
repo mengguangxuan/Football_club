@@ -6,8 +6,7 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import java.sql.Connection
 import services.accounts.objects.*
 import services.accounts.tables.AccountTable.AccountTable
-import services.career.objects.CareerId
-import services.career.tables.WorldFrameTable.WorldFrameTable
+import services.career.api.HasCareerMessage
 import services.system.api.APIMessage
 
 final case class ChooseClubMessage(accountId: String, clubId: String) extends APIMessage[Either[AccountError, Account]]:
@@ -25,7 +24,7 @@ final case class ChooseClubMessage(accountId: String, clubId: String) extends AP
               IO.pure(Left(AccountError.Conflict("这个账号已选择执教球队")))
             case Some(_) =>
               val hasCareer = if account.clubId.isEmpty then IO.pure(false)
-                else WorldFrameTable.exists(connection, CareerId(accountId))
+                else HasCareerMessage(accountId).plan(connection)
               hasCareer.flatMap {
                 case true => IO.pure(Left(AccountError.Conflict("这个账号已有执教存档")))
                 case false => AccountTable.selectClub(connection, accountId, clubId, account.clubId).map { updated =>

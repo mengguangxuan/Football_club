@@ -1,12 +1,11 @@
 package services.system
 
+import services.squad.api.InitializeRecruitmentMessage
 import cats.effect.{ExitCode, IO, IOApp}
 import io.circe.parser.decode
 import java.nio.file.{Files, Path}
 import services.squad.api.ImportSquadsMessage
 import services.squad.objects.apiTypes.SquadImport
-import services.squad.tables.RecruitmentClubTable.RecruitmentClubTableInitializer
-import services.squad.tables.RecruitmentRosterTable.RecruitmentRosterTableInitializer
 
 object ImportRecruitmentSquads extends IOApp:
   override def run(args: List[String]): IO[ExitCode] = args match
@@ -15,8 +14,7 @@ object ImportRecruitmentSquads extends IOApp:
       for
         json <- IO.blocking(Files.readString(Path.of(input)))
         snapshot <- IO.fromEither(decode[SquadImport](json))
-        _ <- database.initialize(connection =>
-          RecruitmentClubTableInitializer.initialize(connection) *> RecruitmentRosterTableInitializer.initialize(connection))
+        _ <- database.initialize(InitializeRecruitmentMessage.plan)
         result <- database.runTransaction(connection => ImportSquadsMessage(snapshot).plan(connection))
         status <- result match
           case Left(error) => IO.println(error).as(ExitCode.Error)

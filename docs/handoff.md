@@ -1,5 +1,7 @@
 # 足球俱乐部执教游戏交接
 
+> 后端服务边界重构已开始。先读[实施记录](backend-refactor-status.md)和[目标方案](backend-service-refactor.md)。业务拒绝现已触发事务回滚。新时间轴、开局和转会通过独立测试库运行，线上入口和前端仍沿用原存档格式。
+
 > 2026-12-20 更新。GRF 经理模式已接通 C++、Scala 和 SQLite，能在无回放条件下换人、续跑与查询终场报告。请先读[当前进度和复测方法](grf-manager-status.md)及[实施计划](grf-refactor-implementation-plan.md)。经理模式须在开赛时显式开启，比赛中心尚未切换。新开局采用 22 项能力，请用独立库。下文保留 12 月 11 日的历史背景。
 
 截至 2026-12-11，最新功能提交为 `2d173c0`，完成第一批比赛类型精简。项目位于 `D:\2026autumn\software_making\football`，日常工作分支为 `main`。 [Football_club](https://github.com/mengguangxuan/Football_club)

@@ -9,17 +9,14 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Path
 import java.util.Locale
 import services.accounts.routes.AccountRoutes
-import services.accounts.tables.AccountTable.AccountTableInitializer
-import services.accounts.tables.ClubCatalogTable.ClubCatalogTableInitializer
-import services.accounts.tables.SessionTable.SessionTableInitializer
+import services.accounts.api.InitializeAccountsMessage
+import services.career.api.InitializeCareerMessage
+import services.matches.api.InitializeMatchesMessage
+import services.squad.api.InitializeRecruitmentMessage
 import services.career.routes.CareerRoutes
-import services.career.tables.OpeningTable.OpeningTableInitializer
-import services.career.tables.WorldFrameTable.WorldFrameTableInitializer
 import services.dressingroom.routes.DressingRoomRoutes
 import services.matches.routes.MatchRoutes
 import services.squad.routes.SquadRoutes
-import services.squad.tables.RecruitmentClubTable.RecruitmentClubTableInitializer
-import services.squad.tables.RecruitmentRosterTable.RecruitmentRosterTableInitializer
 import services.system.api.APIRoute
 import services.training.routes.TrainingRoutes
 
@@ -33,10 +30,8 @@ object Main extends IOApp:
     val database = new Database(Path.of(sys.env.getOrElse("FOOTBALL_DB_PATH", "data/football.sqlite3")))
     for
       _ <- database.initialize(connection =>
-        WorldFrameTableInitializer.initialize(connection) *> AccountTableInitializer.initialize(connection) *>
-          SessionTableInitializer.initialize(connection) *> ClubCatalogTableInitializer.initialize(connection) *>
-          OpeningTableInitializer.initialize(connection) *> RecruitmentClubTableInitializer.initialize(connection) *>
-          RecruitmentRosterTableInitializer.initialize(connection))
+        InitializeCareerMessage.plan(connection) *> InitializeMatchesMessage.plan(connection) *>
+          InitializeAccountsMessage.plan(connection) *> InitializeRecruitmentMessage.plan(connection))
       _ <- server(port, database).use { http =>
         IO.println(s"Football backend listening on http://127.0.0.1:${http.getAddress.getPort}") *> IO.never[Unit]
       }

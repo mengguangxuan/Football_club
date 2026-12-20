@@ -7,7 +7,7 @@ import java.sql.Connection
 import services.accounts.objects.*
 import services.accounts.objects.apiTypes.ClubOption
 import services.accounts.tables.ClubCatalogTable.ClubCatalogTable
-import services.career.tables.OpeningTable.OpeningTable
+import services.career.api.GetOpeningTeamIdsMessage
 import services.squad.objects.TeamId
 import services.system.api.APIMessage
 
@@ -15,10 +15,10 @@ final case class ListClubsMessage() extends APIMessage[Either[AccountError, Vect
   override def plan(connection: Connection): IO[Either[AccountError, Vector[ClubOption]]] =
     for
       clubs <- ClubCatalogTable.list(connection)
-      opening <- OpeningTable.latestPremierLeague(connection)
+      availableTeams <- GetOpeningTeamIdsMessage.plan(connection)
     yield Right(clubs.map { club =>
       val available = club.league == ClubLeague.PremierLeague &&
-        opening.exists(_.season.teams.contains(TeamId(club.id)))
+        availableTeams.contains(TeamId(club.id))
       ClubOption(club, available)
     })
 

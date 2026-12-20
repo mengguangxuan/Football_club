@@ -1,6 +1,6 @@
 # 足球经理后端重构方案与时间轴设计
 
-**状态**　基于 `7e55bd7` 的实施设计。本文中的目标表、消息和测试尚待实现。新约定见 [AGENTS.md](../AGENTS.md)。当前 [GRF 经理模式](grf-manager-status.md) 仍需显式开启。
+**状态**　基于 `7e55bd7` 的实施设计。B0 已接入现有后端，B1 与 B2 的开局、查询和转会已在独立库跑通。下文第 1–7 节描述目标，当前范围见[实施记录](backend-refactor-status.md)。新约定见 [AGENTS.md](../AGENTS.md)。当前 [GRF 经理模式](grf-manager-status.md) 仍需显式开启。
 
 **决策**　保留 Scala 3、Cats Effect、Circe、SQLite、单进程和一个事务入口。保留足球领域类型。每项事实确定一个写入服务。一次业务由发起它的 API 调用其他服务的 API 完成。取消“取出整个世界 → 自行修改 → 交回整个世界”的协议。时间轴保存版本、时刻和变化，历史对象由各服务按版本提供。
 
@@ -373,4 +373,4 @@ WHERE a.world_id = ?;
 3. 模块协作。固定两队测试开赛、转会、谈话、两次同刻训练与联合失败。再接真实 GRF，复用 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala) 场景。逐步替换依赖完整世界的断言，保留原先的业务保证。
 4. 完整生涯。跑 `sbt compile`、新增的分项入口和 `sbt "Test / runMain services.system.FootballBackendSmoke"`，前端跑 `npm run build`。真实联调账号、选队、首发、草稿、死球和中场确认、终场报告、历史分页及第二赛季。记录 625 人开局下的响应体、写入量和等待时间。
 
-**本文验证范围。** 已用内存 SQLite 验证第 5 节四表 DDL 和三段 SQL。最小球员版本表使用 `(world_id, athlete_id, revision)` 主键及受范围约束的体能列。验证了相同时刻版本排序、两个生涯同名球员隔离、历史值、过期版本与时间倒退、重复操作键、缺失回执及模拟写失败后的回滚。该验证仅覆盖 SQL 行为。Scala 事务语义、跨服务协作、并发以及前端均需在相应实施批次重新验证。
+**设计阶段验证范围。** 已用内存 SQLite 验证第 5 节四表 DDL 和三段 SQL。最小球员版本表使用 `(world_id, athlete_id, revision)` 主键及受范围约束的体能列。验证了相同时刻版本排序、两个生涯同名球员隔离、历史值、过期版本与时间倒退、重复操作键、缺失回执及模拟写失败后的回滚。Scala 实现的验证结果单独记在[实施记录](backend-refactor-status.md)。

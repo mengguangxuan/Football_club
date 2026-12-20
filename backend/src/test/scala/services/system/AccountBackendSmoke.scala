@@ -9,13 +9,12 @@ import services.squad.objects.{BoardAmbition, Coach, CoachAppointment, CoachCont
 import services.accounts.objects.{Account, ClubLeague}
 import services.accounts.objects.apiTypes.{AccountSession, ClubOption}
 import services.accounts.routes.AccountRoutes
-import services.accounts.tables.AccountTable.{AccountTable, AccountTableInitializer}
-import services.accounts.tables.ClubCatalogTable.ClubCatalogTableInitializer
-import services.accounts.tables.SessionTable.SessionTableInitializer
+import services.accounts.tables.AccountTable.AccountTable
+import services.accounts.api.InitializeAccountsMessage
 import services.career.api.CreateWorldMessage
 import services.career.api.GetWorldMessage
 import services.career.routes.CareerRoutes
-import services.career.tables.OpeningTable.{OpeningTable, OpeningTableInitializer}
+import services.career.tables.OpeningTable.OpeningTable
 
 private[system] object AccountBackendSmoke:
   private val public = AccountRoutes.publicMessages.map(route => route.name -> route).toMap
@@ -24,9 +23,7 @@ private[system] object AccountBackendSmoke:
   private val careers = CareerRoutes.apiMessages.map(route => route.name -> route).toMap
 
   private[system] def run(database: Database): IO[Unit] =
-    def initialize = database.initialize(connection =>
-      AccountTableInitializer.initialize(connection) *> SessionTableInitializer.initialize(connection) *>
-        ClubCatalogTableInitializer.initialize(connection) *> OpeningTableInitializer.initialize(connection))
+    def initialize = database.initialize(InitializeAccountsMessage.plan)
 
     def body[A: Decoder](response: (Int, Json)): A =
       assert(response._1 == 200, response.toString)
