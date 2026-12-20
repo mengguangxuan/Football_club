@@ -1,6 +1,6 @@
 # 足球俱乐部执教游戏交接
 
-> 2026-12-17 更新：下一项工作请先读 [GRF 比赛统计重构草案与交接](grf-statistics-refactor.md)。目标是引擎侧产生统计，终场随赛果保存，查询与展示独立于回放。当前仅完成规划。下文保留 12 月 11 日的历史背景。
+> 2026-12-20 更新。GRF 经理模式已接通 C++、Scala 和 SQLite，能在无回放条件下换人、续跑与查询终场报告。请先读[当前进度和复测方法](grf-manager-status.md)及[实施计划](grf-refactor-implementation-plan.md)。经理模式须在开赛时显式开启，比赛中心尚未切换。新开局采用 22 项能力，请用独立库。下文保留 12 月 11 日的历史背景。
 
 截至 2026-12-11，最新功能提交为 `2d173c0`，完成第一批比赛类型精简。项目位于 `D:\2026autumn\software_making\football`，日常工作分支为 `main`。 [Football_club](https://github.com/mengguangxuan/Football_club)
 

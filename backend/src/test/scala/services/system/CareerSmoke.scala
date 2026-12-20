@@ -26,7 +26,7 @@ private[system] object CareerSmoke:
       _ <- new SecondSeasonSmoke(database, routes).verify(played, before.actions)
     yield ()
 
-  private def prepare(routes: SmokeRoutes): IO[WorldUpdate] =
+  private[system] def prepare(routes: SmokeRoutes): IO[WorldUpdate] =
     import routes.*
     for
       _ <- reject("createworld", CreateWorldMessage(world, "invalid-board", setup.copy(

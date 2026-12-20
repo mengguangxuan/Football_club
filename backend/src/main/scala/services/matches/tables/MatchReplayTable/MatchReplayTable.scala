@@ -22,7 +22,13 @@ object MatchReplayTable:
     VALUES (?, ?, ?, ?, ?, ?, ?)
     """
 
-  def append(connection: Connection, id: CareerId, snapshots: Vector[CareerSnapshot]): IO[Unit] = IO.blocking {
+  private def hasLegacy(snapshots: Vector[CareerSnapshot]): Boolean =
+    snapshots.exists(_.state.matches.exists(m => detail(m.state).exists(_.manager.isEmpty)))
+
+  def append(connection: Connection, id: CareerId, snapshots: Vector[CareerSnapshot]): IO[Unit] =
+    if !hasLegacy(snapshots) then IO.unit else appendLegacy(connection, id, snapshots)
+
+  private def appendLegacy(connection: Connection, id: CareerId, snapshots: Vector[CareerSnapshot]): IO[Unit] = IO.blocking {
     val ends = mutable.Map.empty[MatchId, (Int, Int)]
     Using.resource(connection.prepareStatement(endsSql)) { statement =>
       statement.setString(1, id.value)
@@ -33,7 +39,7 @@ object MatchReplayTable:
     Using.resource(connection.prepareStatement(appendSql)) { statement =>
       snapshots.foreach { snapshot =>
         snapshot.state.matches.foreach { fixture =>
-          detail(fixture.state).foreach { replay =>
+          detail(fixture.state).filter(_.manager.isEmpty).foreach { replay =>
             val (eventEnd, frameEnd) = ends.getOrElse(fixture.id, (0, 0))
             require(replay.events.size >= eventEnd && replay.frames.size >= frameEnd, "Match replay cannot shrink")
             if replay.events.size > eventEnd || replay.frames.size > frameEnd then
@@ -60,7 +66,7 @@ object MatchReplayTable:
     """
 
   def restore(connection: Connection, id: CareerId, snapshots: Vector[CareerSnapshot]): IO[Vector[CareerSnapshot]] = IO.blocking {
-    if snapshots.isEmpty then snapshots
+    if !hasLegacy(snapshots) then snapshots
     else Using.resource(connection.prepareStatement(throughSql)) { statement =>
       statement.setString(1, id.value)
       statement.setLong(2, snapshots.last.revision)
@@ -76,7 +82,7 @@ object MatchReplayTable:
             replays(matchId) = (events ++ moreEvents, frames ++ moreFrames)
             hasChunk = rows.next()
           mapReplays(snapshot) { (matchId, replay) =>
-            replays.get(matchId).fold(replay) { case (events, frames) =>
+            replays.get(matchId).filter(_ => replay.manager.isEmpty).fold(replay) { case (events, frames) =>
               replay.copy(events = events, frames = frames)
             }
           }

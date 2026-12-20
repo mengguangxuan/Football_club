@@ -13,7 +13,11 @@ final case class TeamAnalysis(
   highPress: Option[HighPressSamples],
   defensiveLine: Option[Double],
   recoveries: Option[Vector[PitchPoint]],
-  losses: Option[Vector[TurnoverImpact]]
+  losses: Option[Vector[TurnoverImpact]],
+  goals: Option[Int] = None,
+  shots: Option[Int] = None,
+  ownGoalsFor: Option[Int] = None,
+  uncreditedGoals: Option[Int] = None
 )
 
 object TeamAnalysis:

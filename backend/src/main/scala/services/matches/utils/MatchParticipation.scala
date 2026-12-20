@@ -7,6 +7,9 @@ private[matches] object MatchParticipation:
   def seconds(clock: MatchClock): Int = clock.minute * 60 + clock.second.getOrElse(0)
 
   def players(id: MatchId, detail: DetailedMatch, team: TeamId): Vector[Player] =
+    detail.manager.filter(_.players.nonEmpty).fold(fromPlans(id, detail, team))(_.players.filter(_.teamId == team))
+
+  private def fromPlans(id: MatchId, detail: DetailedMatch, team: TeamId): Vector[Player] =
     val plans = detail.plans.filter(_.teamId == team)
     plans.headOption.toVector.flatMap { initial =>
       val registered = initial.lineup.starters.map(_.athleteId) ++ initial.lineup.substitutes

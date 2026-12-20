@@ -6,7 +6,7 @@ import services.squad.objects.{Athlete, AthleteAttributes, AthleteCondition, Ath
 import services.career.objects.{CareerId, CareerSetup, SeasonId}
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 
-private[system] object SmokeData:
+private[services] object SmokeData:
   val home = TeamId("home")
   val away = TeamId("away")
   val coach = CoachId("coach")

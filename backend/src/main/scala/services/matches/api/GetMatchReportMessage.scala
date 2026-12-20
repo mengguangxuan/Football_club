@@ -10,6 +10,7 @@ import services.matches.utils.RecordedMatch
 import services.matches.objects.apiTypes.{MatchReport, TeamPossessionStats}
 
 final case class GetMatchReportMessage(worldId: CareerId, matchId: MatchId) extends MatchQuery[MatchReport]:
+  override protected def fromReport(report: services.matches.objects.apiTypes.MatchReport) = Some(report)
   override protected def summaryOnly: MatchReport = MatchReport(Vector.empty, Vector.empty)
 
   private[matches] override def plan(connection: Connection, recording: RecordedMatch): IO[MatchReport] =

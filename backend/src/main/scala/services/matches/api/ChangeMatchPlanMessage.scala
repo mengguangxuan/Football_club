@@ -29,9 +29,12 @@ final case class ChangeMatchPlanMessage(
           detail <- FixtureRules.current(fixture)
           previous <- detail.plans.findLast(_.teamId == teamId)
             .toRight(CareerError.InvalidInput("Team does not play in this match"))
-          correcting = detail.clock.minute == 0 && detail.clock.second.getOrElse(0) == 0 && detail.plans.size == 2
+          correcting = detail.manager.forall(_.build.isEmpty) && detail.clock.minute == 0 && detail.clock.second.getOrElse(0) == 0 && detail.plans.size == 2
           clock = if correcting then previous.effectiveAt else detail.clock.copy(sequence = detail.clock.sequence + 1)
-          next <- LineupRules.validatePlan(state, teamId, clock, selection, roster)
+          dismissed = detail.manager.toVector.flatMap(_.dismissed).toSet
+          locked = previous.lineup.starters.filter(s => dismissed(s.athleteId))
+            .map(s => previous.tactic.formation.slots.indexWhere(_.id == s.slotId)).toSet
+          next <- LineupRules.validatePlan(state, teamId, clock, selection, roster, locked)
           isHome = teamId == fixture.home
           used = if isHome then detail.substitutionsHome else detail.substitutionsAway
           change <- LineupRules.substitutions(matchId, detail, previous, next, correcting, used)
@@ -44,6 +47,11 @@ final case class ChangeMatchPlanMessage(
               val corrected = next.copy(lineup = next.lineup.copy(substitutes = bench))
               detail.copy(plans = detail.plans.updated(detail.plans.indexWhere(_.teamId == teamId), corrected),
                 appearances = Set.empty)
+            else if detail.manager.isDefined then
+              val progress = detail.manager.get
+              val others = progress.pending.filterNot(_.teamId == teamId)
+              val pending = if next.lineup == previous.lineup && next.tactic == previous.tactic then others else others :+ next
+              detail.copy(manager = Some(progress.copy(pending = pending)))
             else
               val instructions = Timed(clock, PlanApplied(teamId, detail.plans.size))
               val events =

@@ -143,7 +143,7 @@ object WorldFrameTable:
   } *> MatchReplayTable.append(connection, id, frames)
 
   private def withoutReplay(snapshot: CareerSnapshot): CareerSnapshot =
-    def strip(detail: DetailedMatch): DetailedMatch = detail.copy(events = Vector.empty, frames = Vector.empty)
+    def strip(detail: DetailedMatch): DetailedMatch = if detail.manager.isDefined then detail else detail.copy(events = Vector.empty, frames = Vector.empty)
     val matches = snapshot.state.matches.map { fixture =>
       fixture.state match
         case MatchState.Playing(detail) => fixture.copy(state = MatchState.Playing(strip(detail)))

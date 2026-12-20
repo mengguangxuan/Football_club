@@ -170,6 +170,9 @@ class ManagerTest(unittest.TestCase):
         events = a["events"] + b["events"] + c["events"]
         self.assertIsNone(b["report"])
         self.assertTrue(any(event[0] == "Shot" for event in events))
+        self.assertEqual([e[0] for e in events if e[1] < 0], ["HalfTime", "FullTime"])
+        self.assertEqual(b["events"][-1][0:5], ["HalfTime", -1, -1, -1, 2700000])
+        self.assertEqual(c["events"][-1][0:5], ["FullTime", -1, -1, -1, 5400000])
         self.assertEqual(c["report"]["events"], events)
         self.assertEqual([e[-1] for e in events], list(range(len(events))))
         self.assertEqual(len(c["report"]["players"]), 24)

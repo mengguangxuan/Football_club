@@ -141,7 +141,7 @@ private[matches] object GrfMatchEngine:
 
   private def clock(second: Int, sequence: Int): MatchClock = MatchClock(second / 60, sequence, Some(second % 60))
 
-  private def role(slot: FormationSlot): String = slot.position match
+  private[matches] def role(slot: FormationSlot): String = slot.position match
     case Position.Goalkeeper => "GK"
     case Position.CentreBack => "CB"
     case Position.FullBack => if slot.inPossession.y < 50 then "LB" else "RB"
@@ -152,15 +152,18 @@ private[matches] object GrfMatchEngine:
     case Position.Striker => "CF"
 
   private def run(request: Request): Response =
+    decode[Response](invoke("grf_match.py", request.asJson)).fold(throw _, identity)
+
+  private[matches] def invoke(workerFile: String, request: io.circe.Json): String =
     val directory = Files.createTempDirectory(Files.createDirectories(Path.of("target")), "grf-match-")
     try
-      val input = Files.writeString(directory.resolve("request.json"), request.asJson.noSpaces)
+      val input = Files.writeString(directory.resolve("request.json"), request.noSpaces)
       val output = directory.resolve("result.json")
       val log = directory.resolve("worker.log")
       val distro = sys.env.get("FOOTBALL_GRF_WSL_DISTRO").filter(_.nonEmpty)
       val python = sys.env.getOrElse("FOOTBALL_GRF_PYTHON", if distro.isDefined then "python3" else "python")
       val prefix = distro.toVector.flatMap(value => Vector("wsl.exe", "--distribution", value, "--exec"))
-      val paths = Vector(Path.of("tools", "grf_match.py"), input, output).map(_.toString.replace('\\', '/'))
+      val paths = Vector(Path.of("tools", workerFile), input, output).map(_.toString.replace('\\', '/'))
       val worker = new ProcessBuilder((prefix ++ Vector(python) ++ paths).asJava)
         .redirectErrorStream(true).redirectOutput(log.toFile).start()
       try
@@ -168,7 +171,7 @@ private[matches] object GrfMatchEngine:
         if worker.exitValue() != 0 then throw new IllegalStateException(Files.readString(log).takeRight(2000))
       finally
         if worker.isAlive then worker.destroyForcibly()
-      decode[Response](Files.readString(output)).fold(throw _, identity)
+      Files.readString(output)
     finally
       Using.resource(Files.walk(directory)) { paths =>
         paths.iterator().asScala.toVector.reverseIterator.foreach(Files.deleteIfExists)

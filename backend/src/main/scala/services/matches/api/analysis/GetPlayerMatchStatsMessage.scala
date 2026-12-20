@@ -12,6 +12,7 @@ import services.matches.utils.{BallContacts, MatchFitness}
 import services.squad.objects.{AthleteId, TeamId}
 
 final case class GetPlayerMatchStatsMessage(worldId: CareerId, matchId: MatchId, athleteId: Option[AthleteId] = None) extends MatchQuery[Vector[MatchPlayerAnalysis]]:
+  override protected def fromReport(report: services.matches.objects.apiTypes.MatchReport) = Some(report.players.filter(p => athleteId.forall(_ == p.athleteId)))
   override protected def summaryOnly: Vector[MatchPlayerAnalysis] = Vector.empty
 
   private[matches] override def plan(connection: Connection, recording: RecordedMatch): IO[Vector[MatchPlayerAnalysis]] =

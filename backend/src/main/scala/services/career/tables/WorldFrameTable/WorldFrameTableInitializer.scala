@@ -3,6 +3,7 @@ package services.career.tables.WorldFrameTable
 import cats.effect.IO
 import java.sql.Connection
 import scala.util.Using
+import services.matches.tables.MatchReportTable.MatchReportTableInitializer
 import services.matches.tables.MatchEngineStateTable.MatchEngineStateTableInitializer
 import services.matches.tables.MatchPlaybackTable.MatchPlaybackTableInitializer
 import services.matches.tables.MatchReplayTable.MatchReplayTableInitializer
@@ -35,4 +36,4 @@ object WorldFrameTableInitializer:
       ()
     }
   } *> MatchReplayTableInitializer.initialize(connection) *> MatchPlaybackTableInitializer.initialize(connection) *>
-    MatchEngineStateTableInitializer.initialize(connection)
+    MatchEngineStateTableInitializer.initialize(connection) *> MatchReportTableInitializer.initialize(connection)

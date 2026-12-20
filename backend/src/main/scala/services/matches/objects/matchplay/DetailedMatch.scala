@@ -18,7 +18,8 @@ final case class DetailedMatch(
   frames: Vector[MatchFrame],
   simulation: Option[MatchSimulation] = None,
   shotTrackingComplete: Option[Boolean] = None,
-  contactTrackingComplete: Option[Boolean] = None
+  contactTrackingComplete: Option[Boolean] = None,
+  manager: Option[ManagerProgress] = None
 )
 
 object DetailedMatch:
