@@ -66,8 +66,3 @@ export interface TeamAnalysis {
   highPress: { opponentPasses: number; interceptions: number; fouls: number } | null
   recoveries: PitchPoint[] | null; losses: TurnoverImpact[] | null
 }
-
-export interface PlayerDistribution { athleteId: string; teamId: string; passing: PlayerPassing | null }
-export interface PlayerTracking {
-  athleteId: string; teamId: string; movement: PlayerMovement | null; heatmap: number[][]
-}

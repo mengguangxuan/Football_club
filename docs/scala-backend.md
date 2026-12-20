@@ -69,17 +69,15 @@ sbt run
 | 调整球员归属、教练任职，记录一次谈话 | `TransferAthleteMessage`、`AppointCoachMessage`、`RecordConversationMessage` |
 | 查询近期球员行动 | `GetAthleteActionsMessage` |
 | 查询当前状态、历史帧、比赛回放和积分 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage` |
-| 传球结局、得分关系 | `GetPassOutcomesMessage`、`GetScoringRelationsMessage` |
-| 控球回合、失权及其后果 | `GetPossessionsMessage`、`GetTurnoversMessage` |
-| 跑动与热图、传球网络 | `GetPlayerMovementMessage`、`GetPassingNetworkMessage` |
-| 球员统计、球队统计 | `GetPlayerMatchStatsMessage`、`GetTeamMatchStatsMessage` |
-| 综合报告、兼容旧版球员统计 | `GetMatchReportMessage`、`GetMatchAnalysisMessage` |
+| 单场赛后报告 | `GetMatchReportMessage` |
 
-各查询的筛选字段、响应类型及调用关系见[赛后查询分层](match-statistics.md#赛后查询分层)。
+赛后统计统一调用 `POST /api/getmatchreport`。原来的九个专项和重复查询已移除。经理模式直接读取 GRF 正式报告，缺失时返回状态错误，删除回放不影响查询。简略赛果当前返回空报告，未完赛返回 409。详见[经理模式实施记录](grf-manager-status.md)。
+
+以下统计口径仅适用于尚未切换的旧比赛流程。旧存档中含有已退役的 Pressure、Progression、Stop、Carry、Kickoff 事件时，解码会明确拒绝，原库请保留并使用原版本读取。
 
 `POST /api/getmatchreport` 接收 `worldId`、`matchId`，一次返回球员统计 `players`、按主客队排列的控球 `possession` 和球队分析 `teams`。区域、接球位置、门将组织、失权后果和运动采样见[赛后统计口径](match-statistics.md)。每队返回控球回合数 `periods`、回合累计引擎步数 `steps` 和运动战失权次数 `turnovers`。缺少连续控球观测时 `possession` 为空数组。球员的 `passLosses` 和 `interceptions` 还要求全场采集触球，否则返回 `null`。详见[判定规则](match-field-types.md#4从直接控制到连续回合)。
 
-`POST /api/getmatchanalysis` 接收 `worldId` 和 `matchId`，按出场球员返回统计。进球只计已记录进球者的事件。全场启用了射门采集时，未射门的球员返回 0。只有部分时段启用时，返回已记录的次数，其余球员返回 `null`。热图是 6 行、10 列的站位样本数量，坐标和回放一致。缺少完整回放时按每分钟至多一帧取关键帧。只有赛果的场次返回空列表，未完赛返回 409。
+`players` 按出场球员返回统计。进球只计已记录进球者的事件。全场启用了射门采集时，未射门的球员返回 0。只有部分时段启用时，返回已记录的次数，其余球员返回 `null`。热图是 6 行、10 列的站位样本数量，坐标和回放一致。缺少完整回放时按每分钟至多一帧取关键帧。只有赛果的场次返回空列表，未完赛返回 409。
 
 `keyPasses` 统计直接创造队友射门的最后一传，`assists` 统计其中该脚射门直接得分的次数。[判定规则](match-field-types.md#用组合构造助攻)要求完整回放包含比赛阶段和控球观测。全场同时启用触球和射门采集时，未形成关键传球返回 0。助攻返回 0 还要求该队所有进球归属已知。采集范围不完整或未知时，只返回已确认的正数，其余为 `null`。`contactTrackingComplete` 由各半场的原生采集能力共同决定，旧存档允许缺失。
 

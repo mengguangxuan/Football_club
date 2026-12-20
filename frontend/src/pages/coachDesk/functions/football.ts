@@ -64,9 +64,7 @@ export function eventLabel(action: TimelineFact, athletes: Athlete[], state: Car
     if ('OwnGoalBy' in credit) return playerName(athletes, credit.OwnGoalBy.athleteId) + ' 乌龙球'
     return playerName(athletes, credit.ScoredBy.athleteId) + ' 进球'
   }
-  if ('Pressure' in action) return playerName(athletes, action.Pressure.presser) + ' 上抢 ' + playerName(athletes, action.Pressure.target)
   if ('Recovery' in action) return playerName(athletes, action.Recovery.athleteId) + ' 夺回球权'
-  if ('Progression' in action) return playerName(athletes, action.Progression.passer) + ' 传给 ' + playerName(athletes, action.Progression.receiver)
   if ('Shot' in action) return playerName(athletes, action.Shot.touch.by) + ' 射门'
   if ('Pass' in action) return playerName(athletes, action.Pass.touch.by) + ' 出球'
   if ('Touch' in action) return playerName(athletes, action.Touch.by) + ' 触球'
@@ -83,9 +81,6 @@ export function eventLabel(action: TimelineFact, athletes: Athlete[], state: Car
       Kickoff: '开球', GoalKick: '球门球', FreeKick: '任意球', Corner: '角球', ThrowIn: '界外球', Penalty: '点球',
     })[kind]
   }
-  if ('Stop' in action) return playerName(athletes, action.Stop.athleteId) + ' 停球'
-  if ('Carry' in action) return playerName(athletes, action.Carry.athleteId) + ' 带球'
-  if ('Kickoff' in action) return teamName(state, action.Kickoff.teamId) + ' 开球'
   if ('HalfTime' in action) return '上半场结束'
   if ('Substitution' in action) return teamName(state, action.Substitution.teamId) + ' 换上 ' + action.Substitution.incoming.map(id => playerName(athletes, id)).join('、')
   if ('PlanApplied' in action) return teamName(state, action.PlanApplied.teamId) + ' 调整战术'

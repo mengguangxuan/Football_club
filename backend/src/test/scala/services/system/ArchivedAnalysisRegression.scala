@@ -5,7 +5,7 @@ import services.career.objects.{CareerId, CareerSnapshot, CareerState}
 import services.career.objects.apiTypes.WorldUpdate
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.matches.objects.*
-import services.matches.api.{GetMatchAnalysisMessage, GetScoringRelationsMessage, GetTeamMatchStatsMessage}
+import services.matches.api.GetMatchReportMessage
 import SmokeData.*
 
 private[system] object ArchivedAnalysisRegression:
@@ -43,26 +43,23 @@ private[system] object ArchivedAnalysisRegression:
       for
         _ <- services.matches.DirectScoringRegression.verifyCounts(finished, detail, connection)
         _ <- WorldFrameTable.append(connection, worldId, Vector(snapshot), "archive", "{}", WorldUpdate(worldId, 0, Vector.empty))
-        archive <- GetMatchAnalysisMessage(worldId, archived.id).plan(connection)
-        simpleTeams <- GetTeamMatchStatsMessage(worldId, summary.id).plan(connection)
-        simpleScoring <- GetScoringRelationsMessage(worldId, summary.id).plan(connection)
-        summaryOnly <- GetMatchAnalysisMessage(worldId, summary.id).plan(connection)
-        partialStats <- GetMatchAnalysisMessage(worldId, partial.id).plan(connection)
-        untrackedStats <- GetMatchAnalysisMessage(worldId, untracked.id).plan(connection)
-        trackedStats <- GetMatchAnalysisMessage(worldId, tracked.id).plan(connection)
+        archive <- GetMatchReportMessage(worldId, archived.id).plan(connection)
+        summaryOnly <- GetMatchReportMessage(worldId, summary.id).plan(connection)
+        partialStats <- GetMatchReportMessage(worldId, partial.id).plan(connection)
+        untrackedStats <- GetMatchReportMessage(worldId, untracked.id).plan(connection)
+        trackedStats <- GetMatchReportMessage(worldId, tracked.id).plan(connection)
         _ <- IO {
-          val stats = archive.toOption.flatMap(_.find(_.athleteId == scorer)).get
+          val stats = archive.toOption.flatMap(_.players.find(_.athleteId == scorer)).get
           assert(stats.recordedGoals == 1 && stats.recordedShots.contains(1) && stats.recoveries.isEmpty)
           assert(stats.field.isEmpty && stats.movement.isEmpty && stats.finalFitness.isEmpty)
           assert(stats.assists.isEmpty && stats.keyPasses.isEmpty)
           assert(stats.passing.isEmpty)
           assert(stats.passLosses.isEmpty && stats.interceptions.isEmpty)
           assert(stats.heatmap(5)(0) == 1 && stats.heatmap.map(_.sum).sum == 1)
-          assert(summaryOnly == Right(Vector.empty) && simpleTeams == Right(Vector.empty))
-          assert(simpleScoring == Right(ScoringRelations(Vector.empty, Vector.empty, Vector.empty)))
-          assert(partialStats.toOption.get.flatMap(_.recordedShots) == Vector(1))
-          assert(untrackedStats.toOption.get.forall(_.recordedShots.isEmpty))
-          assert(trackedStats.toOption.get.forall(_.recordedShots.contains(0)))
+          assert(summaryOnly.exists(r => r.players.isEmpty && r.teams.isEmpty && r.possession.isEmpty))
+          assert(partialStats.toOption.get.players.flatMap(_.recordedShots) == Vector(1))
+          assert(untrackedStats.toOption.get.players.forall(_.recordedShots.isEmpty))
+          assert(trackedStats.toOption.get.players.forall(_.recordedShots.contains(0)))
         }
       yield ()
     }

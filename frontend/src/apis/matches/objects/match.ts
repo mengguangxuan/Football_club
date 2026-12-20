@@ -60,8 +60,6 @@ export type TimelineFact =
   | { PlanApplied: { teamId: string; planIndex: number } }
   | { Substitution: { teamId: string; outgoing: string[]; incoming: string[] } }
   | { Recovery: { teamId: string; athleteId: string } }
-  | { Pressure: { teamId: string; presser: string; target: string } }
-  | { Progression: { teamId: string; passer: string; receiver: string } }
   | { Shot: Shot }
   | { Pass: Pass }
   | { Touch: Touch }
@@ -70,9 +68,6 @@ export type TimelineFact =
   | { AdvantagePlayed: { teamId: string } }
   | { CardShown: { athleteId: string; color: 'Yellow' | 'Red' } }
   | { RestartTaken: { kind: RestartKind; teamId: string; taker: string | null; at: PitchPoint | null } }
-  | { Stop: { teamId: string; athleteId: string } }
-  | { Carry: { teamId: string; athleteId: string; direction: PitchDirection } }
-  | { Kickoff: { teamId: string } }
   | { HalfTime: Record<string, never> }
   | { Goal: { teamId: string; credit: GoalCredit | null } }
   | { FullTime: Record<string, never> }

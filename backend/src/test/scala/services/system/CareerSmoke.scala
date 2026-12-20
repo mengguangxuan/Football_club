@@ -37,10 +37,9 @@ private[system] object CareerSmoke:
       saved <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(added, "tactic"), tactic))
       scheduled <- send[ScheduleMatchMessage, WorldUpdate]("schedulematch",
         ScheduleMatchMessage(write(saved, "fixture"), fixture, season, home, away, kickoff))
-      analysisRequest = GetMatchAnalysisMessage(world, fixture)
-      _ <- reject("getmatchanalysis", analysisRequest, 409)
-      _ <- reject("getpassoutcomes", GetPassOutcomesMessage(world, fixture), 409)
-      _ <- reject("getmatchanalysis", analysisRequest.copy(matchId = MatchId("missing")), 404)
+      analysisRequest = GetMatchReportMessage(world, fixture)
+      _ <- reject("getmatchreport", analysisRequest, 409)
+      _ <- reject("getmatchreport", analysisRequest.copy(matchId = MatchId("missing")), 404)
     yield scheduled
 
   private final case class BeforeKickoff(reached: WorldUpdate, past: CareerSnapshot, actions: Vector[AthleteAction])

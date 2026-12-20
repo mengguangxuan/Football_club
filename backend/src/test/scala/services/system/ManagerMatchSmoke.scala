@@ -119,5 +119,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
         assert(report.teams.flatMap(_.halfTimeGoals) == Vector(half.score.homeGoals, half.score.awayGoals))
         println(s"Native report without replay: ${full.score}, ${report.players.size} appearances")
       }
+      _ <- sql("DELETE FROM football_match_reports")
+      _ <- reject("getmatchreport", GetMatchReportMessage(world, fixture), 409)
     yield ()
   }

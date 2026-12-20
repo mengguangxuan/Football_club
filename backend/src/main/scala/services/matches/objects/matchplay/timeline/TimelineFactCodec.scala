@@ -10,11 +10,6 @@ object TimelineFactCodec:
     case value: PlanApplied => Json.obj("PlanApplied" -> value.asJson)
     case value: Substitution => Json.obj("Substitution" -> value.asJson)
     case value: Recovery => Json.obj("Recovery" -> value.asJson)
-    case value: Pressure => Json.obj("Pressure" -> value.asJson)
-    case value: Progression => Json.obj("Progression" -> value.asJson)
-    case value: Stop => Json.obj("Stop" -> value.asJson)
-    case value: Carry => Json.obj("Carry" -> value.asJson)
-    case value: Kickoff => Json.obj("Kickoff" -> value.asJson)
     case HalfTime => Json.obj("HalfTime" -> Json.obj())
     case value: Goal => Json.obj("Goal" -> value.asJson)
     case FullTime => Json.obj("FullTime" -> Json.obj())
@@ -51,11 +46,6 @@ object TimelineFactCodec:
       case "PlanApplied" => source.as[PlanApplied]
       case "Substitution" => source.as[Substitution]
       case "Recovery" => source.as[Recovery]
-      case "Pressure" => source.as[Pressure]
-      case "Progression" => source.as[Progression]
-      case "Stop" => source.as[Stop]
-      case "Carry" => source.as[Carry]
-      case "Kickoff" => source.as[Kickoff]
       case "HalfTime" => source.as[io.circe.JsonObject].map(_ => HalfTime)
       case "Goal" => source.as[Goal]
       case "FullTime" => source.as[io.circe.JsonObject].map(_ => FullTime)

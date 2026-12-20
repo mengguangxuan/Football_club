@@ -4,7 +4,7 @@ import services.matches.objects.*
 import cats.effect.IO
 import java.sql.Connection
 import services.career.objects.CareerId
-import services.matches.api.{GetMatchReportMessage, MatchQuery}
+import services.matches.api.GetMatchReportMessage
 import services.matches.utils.DirectScoring
 import services.squad.objects.{AthleteId, TeamId}
 
@@ -24,7 +24,7 @@ object DirectScoringRegression:
       clock = MatchClock(0, 0, Some(second)), phase = Some(PlayPhase.OpenPlay), control = Some(BallControl(None))))
     val query = GetMatchReportMessage(CareerId("direct-scoring"), fixture.id)
     def analyze(d: DetailedMatch, frames: Vector[MatchFrame]) =
-      MatchQuery.recording(connection, fixture, d, frames).flatMap(play => query.plan(connection, play))
+      query.legacyReport(connection, fixture, d, frames)
     for
       report <- analyze(sample, playback)
       partialReport <- analyze(sample.copy(contactTrackingComplete = None), playback)
@@ -57,35 +57,35 @@ object DirectScoringRegression:
     val shot = Shot(touch(b), None)
     val goal = Goal(home, Some(GoalCredit.ScoredBy(b)))
     def derive(facts: TimelineFact*) =
-      DirectScoring.derive(facts.toVector.map(f => Timed(clock, f, Some(5))), Vector.empty, teams)
+      DirectScoring.counts(facts.toVector.map(f => Timed(clock, f, Some(5))), Vector.empty, teams)
 
-    val direct = derive(pass, touch(b), touch(b), shot, goal)
-    assert(direct.keyPasses.map(_.pass.fact) == Vector(pass))
-    assert(direct.scoringShots.map(_.shot.fact) == Vector(shot))
-    assert(direct.assists == Vector(Assist(Timed(clock, pass, Some(5)), Timed(clock, goal, Some(5)))))
-    assert(derive(pass, shot, goal).assists == direct.assists)
-    val rebound = derive(pass, shot, shot, goal)
-    assert(rebound.keyPasses.size == 1 && rebound.scoringShots.size == 1 && rebound.assists.isEmpty)
+    def keysFor(facts: TimelineFact*) = derive(facts*)._1
+    def assistsFor(facts: TimelineFact*) = derive(facts*)._2
+    val direct = (Map(a -> 1), Map(a -> 1))
+    assert(derive(pass, touch(b), touch(b), shot, goal) == direct)
+    assert(derive(pass, shot, goal) == direct)
+    assert(derive(pass, shot, goal, pass, shot, goal) == (Map(a -> 2), Map(a -> 2)))
+    assert(derive(pass, shot, shot, goal) == (Map(a -> 1), Map.empty))
     val replacement = Pass(touch(c), Some(b), None)
-    assert(derive(pass, replacement, shot, goal).assists.map(_.pass.fact) == Vector(replacement))
+    assert(assistsFor(pass, replacement, shot, goal) == Map(c -> 1))
     val deflection = touch(d).copy(kind = TouchKind.Accidental)
     Vector[TimelineFact](touch(c), touch(d), deflection, Recovery(away, d), HalfTime,
       Foul(away, Some(d), Some(b), None), Clearance(touch(c)), FullTime).foreach { boundary =>
-      assert(derive(pass, boundary, shot, goal).keyPasses.isEmpty)
+      assert(keysFor(pass, boundary, shot, goal).isEmpty)
     }
-    assert(derive(pass, shot, deflection, goal).scoringShots.isEmpty)
-    assert(derive(pass, Shot(touch(a), None)).keyPasses.isEmpty)
-    assert(derive(pass, Shot(touch(d), None)).keyPasses.isEmpty)
-    assert(derive(pass.copy(touch = touch(a).copy(kind = TouchKind.Unverified)), shot, goal).assists.isEmpty)
-    assert(derive(pass, goal).assists.isEmpty)
+    assert(assistsFor(pass, shot, deflection, goal).isEmpty)
+    assert(keysFor(pass, Shot(touch(a), None)).isEmpty)
+    assert(keysFor(pass, Shot(touch(d), None)).isEmpty)
+    assert(assistsFor(pass.copy(touch = touch(a).copy(kind = TouchKind.Unverified)), shot, goal).isEmpty)
+    assert(assistsFor(pass, goal).isEmpty)
     Vector(Goal(home, None), Goal(home, Some(GoalCredit.OwnGoalBy(d))),
       Goal(home, Some(GoalCredit.ScoredBy(c))), Goal(away, goal.credit)).foreach { unlinked =>
-      assert(derive(pass, shot, unlinked).scoringShots.isEmpty)
+      assert(assistsFor(pass, shot, unlinked).isEmpty)
     }
     val events = Vector[Timed[TimelineFact]](Timed(clock, pass), Timed(MatchClock(2, 1), shot))
     val sample = frame.copy(clock = MatchClock(1, 2, Some(5)), phase = Some(PlayPhase.OpenPlay),
       control = Some(BallControl(Some(b))))
-    def keys(f: MatchFrame) = DirectScoring.derive(events, Vector(f), teams).keyPasses
+    def keys(f: MatchFrame) = DirectScoring.counts(events, Vector(f), teams)._1
     assert(keys(sample).nonEmpty)
     assert(keys(sample.copy(control = Some(BallControl(Some(d))))).isEmpty)
     assert(keys(sample.copy(phase = Some(PlayPhase.Stopped))).isEmpty)

@@ -1,6 +1,8 @@
 # Scala 比赛服务精简审计与实施方案
 
-审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](grf-refactor-implementation-plan.md)。本文是精简方案，代码尚未按本文删除。
+审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](grf-refactor-implementation-plan.md)。下文清单描述审计基线及目标。
+
+**2026-12-21 第一批清理**　已删除第 6 节的九个旧统计消息和 MatchQuery，统一读取 GetMatchReport。已移除 5 个 legacy 事件、RefereeDecision、PlayerDistribution、PlayerTracking、ScoringRelations、ScoringShot、KeyPass 和 Assist，共 12 个对象文件。旧详细比赛仍在内部汇总统计，经理比赛仅认正式报告。尚未完成 S1–S4 的单场模型、原生适配和存储切换。
 
 **决定保留四项职责**。Scala 管理单场比赛与战术的业务生命周期，冻结生涯球员数据并映射身份，保存 GRF 的正式结果和统计，提供坐标回放与查询。比赛实际规则、动作判定、换人执行、统计采集和统计关联均由 C++ 完成。
 
@@ -17,7 +19,7 @@
 | `utils` | 18 | 旧模拟适配器和回放统计工具占大量代码。经理适配器又依赖旧类的 role 和 invoke |
 | `tables` | 5 组，共 10 文件 | 旧回放块重复保存事件，按分钟存回放。新版 MatchVersionTable 目前只支持是否进行中的查询 |
 
-[MatchQuery.scala](../backend/src/main/scala/services/matches/api/analysis/MatchQuery.scala) 是典型冲突。先查询已保存的报告，缺报告时读取比赛回放并构造 `RecordedMatch`。后者的 `reliable` 依赖完整帧、比赛阶段和控球观测，而跑动、传球、失权和得分关系继续通过 Scala 工具推导。这继承自旧架构。
+`MatchQuery.scala`（已删除） 是典型冲突。先查询已保存的报告，缺报告时读取比赛回放并构造 `RecordedMatch`。后者的 `reliable` 依赖完整帧、比赛阶段和控球观测，而跑动、传球、失权和得分关系继续通过 Scala 工具推导。这继承自旧架构。
 
 [DetailedMatch.scala](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala) 同时放了 `clock`、`score`、`plans`、报名全对象、`appearances`、两队换人次数、事件、帧及可选经理状态。`ManagerProgress` 里又有精确毫秒、人员状态、罚下和草稿。两套时间及出场表示造成重复校验和旧分支回退。
 

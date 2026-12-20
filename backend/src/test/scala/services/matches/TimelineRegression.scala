@@ -27,8 +27,10 @@ object TimelineRegression:
       Foul(team, Some(athlete), None, Some(point)), AdvantagePlayed(team), CardShown(athlete, CardColor.Yellow),
       RestartTaken(RestartKind.FreeKick, team, None, None), Goal(team, Some(GoalCredit.OwnGoalBy(athlete))),
       Recovery(team, athlete), PlanApplied(team, 0), Substitution(team, Vector(athlete), Vector.empty),
-      Pressure(team, athlete, athlete), Progression(team, athlete, athlete), Stop(team, athlete),
-      Carry(team, athlete, PitchDirection(1, 0)), Kickoff(team), HalfTime, FullTime)
+      HalfTime, FullTime)
+    assert(Json.obj("Carry" -> Json.obj()).as[TimelineFact].isLeft)
+    assert(Json.obj("Unknown" -> Json.obj()).as[TimelineFact].isLeft)
+    assert(Json.obj("HalfTime" -> Json.obj(), "FullTime" -> Json.obj()).as[TimelineFact].isLeft)
     facts.foreach { fact =>
       val tag = fact.productPrefix
       assert(fact.asJson.asObject.exists(_.keys.toList == List(tag)))
