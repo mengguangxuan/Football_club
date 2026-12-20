@@ -20,8 +20,8 @@ private[system] object SmokeData:
     Vector.fill(3)(Position.CentralMidfield) ++ Vector.fill(3)(Position.Striker)
   def write(update: WorldUpdate, operation: String): WorldWrite = WorldWrite(world, update.revision, operation)
   val homeRoster = roster(home).zipWithIndex.map {
-    case (player, 5) => player.copy(attributes = player.attributes.copy(passing = 85), condition = AthleteCondition(60, None))
-    case (player, 6) => player.copy(attributes = player.attributes.copy(passing = 84))
+    case (player, 5) => player.copy(attributes = player.attributes.copy(technicalShortPass = .85f), condition = AthleteCondition(60, None))
+    case (player, 6) => player.copy(attributes = player.attributes.copy(technicalShortPass = .84f))
     case (player, _) => player
   }
   val awayRoster = roster(away)
@@ -52,7 +52,10 @@ private[system] object SmokeData:
     (0 to 11).map { index =>
       val position = positions(index.min(10))
       Athlete(AthleteId(s"${team.value}-$index"), AthleteProfile(s"Player $index", Some(LocalDate.of(2000, 1, 1)),
-        Some(Foot.Right), Vector(PositionProficiency(position, 90)), Set.empty), AthleteAttributes(75, 75, 75, 75, 75, 75),
+        Some(Foot.Right), Vector(PositionProficiency(position, 90)), Set.empty), AthleteAttributes(
+          .75f, .75f, .75f, .75f, .75f, .75f, .75f,
+          .75f, .75f, .75f, .75f, .75f, .75f, .75f, .75f, .75f,
+          .75f, .75f, .75f, .75f, .75f, .75f),
         AthleteCondition(80, None))
     }.toVector
 

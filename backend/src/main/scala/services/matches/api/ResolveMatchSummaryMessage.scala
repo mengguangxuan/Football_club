@@ -37,7 +37,7 @@ final case class ResolveMatchSummaryMessage(
     val random = new scala.util.Random(state.seed ^ matchId.value.hashCode.toLong)
     def strength(roster: SquadAt): Double =
       val squad = state.athletes.filter(a => roster.available.contains(a.id))
-      val attack = squad.map(a => (a.attributes.finishing + a.attributes.passing + a.condition.fitness) / 3.0)
+      val attack = squad.map(a => (100.0 * (a.attributes.technicalShot + a.attributes.technicalShortPass) + a.condition.fitness) / 3.0)
         .sorted(Ordering.Double.TotalOrdering.reverse).take(11)
       attack.sum / 11
     def goals(own: Double, other: Double): Int =

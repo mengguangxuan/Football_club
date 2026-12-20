@@ -105,4 +105,5 @@ private[dressingroom] object RelationshipRules:
     }
 
   private def influence(a: Athlete): Int =
-    (a.attributes.passing + a.attributes.finishing + a.attributes.positioning) / 3
+    val v = a.attributes
+    math.round((v.technicalShortPass + v.technicalShot + v.mentalOffensivePositioning) * 100f / 3f)

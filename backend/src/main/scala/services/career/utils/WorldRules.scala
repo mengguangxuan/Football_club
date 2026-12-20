@@ -7,7 +7,7 @@ import services.career.objects.{CareerError, CareerSetup, CareerState, Competiti
 import services.career.objects.CareerError.*
 import services.dressingroom.api.PrepareTeamRelationshipsMessage
 import services.matches.objects.{Match, MatchState}
-import services.squad.objects.CoachControl
+import services.squad.objects.{AthleteAttributes, CoachControl}
 
 private[career] object WorldRules:
   private[career] def requireThat(ok: Boolean, message: => String): Either[CareerError, Unit] =
@@ -24,9 +24,8 @@ private[career] object WorldRules:
     val coaches = input.coaches.map(_.id)
     val identifiers = athletes.map(_.value) ++ teams.map(_.value) ++ coaches.map(_.value)
     val validProfiles = input.athletes.forall { player =>
-      val a = player.attributes
-      val ratings = Vector(a.passing, a.pace, a.tackling, a.finishing, a.positioning, a.goalkeeping, player.condition.fitness)
-      player.profile.name.trim.nonEmpty && ratings.forall(n => n >= 0 && n <= 100) &&
+      player.profile.name.trim.nonEmpty && AthleteAttributes.valid(player.attributes) &&
+        player.condition.fitness >= 0 && player.condition.fitness <= 100 &&
         player.profile.positions.nonEmpty &&
         unique(player.profile.positions.map(_.position)) &&
         player.profile.positions.forall(p => p.proficiency >= 0 && p.proficiency <= 100)

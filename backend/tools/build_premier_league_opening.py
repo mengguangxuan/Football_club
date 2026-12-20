@@ -15,13 +15,32 @@ POSITIONS = {
     "Midfielder": ("CentralMidfield", "DefensiveMidfield", "AttackingMidfield"),
     "Attacker": ("Striker", "Winger"),
 }
+# Position templates for new games, not real player measurements.
+# Columns are goalkeeper, defender, midfielder and attacker.
 RATINGS = {
-    "Goalkeeper": (60, 51, 25, 23, 75, 76),
-    "Defender": (68, 69, 75, 47, 75, 20),
-    "Midfielder": (75, 71, 64, 63, 73, 20),
-    "Attacker": (65, 76, 42, 75, 73, 20),
+    "physical_balance": (0.941, 0.902, 0.803, 0.631),
+    "physical_reaction": (1.000, 0.857, 0.813, 0.796),
+    "physical_acceleration": (0.796, 0.734, 0.814, 0.997),
+    "physical_velocity": (0.652, 0.734, 0.814, 0.997),
+    "physical_stamina": (0.796, 0.686, 0.736, 0.796),
+    "physical_agility": (0.941, 0.703, 0.863, 1.000),
+    "physical_shotpower": (0.941, 0.839, 0.940, 1.000),
+    "technical_standingtackle": (0.362, 0.901, 0.647, 0.300),
+    "technical_slidingtackle": (0.362, 0.887, 0.578, 0.218),
+    "technical_ballcontrol": (0.507, 0.684, 0.814, 0.878),
+    "technical_dribble": (0.362, 0.525, 0.786, 1.000),
+    "technical_shortpass": (0.941, 0.799, 0.960, 0.960),
+    "technical_highpass": (1.000, 0.775, 0.882, 0.878),
+    "technical_header": (0.362, 0.742, 0.658, 0.631),
+    "technical_shot": (0.507, 0.490, 0.786, 1.000),
+    "technical_volley": (0.362, 0.351, 0.583, 0.713),
+    "mental_calmness": (0.796, 0.686, 0.736, 0.796),
+    "mental_workrate": (0.796, 0.686, 0.736, 0.796),
+    "mental_resilience": (0.796, 0.686, 0.736, 0.796),
+    "mental_defensivepositioning": (1.000, 0.899, 0.657, 0.424),
+    "mental_offensivepositioning": (0.217, 0.490, 0.786, 1.000),
+    "mental_vision": (0.796, 0.782, 0.735, 0.713),
 }
-ATTRIBUTES = ("passing", "pace", "tackling", "finishing", "positioning", "goalkeeping")
 
 
 def main():
@@ -37,7 +56,7 @@ def main():
     ids = {code: ident for code, _, _, ident, _ in clubs}
     names = {name: ident for _, name, _, ident, _ in clubs}
     start = args.cutoff + "T00:00:00Z"
-    league_id = "premier-league-real-" + args.cutoff
+    league_id = "premier-league-real-" + args.cutoff + "-grf22-v1"
 
     with args.standings.open(encoding="utf-8-sig", newline="") as table:
         standings = [
@@ -71,7 +90,7 @@ def main():
                     "positions": [{"position": value, "proficiency": 85 - 7 * index}
                                   for index, value in enumerate(POSITIONS[position])],
                 },
-                "attributes": dict(zip(ATTRIBUTES, RATINGS[position])),
+                "attributes": {key: values[list(POSITIONS).index(position)] for key, values in RATINGS.items()},
                 "condition": {"fitness": 90, "unavailableUntil": None},
             })
             assignments.append({"athleteId": player_id, "teamId": team, "startsAt": start, "endsAt": None})

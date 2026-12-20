@@ -18,13 +18,15 @@ object OpeningTable:
     Using.resource(connection.prepareStatement(insertSql)) { statement =>
       statement.setString(1, opening.id)
       statement.setLong(2, Instant.now().getEpochSecond)
-      statement.setString(3, opening.asJson.noSpaces)
+      statement.setString(3, opening.asJson.mapObject(_.add("attributesVersion", "grf22-v1".asJson)).noSpaces)
       statement.executeUpdate() == 1
     }
   }
 
   private val latestSql = """
-    SELECT payload FROM imported_openings WHERE league = 'PremierLeague' ORDER BY imported_at DESC, id DESC LIMIT 1
+    SELECT payload FROM imported_openings WHERE league = 'PremierLeague'
+      AND json_extract(payload, '$.attributesVersion') = 'grf22-v1'
+    ORDER BY imported_at DESC, id DESC LIMIT 1
     """
 
   def latestPremierLeague(connection: Connection): IO[Option[ImportedOpening]] = IO.blocking {

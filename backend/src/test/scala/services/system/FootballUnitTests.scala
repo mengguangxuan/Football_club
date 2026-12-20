@@ -9,6 +9,7 @@ object FootballUnitTests extends IOApp.Simple:
   private val home = TeamId("home")
 
   def run: IO[Unit] = IO {
+    services.squad.AttributeRegression.verify()
     val player = AthleteId("passer")
     val frame = MatchFrame(MatchClock(0, 0, Some(0)), 0, 1,
       BallMotion(PitchPoint(50, 50), None, None, None), Vector(PlayerPosition(player, PitchPoint(12, 34))),
