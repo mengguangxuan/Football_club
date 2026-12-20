@@ -1,1 +1,4 @@
 tools/build_grf_linux.sh text eol=lf
+tools/*.patch text eol=lf
+tools/grf/** text eol=lf
+tools/grf_manager.py text eol=lf

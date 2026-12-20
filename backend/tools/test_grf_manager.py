@@ -1,0 +1,201 @@
+"""Run with the native manager build. Each test creates its own match."""
+import base64
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import grf_manager as worker
+
+
+def fixture(seed=42, bench=2):
+    source = Path(__file__).resolve().parents[1] / "football/third_party/gfootball_engine/src/utils.hpp"
+    enum = source.read_text().split("enum PlayerStat {")[1].split("player_stat_max")[0]
+    keys = re.findall(r"\b\w+_\w+\b", enum)
+    assert len(set(keys)) == 22
+    positions = [(3, 50, "GK"), (21, 13, "LB"), (18, 36, "CB"), (18, 64, "CB"),
+                 (21, 87, "RB"), (29, 50, "DM"), (36, 35, "CM"), (36, 65, "CM"),
+                 (43, 12, "LM"), (43, 88, "RM"), (49, 50, "CF")]
+    formation = [dict(x=x, y=y, role=role) for x, y, role in positions]
+    teams = []
+    for side, n in enumerate((11 + bench, 11)):
+        squad = [{key: round(.55 + side * .04 + i * .01 + k * .002, 3)
+                  for k, key in reversed(list(enumerate(keys)))} for i in range(n)]
+        teams.append(dict(formation=formation, squad=squad))
+    return dict(seed=seed, match="test", teams=teams)
+
+
+class ManagerTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)
+
+    def game(self, start):
+        game = worker.create(start, self.path)
+        self.addCleanup(game.close)
+        return game
+
+    def test_attributes(self):
+        for seed in (42, 43):
+            start = fixture(seed, 12)
+            game = self.game(start)
+            status = game._env.manager_status(True)
+            self.assertEqual(status["phase"], "PreMatch")
+            for actual, expected in zip(status["teams"], start["teams"], strict=True):
+                self.assertEqual(len(actual["slots"]), 11)
+                for i, attrs in enumerate(expected["squad"]):
+                    player = actual["players"][i]
+                    self.assertEqual(player["active"], i < 11)
+                    self.assertAlmostEqual(player["cachedVelocity"], attrs["physical_velocity"], delta=1e-6)
+                    for k, v in attrs.items():
+                        self.assertAlmostEqual(player["attributes"][k], v, delta=1e-6)
+
+    def test_invalid(self):
+        for bad in (None, True, 1.1, 0.0):
+            start = fixture()
+            start["teams"][0]["squad"][11]["technical_shot"] = bad
+            with self.assertRaises((ValueError, RuntimeError, TypeError)):
+                self.game(start)
+        with self.assertRaises(ValueError):
+            json.loads('{"x":1,"x":2}', object_pairs_hook=worker.unique_object)
+
+    def test_interval(self):
+        native = self.game(fixture())._env
+        half = native.advance_manager(5400000, False)
+        self.assertEqual((half["phase"], half["matchTimeMs"]), ("HalfTime", 2700000))
+        self.assertEqual(half, native.advance_manager(5400000, True))
+        window = half["windowId"]
+        ids = list(range(11))
+        ids[8] = 11
+        with self.assertRaises((ValueError, RuntimeError)):
+            native.resume_manager(window, [dict(side=0, slots=ids), dict(side=1, slots=ids)])
+        self.assertEqual(half, native.manager_status(False))
+        new = native.resume_manager(window, [dict(side=0, slots=ids)])
+        self.assertEqual(new["phase"], "2ndHalf")
+        team = new["teams"][0]
+        self.assertEqual(team["slots"], ids)
+        self.assertEqual(team["players"][8]["left"], 2700000)
+        self.assertEqual(team["players"][11]["entered"], 2700000)
+        self.assertEqual(team["players"][11]["fitness"], 1)
+        self.assertAlmostEqual(team["players"][1]["fitness"],
+                               min(1, half["teams"][0]["players"][1]["fitness"] + .1))
+        with self.assertRaises((ValueError, RuntimeError)):
+            native.resume_manager(window, [])
+
+    def test_restart(self):
+        native = self.game(fixture(42))._env
+        first = native.advance_manager(5400000, True)
+        self.assertEqual(first["reason"], "Restart")
+        self.assertEqual(first["phase"], "1stHalf")
+        resumed = native.resume_manager(first["windowId"], [])
+        self.assertEqual(resumed["matchTimeMs"], first["matchTimeMs"])
+        self.assertEqual(resumed["windowId"], 0)
+        self.assertEqual(resumed["teams"], first["teams"])
+
+    def test_switches(self):
+        tracks = []
+        for stats in (False, True):
+            for interval in (0, 5000):
+                start = dict(fixture(43), statistics=stats)
+                result = worker.advance(dict(start=start, targetMs=420000, sampleMs=interval), self.path)
+                status = result["status"]
+                self.assertEqual(bool(result["frames"]), bool(interval))
+                self.assertEqual("shots" in status["teams"][0], stats)
+                restored = self.game(start)
+                restored.set_state(base64.b64decode(result["snapshot"]["state"]))
+                tracks.append((status["score"], status["physicsTick"],
+                               worker.frame(restored._env, status)))
+        self.assertTrue(all(track == tracks[0] for track in tracks))
+
+    def test_snapshot_guard(self):
+        start = fixture()
+        result = worker.advance(dict(start=start, targetMs=9000), self.path)
+        saved = result["snapshot"]
+        for key, value in [("build", "old"), ("version", -1), ("key", "other")]:
+            with self.assertRaises(ValueError):
+                worker.advance(dict(start=start, targetMs=10000, snapshot={**saved, key: value}), self.path)
+
+    def test_restore(self):
+        start = fixture()
+        g = self.game(start)
+        n = g._env
+        restart = n.advance_manager(5400000, True)
+        slots = list(range(11))
+        slots[8] = 11
+        tactics = dict(defenseWidth=.8, offenseDepth=.4)
+        n.resume_manager(restart["windowId"], [dict(side=0, slots=slots, tactics=tactics)])
+        before = n.advance_manager(1500000, False)
+        saved = g.get_state({})
+        expected = n.advance_manager(1650000, False)
+        picture = worker.frame(n, expected)
+        h = self.game(start)
+        h.set_state(saved)
+        self.assertEqual(h._env.manager_status(False), before)
+        actual = h._env.advance_manager(1650000, False)
+        self.assertEqual(actual, expected)
+        self.assertEqual(worker.frame(h._env, actual), picture)
+
+    def run_worker(self, request):
+        src, dst = self.path / "in.json", self.path / "out.json"
+        src.write_text(json.dumps(request))
+        subprocess.run([sys.executable, "-B", worker.__file__, str(src), str(dst)],
+                       stdout=subprocess.PIPE, check=True, timeout=45)
+        return json.loads(dst.read_text())
+
+    def test_full_match(self):
+        start = fixture()
+        a = self.run_worker(dict(start=start, targetMs=5400000, stopAtRestart=True))
+        self.assertEqual(a["status"]["reason"], "Restart")
+        slots = list(range(11))
+        slots[8] = 11
+        change = dict(side=0, slots=slots)
+        b = self.run_worker(dict(start=start, snapshot=a["snapshot"], targetMs=5400000,
+                                 windowId=a["status"]["windowId"], changes=[change]))
+        self.assertEqual(b["status"]["phase"], "HalfTime")
+        slots[8] = 12
+        slots[1], slots[2] = slots[2], slots[1]
+        c = self.run_worker(dict(start=start, snapshot=b["snapshot"], targetMs=5400000,
+                                 windowId=b["status"]["windowId"], changes=[change]))
+        self.assertIsNone(c["snapshot"])
+        self.assertEqual(c["frames"], [])
+        final = c["status"]
+        self.assertEqual((final["phase"], final["matchTimeMs"]), ("FullTime", 5400000))
+        home = final["teams"][0]
+        self.assertEqual((home["used"], home["slots"]), (2, slots))
+        self.assertEqual(sum(home["players"][i]["playedMs"] for i in [8, 11, 12]), 5400000)
+        events = a["events"] + b["events"] + c["events"]
+        self.assertIsNone(b["report"])
+        self.assertTrue(any(event[0] == "Shot" for event in events))
+        self.assertEqual(c["report"]["events"], events)
+        self.assertEqual([e[-1] for e in events], list(range(len(events))))
+        self.assertEqual(len(c["report"]["players"]), 24)
+        self.assertEqual(c["report"]["score"], final["score"])
+        for side, team in enumerate(final["teams"]):
+            goals = sum(p.get("goals", 0) for p in team["players"])
+            self.assertEqual(goals + team["ownGoalsFor"] + team["uncreditedGoals"],
+                             final["score"][side])
+            self.assertEqual(team["shots"], sum(p.get("shots", 0) for p in team["players"]))
+            self.assertEqual(team["shots"], sum(e[0] == "Shot" and e[1] == side for e in events))
+        # Same decisions in one process with a denser observation schedule.
+        native = self.game(start)._env
+        first = native.advance_manager(5400000, True)
+        slots[8] = 11
+        slots[1], slots[2] = slots[2], slots[1]
+        native.resume_manager(first["windowId"], [change])
+        for ms in range(1200000, 2700000, 100000):
+            state = native.advance_manager(ms, False)
+            worker.frame(native, state)
+        half = native.advance_manager(5400000, False)
+        slots[8] = 12
+        slots[1], slots[2] = slots[2], slots[1]
+        native.resume_manager(half["windowId"], [change])
+        result = native.advance_manager(5400000, False)
+        self.assertEqual(json.loads(json.dumps(result)), final)
+        self.assertEqual(json.loads(json.dumps(native.take_manager_events())), events)
+        self.assertEqual(json.loads(json.dumps(native.manager_report())), c["report"])
+        self.assertEqual(native.manager_report(), native.manager_report())
+        self.assertEqual(native.advance_manager(5400000, False), result)
