@@ -1,6 +1,7 @@
 package services.dressingroom.utils
 
-import services.career.objects.{CareerError, CareerState}
+import services.career.objects.CareerError
+import java.time.Instant
 import services.career.objects.CareerError.{InvalidInput, Missing}
 import services.dressingroom.objects.{CoachConversation, ConversationSpeaker}
 import services.matches.objects.Player
@@ -13,37 +14,34 @@ private[dressingroom] object DressingRoom:
   private def requireThat(ok: Boolean, message: => String): Either[CareerError, Unit] =
     Either.cond(ok, (), InvalidInput(message))
 
-  private[dressingroom] def conversation(state: CareerState, roster: SquadAt, athlete: AthleteId, statement: String,
+  private[dressingroom] def conversation(at: Instant, roster: SquadAt, athlete: AthleteId, statement: String,
     reply: String
-  ): Either[CareerError, CareerState] =
+  ): Either[CareerError, CoachConversation] =
     for
       appointment <- roster.coach.toRight(Missing("No active coach for the team"))
       _ <- requireThat(roster.members.contains(athlete), "Athlete is outside this squad")
       _ <- requireThat(statement.trim.nonEmpty && reply.trim.nonEmpty && statement.length <= 4000 && reply.length <= 4000, "Conversation text is invalid")
     yield
-      state.copy(conversations = state.conversations :+
-        CoachConversation(appointment, athlete, state.at, statement, reply))
+      CoachConversation(appointment, athlete, at, statement, reply)
 
   private[dressingroom] def talk(
-    state: CareerState, roster: SquadAt, teamId: TeamId, athleteId: AthleteId, text: String, latest: Option[Player]
-  ): Either[CareerError, CareerState] =
+    at: Instant, athletes: Vector[Athlete], known: Boolean, roster: SquadAt, teamId: TeamId, athleteId: AthleteId, text: String, latest: Option[Player]
+  ): Either[CareerError, CoachConversation] =
     for
       _ <- requireThat(text.trim.nonEmpty && text.length <= 4000, "请填写 1–4000 字的谈话内容")
       coach <- roster.coach.filter(_.control == CoachControl.Player)
         .toRight(CareerError.InvalidState("请由本队的玩家教练发起谈话"))
-      player <- state.athletes.find(_.id == athleteId).filter(_ => roster.members.contains(athleteId))
+      player <- athletes.find(_.id == athleteId).filter(_ => roster.members.contains(athleteId))
         .toRight(CareerError.InvalidInput("这名球员当前不在队内"))
     yield
-      val response = reply(state, teamId, player, text, roster.available.contains(athleteId), latest)
-      state.copy(conversations = state.conversations :+
-        CoachConversation(coach, athleteId, state.at, response, text, Some(ConversationSpeaker.Coach)))
+      val response = reply(known, player, text, roster.available.contains(athleteId), latest)
+      CoachConversation(coach, athleteId, at, response, text, Some(ConversationSpeaker.Coach))
 
-  private def reply(state: CareerState, teamId: TeamId, player: Athlete, text: String, available: Boolean, latest: Option[Player]): String =
+  private def reply(known: Boolean, player: Athlete, text: String, available: Boolean, latest: Option[Player]): String =
     val lower = text.toLowerCase(Locale.ROOT)
     def refersTo(words: String*): Boolean = words.exists(lower.contains)
     val started = latest.exists(_.started)
     val played = latest.exists(_.playedMs > 0)
-    val known = state.conversations.exists(record => record.athleteId == player.id && record.coach.teamId == teamId)
     if refersTo("伤", "恢复", "体能", "injur", "fitness") then
       if !available then "我现在还在恢复。等能随队训练了，我会再跟你汇报。"
       else if player.condition.fitness < 75 then "我还有些疲劳。能先跟教练组确认一下接下来几天的负荷吗？"

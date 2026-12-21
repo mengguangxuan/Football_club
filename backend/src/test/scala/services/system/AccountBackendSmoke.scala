@@ -5,40 +5,49 @@ import cats.effect.IO
 import io.circe.{Decoder, Json}
 import io.circe.syntax.*
 import java.time.Instant
-import services.career.objects.{CareerId, CareerSetup, CareerSnapshot, ImportedOpening}
+import services.career.objects.{CareerId, CareerSetup, ImportedOpening}
 import services.squad.objects.{BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, Team, TeamId}
 import services.accounts.objects.{Account, ClubLeague}
 import services.accounts.objects.apiTypes.{AccountSession, ClubOption}
-import services.accounts.routes.AccountRoutes
+import java.net.URI
+import java.net.http.{HttpClient, HttpRequest, HttpResponse}
+import java.time.Duration
 import services.accounts.tables.AccountTable.AccountTable
 import services.accounts.api.InitializeAccountsMessage
 import services.career.api.CreateWorldMessage
-import services.career.api.GetWorldMessage
-import services.career.routes.CareerRoutes
+import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
+import services.matches.api.SaveTacticMessage
+import services.matches.objects.Tactic
+import services.timeline.api.ResolveRevisionMessage
+import services.timeline.objects.ReadAt
 import services.career.tables.OpeningTable.OpeningTable
 
 private[system] object AccountBackendSmoke:
-  private val public = AccountRoutes.publicMessages.map(route => route.name -> route).toMap
-  private val secured = AccountRoutes.signedInMessages.map(route => route.name -> route).toMap
-  private val starts = CareerRoutes.signedInMessages.map(route => route.name -> route).toMap
-  private val careers = CareerRoutes.apiMessages.map(route => route.name -> route).toMap
-
   private[system] def run(database: Database): IO[Unit] =
+    Main.server(0, database).use { server =>
+      cats.effect.Resource.fromAutoCloseable(IO.blocking(HttpClient.newHttpClient())).use { client =>
+        check(database, server.getAddress.getPort, client)
+      }
+    }
+
+  private def check(database: Database, port: Int, client: HttpClient): IO[Unit] =
     def initialize = database.initialize(InitializeAccountsMessage.plan)
 
     def body[A: Decoder](response: (Int, Json)): A =
       assert(response._1 == 200, response.toString)
       response._2.as[A].fold(error => throw error, identity)
 
-    def open(name: String, input: Json) =
-      database.runRoute(connection => public(name).run(input.noSpaces, connection))
-    def account(name: String, token: String, input: Json) =
-      database.runRoute(connection => RouteAccess.signedIn(secured(name), input.noSpaces, Some(token), connection))
-    def career(name: String, token: Option[String], input: Json) =
-      database.runRoute(connection => RouteAccess.career(careers(name), input.noSpaces, token, connection))
-    def startCareer(token: String) =
-      val input = Json.obj("tactics" -> Json.arr())
-      database.runRoute(connection => RouteAccess.signedIn(starts("startimportedcareer"), input.noSpaces, Some(token), connection))
+    def career(name: String, token: Option[String], input: Json): IO[(Int, Json)] = IO.blocking {
+      val request = HttpRequest.newBuilder(URI.create(s"http://127.0.0.1:$port/api/$name"))
+        .timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofString(input.noSpaces))
+      token.foreach(value => request.header("Authorization", s"Bearer $value"))
+      val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+      response.statusCode() -> io.circe.parser.parse(response.body()).fold(throw _, identity)
+    }
+    def open(name: String, input: Json) = career(name, None, input)
+    def account(name: String, token: String, input: Json) = career(name, Some(token), input)
+    def startCareer(token: String) = account("startimportedcareer", token, Json.obj())
 
     val credential = Json.obj("username" -> "coach_test".asJson, "password" -> "fake-smoke-password".asJson)
     val choice = Json.obj("clubId" -> "man-utd".asJson, "accountId" -> "spoofed".asJson)
@@ -69,8 +78,8 @@ private[system] object AccountBackendSmoke:
       }
       registered <- open("register", credential).map(body[AccountSession])
       world = CareerId(registered.account.id)
-      worldQuery = GetWorldMessage(world, None).asJson
-      anonymous <- career("getworld", None, worldQuery)
+      worldQuery = ResolveRevisionMessage(world).asJson
+      anonymous <- career("resolverevision", None, worldQuery)
       unchosen <- career("createworld", Some(registered.token), CreateWorldMessage(world, "start", setup).asJson)
       invalid <- account("chooseclub", registered.token, Json.obj("clubId" -> "unknown".asJson))
       unavailable <- account("chooseclub", registered.token, choice)
@@ -88,17 +97,41 @@ private[system] object AccountBackendSmoke:
         changed._1 == 409 && wrongTeam._1 == 403))
       created <- career("createworld", Some(registered.token), CreateWorldMessage(world, "start", setup).asJson)
       _ <- IO(assert(created._1 == 200))
+      teams <- career("getteams", Some(registered.token), worldQuery).map(body[Vector[Team]])
+      _ <- IO(assert(teams.toSet == setup.teams.toSet))
       other <- open("register", credential.mapObject(_.add("username", "coach_other".asJson))).map(body[AccountSession])
       _ <- database.run(connection => AccountTable.selectClub(connection, other.account.id, "barcelona", None))
       noOpening <- startCareer(other.token).map(body[Boolean])
       recovered <- account("chooseclub", other.token, choice).map(body[Account])
       _ <- IO(assert(!noOpening && recovered.clubId.contains("man-utd")))
-      denied <- career("getworld", Some(other.token), worldQuery)
+      denied <- career("resolverevision", Some(other.token), worldQuery)
+      query = worldQuery.mapObject(_.add("teamId", united.asJson)
+        .add("at", ReadAt(CareerId(other.account.id), 100, at).asJson))
+      tactics <- career("getteamtactics", Some(registered.token), query).map(body[Vector[Tactic]])
+      _ <- IO(assert(tactics.size == 1 && tactics.head.version == 1))
+      change = SaveTacticMessage(WorldWrite(world, 0, "save"), other.account.id, united, tactics.head.copy(version = 2))
+      forbidden <- career("savetactic", Some(other.token), change.asJson)
+      saved <- career("savetactic", Some(registered.token), change.asJson).map(body[WorldUpdate])
+      replay <- career("savetactic", Some(registered.token), change.asJson.mapObject(_.remove("actor"))).map(body[WorldUpdate])
+      _ <- IO(assert(forbidden._1 == 403 && saved == replay && saved.revision == 1))
+      retired <- account("getworld", registered.token, worldQuery)
+      _ <- IO(assert(retired._1 == 404))
+      added <- account("addseason", registered.token, Json.obj("write" -> WorldWrite(world, 1, "season").asJson,
+        "season" -> season.asJson)).map(body[WorldUpdate])
+      fixture = Json.obj("matchId" -> "first".asJson)
+      scheduled <- account("schedulematch", registered.token, fixture.deepMerge(Json.obj(
+        "write" -> WorldWrite(world, added.revision, "fixture").asJson, "seasonId" -> season.id.asJson,
+        "home" -> united.asJson, "away" -> arsenal.asJson, "kickoff" -> at.asJson))).map(body[WorldUpdate])
+      summary = fixture.mapObject(_.add("write", WorldWrite(world, scheduled.revision, "result").asJson))
+      result <- account("resolvematchsummary", registered.token, summary).map(body[WorldUpdate])
+      again <- account("resolvematchsummary", registered.token, summary).map(body[WorldUpdate])
+      game <- account("getmatch", registered.token, fixture.deepMerge(worldQuery)).map(body[services.matches.objects.Match])
+      _ <- IO(assert(result == again && game.state.isInstanceOf[services.matches.objects.MatchState.Finished]))
       wrongPassword <- open("login", credential.mapObject(_.add("password", "incorrect-password".asJson)))
       loggedIn <- open("login", credential).map(body[AccountSession])
-      resumed <- career("getworld", Some(loggedIn.token), worldQuery).map(body[CareerSnapshot])
+      resumed <- career("resolverevision", Some(loggedIn.token), worldQuery).map(body[ReadAt])
       _ <- account("logout", loggedIn.token, Json.obj())
-      expired <- career("getworld", Some(loggedIn.token), worldQuery)
+      expired <- career("resolverevision", Some(loggedIn.token), worldQuery)
       _ <- IO(assert(denied._1 == 403 && wrongPassword._1 == 401 && expired._1 == 401 &&
-        loggedIn.account == selected && resumed.state.appointments.head.teamId == united))
+        loggedIn.account == selected && resumed.worldId == world && resumed.revision == result.revision))
     yield ()

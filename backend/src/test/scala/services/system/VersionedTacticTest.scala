@@ -5,7 +5,7 @@ import cats.syntax.all.*
 import services.career.api.CreateVersionedCareerMessage
 import services.career.objects.{CareerError, CareerEvent, CareerId}
 import services.career.objects.apiTypes.WorldWrite
-import services.matches.api.{GetTacticMessage, GetTeamTacticsMessage, SaveRegisteredTacticMessage}
+import services.matches.api.{GetTacticMessage, GetTeamTacticsMessage, SaveTacticMessage}
 import services.matches.objects.TeamInstructions
 import services.timeline.api.{GetRevisionPageMessage, ResolveRevisionMessage}
 import SmokeData.*
@@ -22,11 +22,11 @@ object VersionedTacticTest extends IOApp.Simple:
       _ <- open(other)
       base <- read(world)
       independent <- read(other)
-      initial <- db.run(GetTeamTacticsMessage(base, home).plan)
-      opponent <- db.run(GetTeamTacticsMessage(base, away).plan)
+      initial <- db.runTransaction(GetTeamTacticsMessage(base, home).plan).map(_.toOption.get)
+      opponent <- db.runTransaction(GetTeamTacticsMessage(base, away).plan).map(_.toOption.get)
       first = initial.head
       second = first.copy(version = 2, instructions = first.instructions.copy(defenseWidth = .85))
-      save = SaveRegisteredTacticMessage(WorldWrite(world, 0, "save"), world.value, home, second)
+      save = SaveTacticMessage(WorldWrite(world, 0, "save"), world.value, home, second)
       _ <- IO(assert(initial.size == 1 && first.instructions == TeamInstructions.default && opponent.head.id != first.id))
       _ <- List(save.copy(actor = other.value), save.copy(teamId = away, tactic = tactic),
         save.copy(tactic = opponent.head.copy(version = 2)), save.copy(tactic = second.copy(version = 3)),
@@ -45,9 +45,9 @@ object VersionedTacticTest extends IOApp.Simple:
       old <- db.runTransaction(GetTacticMessage(current, home, first.id, 1).plan)
       future <- db.runTransaction(GetTacticMessage(base, home, first.id, 2).plan)
       wrongTeam <- db.runTransaction(GetTacticMessage(current, away, first.id, 2).plan)
-      latest <- db.run(GetTeamTacticsMessage(current, home).plan)
-      historic <- db.run(GetTeamTacticsMessage(base, home).plan)
-      separate <- db.run(GetTeamTacticsMessage(independent, home).plan)
+      latest <- db.runTransaction(GetTeamTacticsMessage(current, home).plan).map(_.toOption.get)
+      historic <- db.runTransaction(GetTeamTacticsMessage(base, home).plan).map(_.toOption.get)
+      separate <- db.runTransaction(GetTeamTacticsMessage(independent, home).plan).map(_.toOption.get)
       log <- db.runTransaction(GetRevisionPageMessage(world, -1, 10).plan)
       _ <- IO {
         assert(old.contains(first) && future.isLeft && wrongTeam.isLeft)
@@ -58,7 +58,7 @@ object VersionedTacticTest extends IOApp.Simple:
         db.runTransaction(save.copy(write = WorldWrite(world, 1, key), tactic = tactic).plan)
       }
       last <- read(world)
-      both <- db.run(GetTeamTacticsMessage(last, home).plan)
+      both <- db.runTransaction(GetTeamTacticsMessage(last, home).plan).map(_.toOption.get)
       _ <- IO(assert(attempts.count(_.isRight) == 1 && last.revision == 2 && both.toSet == Set(second, tactic)))
     yield ()
   }

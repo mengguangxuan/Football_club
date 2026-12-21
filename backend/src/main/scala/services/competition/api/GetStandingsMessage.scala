@@ -1,5 +1,7 @@
 package services.competition.api
 
+import io.circe.{Decoder, Encoder}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import cats.data.EitherT
 import cats.effect.IO
 import java.sql.Connection
@@ -16,3 +18,7 @@ final case class GetStandingsMessage(at: ReadAt, seasonId: SeasonId) extends API
       results <- EitherT.liftF(GetSeasonResultsMessage(at, seasonId).plan(connection))
       rows <- EitherT.liftF(CalculateStandingsMessage(season, results).plan(connection))
     yield rows).value
+
+object GetStandingsMessage:
+  given Encoder[GetStandingsMessage] = deriveEncoder
+  given Decoder[GetStandingsMessage] = deriveDecoder

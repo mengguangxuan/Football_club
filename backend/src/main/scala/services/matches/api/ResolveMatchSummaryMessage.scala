@@ -12,11 +12,11 @@ import services.matches.utils.SummaryRules
 
 final case class ResolveMatchSummaryMessage(
   write: WorldWrite,
+  actor: String,
   matchId: MatchId
 ) extends MatchWrite:
-  private[matches] def command = TimelineCommand.ResolveMatchSummary
-  private[matches] def payload = this.asJson
-  private[matches] def operationKey = matchId.asJson
+  protected def command = TimelineCommand.ResolveMatchSummary
+  protected def operationKey = matchId.asJson
 
   private[matches] def play(ctx: Context): Check[Change] =
     for

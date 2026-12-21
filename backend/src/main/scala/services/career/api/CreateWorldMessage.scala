@@ -2,14 +2,13 @@ package services.career.api
 
 import cats.effect.IO
 import cats.syntax.all.*
-import io.circe.{Decoder, Encoder, Json}
+import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerId, CareerSetup}
 import services.career.objects.apiTypes.WorldUpdate
-import services.career.tables.WorldFrameTable.WorldFrameTable
-import services.career.utils.WorldRules
+import services.career.objects.apiTypes.WorldWrite
 import services.system.api.APIMessage
 
 final case class CreateWorldMessage(
@@ -18,10 +17,7 @@ final case class CreateWorldMessage(
   setup: CareerSetup
 ) extends APIMessage[Either[CareerError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
-    val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    WorldFrameTable.create(connection, worldId, operationId, request) {
-      WorldRules.setup(connection, setup).flatMap(_.traverse(WorldRules.initializeRelationships(connection, _)))
-    }
+    CreateVersionedCareerMessage(WorldWrite(worldId, -1, operationId), worldId.value, setup).plan(connection)
 
 object CreateWorldMessage:
   given Encoder[CreateWorldMessage] = deriveEncoder

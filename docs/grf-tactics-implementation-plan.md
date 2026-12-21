@@ -1,5 +1,7 @@
 # 战术类型精简与 GRF 经理模式接入方案
 
+> 2026-12-21 更新　后端已切换至单一时间轴。本文保留设计过程，当前入口和旧库处理以[重构记录](backend-refactor-status.md)为准。
+
 2026-12-21 · 基线 `8dec9ba` · 以下为目标方案，进度见下。依据[原生战术审计](grf-tactics-audit.md)、[比赛服务精简方案](scala-matches-simplification-audit.md)和[后端实施记录](backend-refactor-status.md)。
 
 **2026-12-21 T1 至 T3 已在独立库贯通。** 19 个战术类型收敛至 5 个。登记、查询、开赛和调整通过版本化 API 完成。经理模式使用协议 2，旧非经理入口仅接受默认指令。恢复必须匹配构建、原生快照格式与开场指纹。默认 HTTP 仍在旧库。构建与环境变量见[经理模式实施记录](grf-manager-status.md)。
@@ -46,7 +48,7 @@ object TeamInstructions:
 
 ## 2. 保存、开局与跨服务访问
 
-现有 [SaveTacticMessage](../backend/src/main/scala/services/matches/api/SaveTacticMessage.scala) 使用 WorldFrameTable.write，[PrepareTacticsMessage](../backend/src/main/scala/services/matches/api/PrepareTacticsMessage.scala) 接收并返回 CareerState。两处都要替换。新路径以 [TransferRegisteredAthleteMessage](../backend/src/main/scala/services/squad/api/TransferRegisteredAthleteMessage.scala) 已验证的事务和幂等流程为参照。下表为目标输入，新增消息在实施时落地。
+现有 [SaveTacticMessage](../backend/src/main/scala/services/matches/api/SaveTacticMessage.scala) 使用 WorldFrameTable.write，[PrepareTacticsMessage](../backend/src/main/scala/services/matches/api/PrepareTacticsMessage.scala) 接收并返回 CareerState。两处都要替换。新路径以 [TransferRegisteredAthleteMessage](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/squad/api/TransferRegisteredAthleteMessage.scala) 已验证的事务和幂等流程为参照。下表为目标输入，新增消息在实施时落地。
 
 | matches 消息 | 输入和作用 |
 |---|---|

@@ -38,3 +38,20 @@ private[squad] object CoachVersionTable:
       }
     }
   }
+
+  private val listSql = """
+    SELECT payload FROM coach_versions m WHERE world_id=? AND revision=(
+      SELECT MAX(revision) FROM coach_versions v WHERE v.world_id=m.world_id AND v.coach_id=m.coach_id AND revision<=?)
+    ORDER BY coach_id
+    """
+  def list(c: Connection, at: ReadAt): IO[Vector[Coach]] = IO.blocking {
+    Using.resource(c.prepareStatement(listSql)) { q =>
+      q.setString(1, at.worldId.value)
+      q.setLong(2, at.revision)
+      Using.resource(q.executeQuery()) { rows =>
+        val items = Vector.newBuilder[Coach]
+        while rows.next() do items += decode[Coach](rows.getString(1)).fold(throw _, identity)
+        items.result()
+      }
+    }
+  }

@@ -5,7 +5,7 @@ import services.athlete.api.GetAthletesMessage
 import services.career.api.{CreateVersionedCareerMessage, GetCareerMessage}
 import services.career.objects.{CareerEvent, CareerId}
 import services.career.objects.apiTypes.WorldWrite
-import services.squad.api.{GetRegisteredSquadMessage, TransferRegisteredAthleteMessage}
+import services.squad.api.{GetRegisteredSquadMessage, TransferAthleteMessage}
 import services.athlete.objects.AthleteId
 import services.squad.objects.TeamId
 import services.timeline.api.{GetRevisionPageMessage, ResolveRevisionMessage}
@@ -17,7 +17,7 @@ object VersionedCareerSmoke extends IOApp.Simple:
     val create = CreateVersionedCareerMessage(WorldWrite(world, -1, "create"), world.value, setup)
     val player = homeRoster(5)
     val other = CareerId("independent")
-    val transfer = TransferRegisteredAthleteMessage(WorldWrite(world, 0, "move"), world.value, player.id, away)
+    val transfer = TransferAthleteMessage(WorldWrite(world, 0, "move"), world.value, player.id, away)
     def members(at: ReadAt, club: TeamId) =
       db.runTransaction(GetRegisteredSquadMessage(at, club, at.instant).plan).map(_.fold(e => throw new AssertionError(e), identity))
     def read(id: CareerId, revision: Option[Long] = None) =

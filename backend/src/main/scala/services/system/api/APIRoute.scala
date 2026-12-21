@@ -4,7 +4,9 @@ import services.career.objects.CareerError
 import services.matches.objects.DetailedMatch
 import cats.effect.IO
 import io.circe.{Decoder, Encoder, Json}
-import io.circe.parser.decode
+import io.circe.parser.{decode, parse}
+import services.career.objects.CareerId
+import services.timeline.api.ResolveRevisionMessage
 import io.circe.syntax.*
 import java.sql.Connection
 import java.util.Locale
@@ -38,6 +40,23 @@ object APIRoute:
             Left(409 -> errorBody("InvalidState", DetailedMatch.incompatible))
         }
     )
+
+  /** Discard client-supplied read coordinates. Resolve the authorized world and exact revision. */
+  def atRevision(route: APIRoute): APIRoute = route.copy(run = (body, c) =>
+    val request = for
+      json <- parse(body)
+      world <- json.hcursor.get[CareerId]("worldId")
+      revision <- json.hcursor.get[Option[Long]]("revision")
+    yield (json, world, revision)
+    request match
+      case Left(e) => IO.pure(Left(400 -> errorBody("InvalidRequest", e.getMessage)))
+      case Right((json, world, revision)) =>
+        ResolveRevisionMessage(world, revision).plan(c).flatMap {
+          case Left(_) => IO.pure(Left(404 -> errorBody("Missing", "Unknown timeline revision")))
+          case Right(at) => route.run(json.mapObject(_.add("revision", at.revision.asJson)
+            .add("at", at.asJson).add("effectiveAt", at.instant.asJson)).noSpaces, c)
+        }
+  )
 
   def errorBody(code: String, message: String): Json =
     Json.obj("code" -> Json.fromString(code), "message" -> Json.fromString(message))

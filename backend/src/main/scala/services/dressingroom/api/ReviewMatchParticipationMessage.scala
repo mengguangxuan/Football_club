@@ -1,35 +1,38 @@
 package services.dressingroom.api
 
+import cats.data.EitherT
 import cats.effect.IO
 import cats.syntax.all.*
 import java.sql.Connection
-import services.career.objects.{CareerEvent, CareerState}
-import services.career.objects.apiTypes.CareerChange
+import services.career.objects.{CareerError, CareerEvent}
+import services.dressingroom.tables.RelationshipTable.RelationshipTable
 import services.dressingroom.utils.RelationshipRules
 import services.matches.api.GetRecentMatchPlayersMessage
-import services.timeline.objects.ReadAt
 import services.matches.objects.{Match, MatchState}
-import services.squad.objects.CoachControl
-import services.squad.api.GetSquadAtMessage
+import services.squad.objects.{CoachControl, TeamId}
 import services.system.api.APIMessage
+import services.timeline.api.ValidateStepMessage
+import services.timeline.objects.WriteStep
 
-final case class ReviewMatchParticipationMessage(before: CareerState, after: CareerState, fixture: Match, previous: ReadAt)
-  extends APIMessage[CareerChange]:
-  override def plan(connection: Connection): IO[CareerChange] =
-    fixture.state match
+final case class ReviewMatchParticipationMessage(step: WriteStep, fixture: Match)
+    extends APIMessage[Either[CareerError, Vector[CareerEvent]]]:
+  def plan(c: Connection): IO[Either[CareerError, Vector[CareerEvent]]] =
+    (for
+      _ <- EitherT(ValidateStepMessage(step).plan(c))
+      events <- EitherT.liftF(Vector(fixture.home, fixture.away).flatTraverse(team => review(c, team)))
+    yield events).value
+
+  private def review(c: Connection, team: TeamId): IO[Vector[CareerEvent]] =
+    val coach = fixture.state match
       case MatchState.Finished(_, Some(detail)) =>
-        Vector(fixture.home, fixture.away).foldLeftM(after -> Vector.empty[CareerEvent]) { case ((state, events), team) =>
-          GetSquadAtMessage(state.squads, state.appointments, state.athletes, team, state.at).plan(connection).flatMap { squad =>
-            squad.coach.filter(_.control == CoachControl.Player) match
-              case None => IO.pure(state -> events)
-              case Some(coach) if !detail.plans.exists(p => p.teamId == team && p.coach.contains(coach)) =>
-                IO.pure(state -> events)
-              case Some(coach) =>
-                GetRecentMatchPlayersMessage(previous, team, Some(coach)).plan(connection).map { prior =>
-                  val history = (fixture.id -> detail.players.filter(_.teamId == team)) +: prior
-                  val (next, reactions) = RelationshipRules.afterMatch(state, coach, history)
-                  next -> (events ++ reactions.map(CareerEvent.AthleteActed.apply))
-                }
-          }
-        }.map { (state, events) => CareerChange(state, RelationshipRules.changes(before, state) ++ events) }
-      case _ => IO.pure(CareerChange(after, RelationshipRules.changes(before, after)))
+        detail.plans.findLast(_.teamId == team).flatMap(_.coach).filter(_.control == CoachControl.Player)
+      case _ => None
+    coach.fold(IO.pure(Vector.empty[CareerEvent])) { active =>
+      for
+        previous <- RelationshipTable.read(c, step.base, team)
+        recent <- GetRecentMatchPlayersMessage(step.at, team, Some(active)).plan(c)
+        (current, actions) = RelationshipRules.afterMatch(previous, step.at.instant, active, recent)
+        _ <- RelationshipTable.append(c, step, team, current).whenA(previous != current)
+      yield Option.when(previous != current)(CareerEvent.RelationshipsChanged(team)).toVector ++
+        actions.map(CareerEvent.AthleteActed.apply)
+    }

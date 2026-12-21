@@ -18,6 +18,10 @@ private[career] object CareerTableInitializer:
   )
   def initialize(connection: Connection): IO[Unit] = IO.blocking {
     Using.resource(connection.createStatement()) { statement =>
+      val old = Using.resource(statement.executeQuery(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='football_world_frames'"))(_.next())
+      if old && Using.resource(statement.executeQuery("SELECT 1 FROM football_world_frames LIMIT 1"))(_.next()) then
+        throw new IllegalStateException("此数据库包含已停用的世界快照。请保留原库，用旧版本读取，并将 FOOTBALL_DB_PATH 指向新库。")
       schema.foreach(sql => statement.executeUpdate(sql))
     }
   }

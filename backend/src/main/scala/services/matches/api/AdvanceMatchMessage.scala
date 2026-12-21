@@ -16,15 +16,15 @@ import services.matches.utils.{FixtureRules, ManagerMatchEngine}
 
 final case class AdvanceMatchMessage(
   write: WorldWrite,
+  actor: String,
   matchId: MatchId,
   targetMs: Option[Int] = None,
   stopAtRestart: Option[Boolean] = None,
   confirmWindow: Option[Int] = None,
   recordPlayback: Option[Boolean] = None
 ) extends MatchWrite:
-  private[matches] def command = TimelineCommand.AdvanceMatch
-  private[matches] def payload = this.asJson
-  private[matches] def operationKey = Json.obj("match" -> matchId.asJson, "targetMs" -> target.asJson,
+  protected def command = TimelineCommand.AdvanceMatch
+  protected def operationKey = Json.obj("match" -> matchId.asJson, "targetMs" -> target.asJson,
     "stopAtRestart" -> stop.asJson, "confirmWindow" -> confirmWindow.asJson, "recordPlayback" -> record.asJson)
 
   private def target = targetMs.getOrElse(5400000)

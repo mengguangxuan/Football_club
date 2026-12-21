@@ -7,6 +7,7 @@ import services.career.objects.CareerError
 import services.competition.api.GetSeasonMessage
 import services.competition.objects.SeasonId
 import services.matches.objects.Match
+import services.matches.tables.MatchVersionTable.MatchVersionTable
 import services.system.api.APIMessage
 import services.timeline.api.ValidateStepMessage
 import services.timeline.objects.WriteStep
@@ -18,5 +19,9 @@ final case class PrepareFixturesMessage(step: WriteStep, seasonId: SeasonId, fix
     (for
       _ <- EitherT(ValidateStepMessage(step).plan(connection))
       season <- EitherT(GetSeasonMessage(step.at, seasonId).plan(connection))
-      _ <- EitherT(InstallOpeningFixturesMessage(step.at, season, fixtures).plan(connection))
+      _ <- EitherT.cond[IO](step.at.revision == 0, (), CareerError.InvalidState("Expected opening revision"))
+      existing <- EitherT.liftF(MatchVersionTable.hasFixtures(connection, step.at.worldId))
+      _ <- EitherT.cond[IO](!existing, (), CareerError.Conflict("Schedule already installed"))
+      _ <- EitherT(ValidateFixturesMessage(step.at.instant, season, fixtures).plan(connection))
+      _ <- EitherT.liftF(MatchVersionTable.append(connection, step.at.worldId, step.at.revision, fixtures))
     yield ()).value

@@ -17,7 +17,7 @@ object VersionedSeasonTest extends IOApp.Simple:
     val create = CreateVersionedCareerMessage(WorldWrite(world, -1, "create"), world.value, opening)
     val advance = AdvanceWorldMessage(WorldWrite(world, 0, "advance"), world.value, kickoff)
     val first = games.head
-    val finish = ResolveMatchSummaryMessage(WorldWrite(world, 1, "finish"), first.id)
+    val finish = ResolveMatchSummaryMessage(WorldWrite(world, 1, "finish"), world.value, first.id)
     def read = db.runTransaction(ResolveRevisionMessage(world).plan).map(_.toOption.get)
     for
       _ <- db.initialize(VersionedStore.initialize)
@@ -36,16 +36,16 @@ object VersionedSeasonTest extends IOApp.Simple:
       at <- db.run(GetNextKickoffMessage(base, kickoff).plan)
       _ <- IO(assert(missing.isLeft && empty.isEmpty && before.isEmpty && at.contains(kickoff)))
       skipped <- db.runTransaction(advance.copy(target = kickoff.plusNanos(1)).plan)
-      early <- db.runTransaction(finish.copy(write = WorldWrite(world, 0, "early")).forActor(world.value).plan)
+      early <- db.runTransaction(finish.copy(write = WorldWrite(world, 0, "early")).plan)
       reached <- db.runTransaction(advance.plan)
       _ <- IO(assert(skipped.isLeft && early.isLeft && reached.exists(_.revision == 1)))
-      rolledBack <- db.runTransaction(c => finish.forActor(world.value).plan(c).map(_.flatMap(_ =>
+      rolledBack <- db.runTransaction(c => finish.plan(c).map(_.flatMap(_ =>
         Left(CareerError.InvalidState("Injected failure")): Either[CareerError, Unit])))
       unchanged <- read
       _ <- IO(assert(rolledBack.isLeft && unchanged.revision == 1))
-      saved <- db.runTransaction(finish.forActor(world.value).plan)
-      retry <- db.runTransaction(finish.forActor(world.value).plan)
-      duplicate <- db.runTransaction(finish.copy(write = WorldWrite(world, 2, "duplicate")).forActor(world.value).plan)
+      saved <- db.runTransaction(finish.plan)
+      retry <- db.runTransaction(finish.plan)
+      duplicate <- db.runTransaction(finish.copy(write = WorldWrite(world, 2, "duplicate")).plan)
       blocked <- db.runTransaction(advance.copy(write = WorldWrite(world, 2, "later"), target = kickoff.plusSeconds(1)).plan)
       _ <- IO(assert(saved.exists(_.revision == 2) && saved == retry && duplicate.isLeft && blocked.isLeft))
       current <- read
@@ -67,7 +67,7 @@ object VersionedSeasonTest extends IOApp.Simple:
       }
       _ <- games.tail.zipWithIndex.traverse_ { (game, index) =>
         val command = finish.copy(write = WorldWrite(world, 2L + index, game.id.value), matchId = game.id)
-        db.runTransaction(command.forActor(world.value).plan).map(response => assert(response.isRight, response))
+        db.runTransaction(command.plan).map(response => assert(response.isRight, response))
       }
       complete <- read
       remaining <- db.run(GetNextKickoffMessage(complete, competition.endsAt).plan)

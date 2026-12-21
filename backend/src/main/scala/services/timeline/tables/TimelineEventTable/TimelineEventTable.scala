@@ -8,6 +8,8 @@ import scala.util.Using
 import services.career.objects.{CareerEvent, CareerId}
 import services.career.objects.CareerEvent.*
 import services.timeline.objects.WriteStep
+import services.squad.objects.TeamId
+import services.dressingroom.objects.AthleteAction
 
 private[timeline] object TimelineEventTable:
   private val insertSql = """
@@ -60,6 +62,25 @@ private[timeline] object TimelineEventTable:
         val events = Vector.newBuilder[(Long, CareerEvent)]
         while rows.next() do events += rows.getLong(1) -> decode[CareerEvent](rows.getString(2)).fold(throw _, identity)
         events.result()
+      }
+    }
+  }
+
+  private val actionsSql = """
+    SELECT json_extract(payload,'$.AthleteActed.action') FROM timeline_events
+    WHERE world_id=? AND kind='AthleteActed' AND team_id=?
+      AND (?=0 OR json_type(payload,'$.AthleteActed.action.kind.SpeakPublicly') IS NOT NULL)
+    ORDER BY revision DESC,seq DESC LIMIT 20
+    """
+  def athleteActions(c: Connection, world: CareerId, team: TeamId, publicOnly: Boolean): IO[Vector[AthleteAction]] = IO.blocking {
+    Using.resource(c.prepareStatement(actionsSql)) { q =>
+      q.setString(1, world.value)
+      q.setString(2, team.value)
+      q.setBoolean(3, publicOnly)
+      Using.resource(q.executeQuery()) { rows =>
+        val actions = Vector.newBuilder[AthleteAction]
+        while rows.next() do actions += decode[AthleteAction](rows.getString(1)).fold(throw _, identity)
+        actions.result()
       }
     }
   }

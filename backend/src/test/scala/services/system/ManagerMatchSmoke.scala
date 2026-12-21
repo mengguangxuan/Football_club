@@ -2,12 +2,12 @@ package services.system
 
 import cats.effect.{IO, IOApp}
 import scala.util.Using
-import services.career.api.AdvanceWorldMessage
 import services.career.objects.apiTypes.WorldUpdate
 import services.matches.api.*
 import services.matches.objects.*
 import services.matches.objects.apiTypes.MatchReport
 import SmokeData.*
+import services.timeline.api.AdvanceWorldMessage
 
 /** Real subprocesses, separate DB transactions, no playback required. */
 object ManagerMatchSmoke extends IOApp.Simple:
@@ -34,32 +34,32 @@ object ManagerMatchSmoke extends IOApp.Simple:
     val changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)),
       substitutes = Vector.empty)
     def draft(v: WorldUpdate, name: String, selection: MatchSelection) =
-      send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan", ChangeMatchPlanMessage(write(v, name), fixture, home, selection))
+      send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan", ChangeMatchPlanMessage(write(v, name), world.value, fixture, home, selection))
 
     for
       scheduled <- CareerSmoke.prepare(routes)
-      reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(scheduled, "kickoff"), kickoff))
-      start <- send[StartMatchMessage, WorldUpdate]("startmatch", StartMatchMessage(write(reached, "start"), fixture, a, b))
-      early <- advance(AdvanceMatchMessage(write(start, "check"), fixture, Some(10000)))
+      reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(scheduled, "kickoff"), world.value, kickoff))
+      start <- send[StartMatchMessage, WorldUpdate]("startmatch", StartMatchMessage(write(reached, "start"), world.value, fixture, a, b.copy(tacticId = TacticId("opening-away"))))
+      early <- advance(AdvanceMatchMessage(write(start, "check"), world.value, fixture, Some(10000)))
       atTen <- current
       _ <- IO(assert(atTen.phase == ManagerPhase.FirstHalf && atTen.windowId.isEmpty))
-      check <- advance(AdvanceMatchMessage(write(early, "same-minute"), fixture, Some(20000)))
+      check <- advance(AdvanceMatchMessage(write(early, "same-minute"), world.value, fixture, Some(20000)))
       temporary <- draft(check, "preview", a.copy(lineup = changedLineup))
       cancelled <- draft(temporary, "cancel", a)
       noChange <- current
       _ <- IO(assert(noChange.pending.isEmpty && noChange.substitutionsHome == 0))
-      awayChange = b.lineup.copy(starters = b.lineup.starters.updated(10, LineupAssignment("s10", b.lineup.substitutes.head)),
-        substitutes = Vector.empty)
-      request <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
-        ChangeMatchPlanMessage(write(cancelled, "away-request"), fixture, away, b.copy(lineup = awayChange)))
-      stopped <- advance(AdvanceMatchMessage(write(request, "stop"), fixture))
+      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(cancelled, "away-request"), world.value, fixture, away, b), 409)
+      revised <- send[SaveTacticMessage, WorldUpdate]("savetactic",
+        SaveTacticMessage(write(cancelled, "adjust"), world.value, home, SmokeData.revised))
+      request <- draft(revised, "home-request", a.copy(tacticVersion = 2))
+      stopped <- advance(AdvanceMatchMessage(write(request, "stop"), world.value, fixture))
       restart <- current
       _ <- IO {
         assert(restart.phase == ManagerPhase.FirstHalf && restart.windowId.nonEmpty)
         assert(restart.restart.nonEmpty)
         assert(restart.substitutionsAway == 0 && restart.pending.size == 1)
       }
-      first = AdvanceMatchMessage(write(stopped, "half"), fixture, confirmWindow = restart.windowId)
+      first = AdvanceMatchMessage(write(stopped, "half"), world.value, fixture, confirmWindow = restart.windowId)
       atHalf <- advance(first)
       duplicate <- advance(first)
       half <- current
@@ -67,14 +67,14 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO {
         assert(duplicate == atHalf && half.phase == ManagerPhase.HalfTime)
         assert(half.events.last.fact == HalfTime)
-        assert(half.players.size == 24 && half.substitutionsAway == 1)
-        assert(half.plans.last.effectiveAt == restart.clock && half.plans.last.teamId == away)
+        assert(half.players.size == 24 && half.substitutionsAway == 0)
+        assert(half.plans.last.effectiveAt == restart.clock && half.plans.last.teamId == home)
       }
       _ <- reject("getmatchreport", GetMatchReportMessage(world, fixture), 409)
       pending <- draft(atHalf, "draft", a.copy(lineup = changedLineup))
       waiting <- current
       _ <- IO(assert(waiting.pending.size == 1 && waiting.substitutionsHome == 0 && waiting.plans.size == 3))
-      resume = AdvanceMatchMessage(write(pending, "resume"), fixture, Some(3000000), confirmWindow = Some(window))
+      resume = AdvanceMatchMessage(write(pending, "resume"), world.value, fixture, Some(3000000), confirmWindow = Some(window))
       _ <- reject("advancematch", resume.copy(confirmWindow = Some(window + 1)), 400)
       resumed <- advance(resume)
       active <- current
@@ -82,10 +82,10 @@ object ManagerMatchSmoke extends IOApp.Simple:
         assert(active.restart.isEmpty)
         assert(active.substitutionsHome == 1 && active.pending.isEmpty)
         assert(active.players.find(_.athleteId == substitute).exists(_.status == LineupStatus.OnField("s10")))
-        assert(active.events.count(_.fact.isInstanceOf[Substitution]) == 2)
+        assert(active.events.count(_.fact.isInstanceOf[Substitution]) == 1)
       }
-      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(resumed, "return"), fixture, home, a), 400)
-      terminal = AdvanceMatchMessage(write(resumed, "finish"), fixture)
+      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(resumed, "return"), world.value, fixture, home, a), 400)
+      terminal = AdvanceMatchMessage(write(resumed, "finish"), world.value, fixture)
       _ <- sql("CREATE TRIGGER fail_report AFTER INSERT ON football_match_reports BEGIN SELECT RAISE(ABORT,'test rollback'); END")
       failure <- database.runTransaction(terminal.plan).attempt
       _ <- IO(assert(failure.left.exists(_.getMessage.contains("test rollback")), failure))
@@ -110,7 +110,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO(assert(withoutReplay == full))
       report <- send[GetMatchReportMessage, MatchReport]("getmatchreport", GetMatchReportMessage(world, fixture))
       _ <- IO {
-        assert(report.players.size == 24 && report.players.forall(p => p.recordedShots >= 0))
+        assert(report.players.size == 23 && report.players.forall(p => p.recordedShots >= 0))
         assert(report.players.find(_.athleteId == substitute).exists(_.playedMs == 2700000))
         assert(report.players.find(_.athleteId == homeRoster(10).id).exists(_.playedMs == 2700000))
         assert(full.events.map(_.clock.sequence) == (1 to full.events.size).toVector)

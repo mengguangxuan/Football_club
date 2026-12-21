@@ -73,7 +73,7 @@
 | [AthleteAction.relatedTo](../backend/src/main/scala/services/dressingroom/objects/athleteAction/AthleteAction.scala) | 请求会面已有教练 ID，公开发言已有 `about`，早退时关联人却是竞争队友。[当前生成逻辑](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L98)还会给转会请求附上教练 | 分清请求接收者、谈论对象和背景人物。能从具体行动取得的对象只记录一次，有独立含义时按角色命名 |
 | [RelationshipPerson.Player](../backend/src/main/scala/services/dressingroom/objects/relationship/RelationshipPerson.scala) | 持有 `AthleteId`，可跨比赛存在。与拟议的本场 `Player` 同名异义 | 领域代码优先写限定名，未来可改为 `RelationshipPerson.Athlete`。旧 JSON 标签先保留 |
 | [CareerEvent](../backend/src/main/scala/services/career/objects/career/CareerEvent.scala) | `MatchChanged` 同时用于模拟推进和更换方案。时间轴能指出哪场发生变化，单凭通知无法还原动作 | 保留版本摘要职责。需要区分变更原因时再细化通知，具体事实从比赛或训练记录查询 |
-| [CareerChange](../backend/src/main/scala/services/career/objects/apiTypes/CareerChange.scala) | 携带完整的新状态和事件，尚未分配版本。写入后才有 `CareerSnapshot`，调用者收到 `WorldUpdate` | 保留三者。[写入过程](../backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameWrites.scala#L88)清楚区分待写入步骤、持久版本、操作回执。不要用事件列表重新计算整个生涯 |
+| [CareerChange](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/objects/apiTypes/CareerChange.scala) | 携带完整的新状态和事件，尚未分配版本。写入后才有 `CareerSnapshot`，调用者收到 `WorldUpdate` | 保留三者。[写入过程](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameWrites.scala#L88)清楚区分待写入步骤、持久版本、操作回执。不要用事件列表重新计算整个生涯 |
 
 ## 5　其余领域与保留理由
 
@@ -86,5 +86,5 @@
 
 1. 先用现有测试框架补零分钟换人、训练行动混排和重复时钟的回归用例，再调整行为。前两项可以独立完成，无需先迁移历史数据。
 2. 新领域类型与存储格式分开评审。[回放表](../backend/src/main/scala/services/matches/tables/MatchReplayTable/MatchReplayTable.scala#L36)按数量追加事件和帧，重排或拆分已保存记录会影响历史引用。保留现有 `Shoot`、`TeamGoal` 等旧格式的解码能力。
-3. [生涯表查询](../backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameTable.scala#L84)直接查找 JSON 中的 `AthleteActed.action.kind.SpeakPublicly`。只改 Scala 解码器仍可能漏查旧记录。改名时同步验证数据库筛选、操作回执、TypeScript 联合类型和历史时间轴。
+3. [生涯表查询](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameTable.scala#L84)直接查找 JSON 中的 `AthleteActed.action.kind.SpeakPublicly`。只改 Scala 解码器仍可能漏查旧记录。改名时同步验证数据库筛选、操作回执、TypeScript 联合类型和历史时间轴。
 4. 延用 [FootballBackendSmoke](../backend/src/test/scala/services/system/FootballBackendSmoke.scala) 的中场换人、旧动作解码、公众发言筛选和历史回放测试。先验证兼容，再决定是否值得迁移标签。

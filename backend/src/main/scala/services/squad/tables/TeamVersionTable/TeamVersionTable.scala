@@ -51,3 +51,20 @@ private[squad] object TeamVersionTable:
       Using.resource(stmt.executeQuery())(rows => rows.next() && rows.getInt(1) == teams.size)
     }
   }
+
+  private val listSql = """
+    SELECT payload FROM team_versions m WHERE world_id=? AND revision=(
+      SELECT MAX(revision) FROM team_versions v WHERE v.world_id=m.world_id AND v.team_id=m.team_id AND revision<=?)
+    ORDER BY team_id
+    """
+  def list(c: Connection, at: ReadAt): IO[Vector[Team]] = IO.blocking {
+    Using.resource(c.prepareStatement(listSql)) { q =>
+      q.setString(1, at.worldId.value)
+      q.setLong(2, at.revision)
+      Using.resource(q.executeQuery()) { rows =>
+        val items = Vector.newBuilder[Team]
+        while rows.next() do items += decode[Team](rows.getString(1)).fold(throw _, identity)
+        items.result()
+      }
+    }
+  }

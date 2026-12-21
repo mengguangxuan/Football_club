@@ -9,9 +9,10 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Path
 import java.util.Locale
 import services.accounts.routes.AccountRoutes
+import services.athlete.routes.AthleteRoutes
+import services.competition.routes.CompetitionRoutes
+import services.timeline.routes.TimelineRoutes
 import services.accounts.api.InitializeAccountsMessage
-import services.career.api.InitializeCareerMessage
-import services.matches.api.InitializeMatchesMessage
 import services.squad.api.InitializeRecruitmentMessage
 import services.career.routes.CareerRoutes
 import services.dressingroom.routes.DressingRoomRoutes
@@ -30,17 +31,20 @@ object Main extends IOApp:
     val database = new Database(Path.of(sys.env.getOrElse("FOOTBALL_DB_PATH", "data/football.sqlite3")))
     for
       _ <- database.initialize(connection =>
-        InitializeCareerMessage.plan(connection) *> InitializeMatchesMessage.plan(connection) *>
+        VersionedStore.initialize(connection) *>
           InitializeAccountsMessage.plan(connection) *> InitializeRecruitmentMessage.plan(connection))
       _ <- server(port, database).use { http =>
         IO.println(s"Football backend listening on http://127.0.0.1:${http.getAddress.getPort}") *> IO.never[Unit]
       }
     yield ExitCode.Success
 
-  private def server(port: Int, database: Database): Resource[IO, HttpServer] =
-    val career = CareerRoutes.apiMessages ++ MatchRoutes.apiMessages ++ TrainingRoutes.apiMessages ++
-      DressingRoomRoutes.apiMessages ++ SquadRoutes.apiMessages
-    val routes = (career.map(_ -> Access.Career) ++
+  private[system] val careerMessages: Vector[APIRoute] =
+    CareerRoutes.apiMessages ++ TimelineRoutes.apiMessages ++ CompetitionRoutes.apiMessages ++
+      AthleteRoutes.apiMessages ++ SquadRoutes.apiMessages ++ MatchRoutes.apiMessages ++
+      TrainingRoutes.apiMessages ++ DressingRoomRoutes.apiMessages
+
+  private[system] def server(port: Int, database: Database): Resource[IO, HttpServer] =
+    val routes = (careerMessages.map(_ -> Access.Career) ++
       AccountRoutes.publicMessages.map(_ -> Access.Public) ++
       (AccountRoutes.signedInMessages ++ CareerRoutes.signedInMessages).map(_ -> Access.SignedIn))
       .map((route, access) => route.name -> (route -> access)).toMap

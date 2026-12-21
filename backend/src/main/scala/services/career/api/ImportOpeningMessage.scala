@@ -12,7 +12,7 @@ import services.system.api.APIMessage
 final case class ImportOpeningMessage(opening: ImportedOpening) extends APIMessage[Either[CareerError, Boolean]]:
   override def plan(connection: Connection): IO[Either[CareerError, Boolean]] =
     (for
-      initial <- EitherT(OpeningRules.assemble(connection, opening))
-      _ <- EitherT(ValidateFixturesMessage(initial.at, opening.season, opening.fixtures).plan(connection))
+      _ <- EitherT(OpeningRules.validateImport(connection, opening))
+      _ <- EitherT(ValidateFixturesMessage(opening.setup.at, opening.season, opening.fixtures).plan(connection))
       inserted <- EitherT.liftF(OpeningTable.insert(connection, opening))
     yield inserted).value

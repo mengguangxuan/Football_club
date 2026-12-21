@@ -1,7 +1,7 @@
 package services.dressingroom.utils
 
 import java.time.Duration
-import services.career.objects.{CareerEvent, CareerState}
+import java.time.Instant
 import services.dressingroom.objects.{AthleteAction, AthleteActionKind, PublicStatement, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipPerson, RivalryFocus}
 import services.matches.objects.{MatchId, Player as MatchPlayer}
 import services.athlete.objects.{Athlete, AthleteId, Position}
@@ -12,11 +12,11 @@ import services.dressingroom.objects.RelationshipKind.*
 import services.dressingroom.objects.RelationshipPerson.Player
 
 private[dressingroom] object RelationshipRules:
-  private[dressingroom] def establish(state: CareerState, team: TeamId, roster: SquadAt): CareerState =
+  private[dressingroom] def establish(relationships: Vector[Relationship], seed: Long, athletes: Vector[Athlete], team: TeamId, roster: SquadAt): Vector[Relationship] =
     if !roster.coach.exists(_.control == CoachControl.Player) ||
-      state.relationships.exists(r => r.teamId == team && r.kind.isInstanceOf[Rivalry]) then state
+      relationships.exists(r => r.teamId == team && r.kind.isInstanceOf[Rivalry]) then relationships
     else
-      val squad = state.athletes.filter(a => roster.members.contains(a.id))
+      val squad = athletes.filter(a => roster.members.contains(a.id))
       val contenders = squad.filter { player =>
         val position = player.profile.positions.maxBy(_.proficiency).position
         Set(Position.CentralMidfield, Position.AttackingMidfield, Position.Winger, Position.Striker).contains(position)
@@ -30,22 +30,22 @@ private[dressingroom] object RelationshipRules:
             Relationship(team, Player(second.id), Player(first.id), Rivalry(focus))
           )
           val followers = squad.filterNot(a => a.id == first.id || a.id == second.id).flatMap { player =>
-            val affinities = new scala.util.Random(state.seed ^ (team.value, player.id.value).hashCode.toLong)
+            val affinities = new scala.util.Random(seed ^ (team.value, player.id.value).hashCode.toLong)
             affinities.nextInt(6) match
               case 0 => Some(Relationship(team, Player(player.id), Player(first.id), Following))
               case 1 => Some(Relationship(team, Player(player.id), Player(second.id), Following))
               case _ => None
           }
-          state.copy(relationships = state.relationships ++ rivalry ++ followers)
-        case _ => state
+          relationships ++ rivalry ++ followers
+        case _ => relationships
 
-  private[dressingroom] def onTraining(state: CareerState, session: TrainingSession, participants: Vector[Athlete]): Option[AthleteAction] =
+  private[dressingroom] def onTraining(relationships: Vector[Relationship], session: TrainingSession, participants: Vector[Athlete]): Option[AthleteAction] =
     val time = session.startsAt.plus(Duration.between(session.startsAt, session.endsAt).dividedBy(2))
     val participantIds = participants.map(_.id).toSet
     val candidates = participants.filter(_.condition.fitness <= 65)
       .sortBy(a => (a.condition.fitness, a.id.value))
     candidates.iterator.flatMap { player =>
-      state.relationships.collectFirst {
+      relationships.collectFirst {
         case Relationship(team, Player(from), Player(other), Rivalry(focus))
             if team == session.teamId && from == player.id && focus.contains(RivalryFocus.TacticalRole) &&
               participantIds.contains(other) =>
@@ -53,13 +53,13 @@ private[dressingroom] object RelationshipRules:
       }
     }.nextOption()
 
-  private[dressingroom] def afterMatch(state: CareerState, active: CoachAppointment,
-    recent: Vector[(MatchId, Vector[MatchPlayer])]): (CareerState, Vector[AthleteAction]) =
+  private[dressingroom] def afterMatch(relationships: Vector[Relationship], at: Instant, active: CoachAppointment,
+    recent: Vector[(MatchId, Vector[MatchPlayer])]): (Vector[Relationship], Vector[AthleteAction]) =
     val team = active.teamId
     val target = RelationshipPerson.Coach(active.coachId)
     val latest = recent.headOption.toVector.flatMap(_._2)
     val played = latest.filter(_.playedMs > 0).map(_.athleteId).toSet
-    val grievances = state.relationships.filterNot { relation =>
+    val grievances = relationships.filterNot { relation =>
       relation.teamId == team && relation.to == target && relation.kind == PlayingTimeGrievance &&
         (relation.from match
           case Player(id) => played.contains(id)
@@ -68,7 +68,7 @@ private[dressingroom] object RelationshipRules:
     val candidates = latest.filter(_.playedMs == 0).map(_.athleteId).sortBy(_.value)
     val reactions = candidates.flatMap { player =>
       val streak = recent.takeWhile(_._2.exists(p => p.athleteId == player && p.playedMs == 0)).map(_._1)
-      playingTimeReactions(player, team, state.at, active.coachId, streak)
+      playingTimeReactions(player, team, at, active.coachId, streak)
     }
     val added = reactions.flatMap { action =>
       val kind = action.kind match
@@ -77,7 +77,7 @@ private[dressingroom] object RelationshipRules:
         case _ => None
       kind.map(Relationship(team, Player(action.athleteId), target, _))
     }.filterNot(grievances.contains)
-    state.copy(relationships = grievances ++ added) -> reactions
+    (grievances ++ added) -> reactions
 
   private def playingTimeReactions(
     athleteId: AthleteId, team: TeamId, at: java.time.Instant, coachId: CoachId, streak: Vector[MatchId]
@@ -97,13 +97,6 @@ private[dressingroom] object RelationshipRules:
         Vector(RaisePlayingTimeConcern(coachId, streak.take(3).reverse))
       case _ => Vector.empty
     kinds.map(AthleteAction(athleteId, team, at, _, Some(coach)))
-
-  private[dressingroom] def changes(before: CareerState, after: CareerState): Vector[CareerEvent] =
-    val old = before.relationships.groupBy(_.teamId)
-    val current = after.relationships.groupBy(_.teamId)
-    (old.keySet ++ current.keySet).toVector.sortBy(_.value).collect {
-      case team if old.get(team) != current.get(team) => CareerEvent.RelationshipsChanged(team)
-    }
 
   private def influence(a: Athlete): Int =
     val v = a.attributes

@@ -4,34 +4,37 @@ import cats.effect.IO
 import io.circe.parser.decode
 import io.circe.syntax.*
 import scala.util.Using
-import services.career.objects.{CareerId, CareerSnapshot}
-import services.career.objects.apiTypes.WorldUpdate
-import services.career.tables.WorldFrameTable.WorldFrameTable
-import services.matches.objects.*
+import services.matches.objects.Match
 import SmokeData.world
 
 private[system] object ReplayStorageRegression:
-  def verify(database: Database, first: CareerSnapshot, finished: Match): IO[Unit] =
-    val legacyWorld = CareerId("legacy-replay")
-    val legacy = first.copy(revision = 0)
-    val expected = finished.state match
-      case MatchState.Finished(_, Some(detail)) => detail
-      case _ => throw new AssertionError("Expected finished replay")
-    database.run { connection =>
-      for
-        _ <- IO.blocking {
-          Using.resource(connection.createStatement()) { statement =>
-            Using.resource(statement.executeQuery("SELECT COUNT(*) FROM sqlite_master WHERE name='football_match_replay_chunks'")) { rows =>
-              assert(rows.next() && rows.getInt(1) == 0)
-            }
+  def rejectLegacy: IO[Unit] = SmokeDatabase.empty { db =>
+    for
+      _ <- db.initialize(c => IO.blocking {
+        Using.resource(c.createStatement()) { q =>
+          q.executeUpdate("CREATE TABLE football_world_frames(payload TEXT)")
+          q.executeUpdate("INSERT INTO football_world_frames VALUES ('original')")
+          ()
+        }
+      })
+      failed <- db.initialize(VersionedStore.initialize).attempt
+      _ <- IO(assert(failed.left.exists(_.getMessage.contains("FOOTBALL_DB_PATH"))))
+      _ <- db.run(c => IO.blocking {
+        Using.resource(c.createStatement()) { q =>
+          Using.resource(q.executeQuery("SELECT payload FROM football_world_frames")) { rows =>
+            assert(rows.next() && rows.getString(1) == "original")
           }
-          Using.resource(connection.prepareStatement("""
-            SELECT COUNT(*) FROM football_world_frames WHERE world_id = ? AND json_type(payload, '$.state.matches') IS NOT NULL
-            """)) { statement =>
-            statement.setString(1, world.value)
-            Using.resource(statement.executeQuery()) { rows =>
-              assert(rows.next())
-              assert(rows.getInt(1) == 0)
+        }
+      })
+    yield ()
+  }
+
+  def verify(database: Database, finished: Match): IO[Unit] =
+    database.run { connection =>
+      IO.blocking {
+          Using.resource(connection.createStatement()) { statement =>
+            Using.resource(statement.executeQuery("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('football_match_replay_chunks','football_world_frames')")) { rows =>
+              assert(rows.next() && rows.getInt(1) == 0)
             }
           }
           Using.resource(connection.prepareStatement("""
@@ -43,24 +46,5 @@ private[system] object ReplayStorageRegression:
               assert(rows.next() && decode[Match](rows.getString(1)).contains(finished))
             }
           }
-          Using.resource(connection.prepareStatement("""
-            INSERT INTO football_world_frames(world_id, revision, world_second, world_nano, payload)
-            VALUES (?, 0, ?, ?, ?)
-            """)) { statement =>
-            statement.setString(1, legacyWorld.value)
-            statement.setLong(2, legacy.state.at.getEpochSecond)
-            statement.setInt(3, legacy.state.at.getNano)
-            statement.setString(4, legacy.asJson.noSpaces)
-            statement.executeUpdate()
-          }
-        }
-        before <- WorldFrameTable.latest(connection, legacyWorld)
-        _ <- WorldFrameTable.append(connection, legacyWorld, Vector(legacy.copy(revision = 1)),
-          "first-new-write", "{}", WorldUpdate(legacyWorld, 1, Vector.empty))
-        history <- WorldFrameTable.history(connection, legacyWorld, -1, 10)
-        _ <- IO {
-          assert(before.contains(legacy))
-          assert(history == Vector(legacy, legacy.copy(revision = 1)))
-        }
-      yield ()
+      }
     }

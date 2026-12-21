@@ -1,6 +1,9 @@
 package services.timeline.api
 
+import io.circe.{Decoder, Encoder}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import cats.data.EitherT
+import services.training.api.CompleteDueTrainingMessage
 import cats.effect.IO
 import io.circe.syntax.*
 import java.sql.Connection
@@ -12,7 +15,7 @@ import services.matches.api.{GetNextKickoffMessage, HasPlayingMatchMessage}
 import services.system.api.APIMessage
 import services.timeline.objects.{Operation, TimelineCommand}
 
-/** Versioned store only. Training is not yet registered in this calendar. */
+/** Each due training session receives a revision before the next kickoff. */
 final case class AdvanceWorldMessage(write: WorldWrite, actor: String, target: Instant)
     extends APIMessage[Either[CareerError, WorldUpdate]]:
   def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
@@ -32,7 +35,14 @@ final case class AdvanceWorldMessage(write: WorldWrite, actor: String, target: I
       _ <- EitherT.cond[IO](!playing, (), CareerError.InvalidState("Finish the current match first"))
       next <- EitherT.liftF(GetNextKickoffMessage(at, target).plan(c))
       _ <- EitherT.cond[IO](!next.exists(_.isBefore(target)), (), CareerError.InvalidState("Cannot pass an unresolved kickoff"))
-      step <- EitherT(ReserveRevisionMessage(op, target).plan(c))
-      _ <- EitherT(AppendEventsMessage(step, Vector(CareerEvent.CalendarAdvanced)).plan(c))
+      last <- EitherT(CompleteDueTrainingMessage(op, target).plan(c))
+      _ <- if last == target then EitherT.rightT[IO, CareerError](()) else
+        EitherT(ReserveRevisionMessage(op, target).plan(c)).flatMap { step =>
+          EitherT(AppendEventsMessage(step, Vector(CareerEvent.CalendarAdvanced)).plan(c))
+        }
       receipt <- EitherT(FinishOperationMessage(op).plan(c))
     yield receipt
+
+object AdvanceWorldMessage:
+  given Encoder[AdvanceWorldMessage] = deriveEncoder
+  given Decoder[AdvanceWorldMessage] = deriveDecoder

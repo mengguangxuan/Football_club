@@ -14,9 +14,9 @@ object FootballIntegrationTests extends IOApp.Simple:
       _ <- VersionedCoachTest.run
       _ <- VersionedTacticTest.run
       _ <- VersionedSeasonTest.run
-      _ <- LegacyTacticFormatTest.run
+      _ <- TrainingRevisionTest.run
+      _ <- ReplayStorageRegression.rejectLegacy
       _ <- SmokeDatabase.use(_.run(services.dressingroom.TacticalRegression.verify))
       _ <- SmokeDatabase.use(MatchFatigueRegression.run)
-      _ <- SmokeDatabase.use(ArchivedAnalysisRegression.run)
       _ <- SmokeDatabase.use(AccountBackendSmoke.run)
     yield ()

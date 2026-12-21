@@ -1,5 +1,7 @@
 package services.timeline.api
 
+import io.circe.{Decoder, Encoder}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import cats.effect.IO
 import java.sql.Connection
 import services.career.objects.CareerError
@@ -29,3 +31,7 @@ final case class GetRevisionPageMessage(worldId: CareerId, after: Long, limit: I
           }
           Right(RevisionPage(worldId, end.revision, entries, Option.when(last < end.revision)(last)))
     }
+
+object GetRevisionPageMessage:
+  given Encoder[GetRevisionPageMessage] = deriveEncoder
+  given Decoder[GetRevisionPageMessage] = deriveDecoder

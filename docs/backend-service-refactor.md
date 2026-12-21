@@ -1,5 +1,7 @@
 # 足球经理后端重构方案与时间轴设计
 
+> 2026-12-21 更新　后端已切换至单一时间轴。本文保留设计过程，当前入口和旧库处理以[重构记录](backend-refactor-status.md)为准。
+
 **状态**　基于 `7e55bd7` 的实施设计。B0 已接入现有后端，B1 与 B2 的开局、查询和转会已在独立库跑通。下文第 1–7 节描述目标，当前范围见[实施记录](backend-refactor-status.md)。新约定见 [AGENTS.md](../AGENTS.md)。当前 [GRF 经理模式](grf-manager-status.md) 仍需显式开启。
 
 **比赛部分更新**　实施 B3 前先审阅[Scala 比赛服务精简审计](scala-matches-simplification-audit.md)。新方案取代本文比赛侧的独立报名、计划、出场和事件细表建议，采用版本化单场对象、独立正式报告、续跑快照及纯坐标回放，并给出旧类型和 API 的逐项退役清单。
@@ -24,7 +26,7 @@
 
 ### 1.1 真正需要拆掉的依赖
 
-[CareerState](../backend/src/main/scala/services/career/objects/career/CareerState.scala) 同时承担存档格式、跨服务参数、业务写入结果和前端页面数据。单独删掉 `CareerTimeline` 解决不了后三项。基线有 11 个外部消息通过 [WorldFrameWrites](../backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameWrites.scala) 接收全量状态。它们是本次迁移的核对清单。
+[CareerState](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/objects/career/CareerState.scala) 同时承担存档格式、跨服务参数、业务写入结果和前端页面数据。单独删掉 `CareerTimeline` 解决不了后三项。基线有 11 个外部消息通过 [WorldFrameWrites](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameWrites.scala) 接收全量状态。它们是本次迁移的核对清单。
 
 | 现有调用方 | 目标操作 |
 |---|---|
@@ -117,7 +119,7 @@ yield CareerEvent.MatchStarted(matchId)
 
 ## 4. Table 与存储
 
-每张表放在所属服务的 `tables/XXTable/{XXTable.scala,XXTableInitializer.scala}`。表对象使用 `private[服务名]`，SQL 私有，参数绑定和行映射留在表内。表函数返回 `IO[T]`。每个服务提供一个内部初始化消息，`system.Main` 只装配初始化消息与路由。命令行导入、测试夹具遵循同一边界，移除 [WorldFrameTableInitializer](../backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameTableInitializer.scala) 初始化比赛表的职责。
+每张表放在所属服务的 `tables/XXTable/{XXTable.scala,XXTableInitializer.scala}`。表对象使用 `private[服务名]`，SQL 私有，参数绑定和行映射留在表内。表函数返回 `IO[T]`。每个服务提供一个内部初始化消息，`system.Main` 只装配初始化消息与路由。命令行导入、测试夹具遵循同一边界，移除 [WorldFrameTableInitializer](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameTableInitializer.scala) 初始化比赛表的职责。
 
 ### 4.1 通用约定
 
@@ -329,7 +331,7 @@ WHERE a.world_id = ?;
 
 ### 6.3 日历与训练
 
-保留 [AdvanceWorldMessage](../backend/src/main/scala/services/career/api/AdvanceWorldMessage.scala) 的业务语义，迁入 `timeline`。日历是有明确职责的业务操作。它只决定何时暂停和哪些到期任务要执行，不计算训练效果或赛果。
+保留 [AdvanceWorldMessage](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/api/AdvanceWorldMessage.scala) 的业务语义，迁入 `timeline`。日历是有明确职责的业务操作。它只决定何时暂停和哪些到期任务要执行，不计算训练效果或赛果。
 
 1. 目标必须晚于当前时刻。比赛进行中拒绝推进。通过 `matches.GetNextKickoff` 查最早未结算比赛，允许到达开球时刻，禁止越过。有多场同期开球时，未全部处理完不能继续前进。
 2. 通过 `training.ListDueTraining` 取结束时刻不晚于目标且未完成的训练，按 `(endsAt, trainingId)` 固定顺序。逐次申请版本，调用 `CompleteTraining`。训练服务复核开训时可用、结束时仍在队的人员，再取明确的早退事实。

@@ -1,5 +1,7 @@
 package services.matches.api
 
+import io.circe.{Decoder, Encoder}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import cats.effect.IO
 import java.sql.Connection
 import services.career.objects.CareerError
@@ -15,3 +17,7 @@ final case class GetTacticMessage(at: ReadAt, teamId: TeamId, tacticId: TacticId
     TacticTable.read(connection, at, tacticId, Some(version)).map(
       _.collect { case (owner, tactic) if owner == teamId => tactic }
         .toRight(CareerError.Missing("Unknown tactic version for this team")))
+
+object GetTacticMessage:
+  given Encoder[GetTacticMessage] = deriveEncoder
+  given Decoder[GetTacticMessage] = deriveDecoder

@@ -4,4 +4,5 @@ package services.timeline.objects
 final class WriteStep private[timeline] (
     private[timeline] val operation: Operation.Pending,
     val at: ReadAt
-)
+):
+  def base: ReadAt = operation.base

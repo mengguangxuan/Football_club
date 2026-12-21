@@ -34,3 +34,19 @@ private[competition] object SeasonTable:
       }
     }
   }
+
+  private val listSql = """
+    SELECT payload FROM seasons m WHERE world_id=? AND revision<=?
+    ORDER BY season_id
+    """
+  def list(c: Connection, at: ReadAt): IO[Vector[CompetitionSeason]] = IO.blocking {
+    Using.resource(c.prepareStatement(listSql)) { q =>
+      q.setString(1, at.worldId.value)
+      q.setLong(2, at.revision)
+      Using.resource(q.executeQuery()) { rows =>
+        val items = Vector.newBuilder[CompetitionSeason]
+        while rows.next() do items += decode[CompetitionSeason](rows.getString(1)).fold(throw _, identity)
+        items.result()
+      }
+    }
+  }

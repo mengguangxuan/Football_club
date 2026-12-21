@@ -18,7 +18,9 @@ import services.system.api.APIMessage
 import services.timeline.api.{AppendEventsMessage, BeginOperationMessage, FinishOperationMessage, ReserveRevisionMessage}
 import services.timeline.objects.{Operation, TimelineCommand}
 
-/** Only called with a trusted account in the isolated versioned store. */
+import services.dressingroom.api.PrepareTeamRelationshipsMessage
+import services.squad.objects.CoachControl
+
 final case class CreateVersionedCareerMessage(write: WorldWrite, actor: String, input: CareerSetup | ImportedOpening)
     extends APIMessage[Either[CareerError, WorldUpdate]]:
   private val (setup, opening) = input match
@@ -49,6 +51,9 @@ final case class CreateVersionedCareerMessage(write: WorldWrite, actor: String, 
             _ <- EitherT.cond[IO](inserted, (), CareerError.Conflict("Career already exists"))
             _ <- EitherT(RegisterAthletesMessage(step, setup.athletes).plan(connection))
             _ <- EitherT(RegisterSquadMessage(step, setup.teams, setup.coaches, setup.squads, setup.appointments).plan(connection))
+            managed = setup.appointments.filter(a => a.control == CoachControl.Player && !a.startsAt.isAfter(setup.at) &&
+              a.endsAt.forall(_.isAfter(setup.at))).map(_.teamId)
+            _ <- managed.traverse_(team => EitherT(PrepareTeamRelationshipsMessage(step, team, setup.seed).plan(connection)))
             _ <- EitherT(PrepareTacticsMessage(step, setup.teams.map(_.id)).plan(connection))
             _ <- opening.traverse_ { o =>
               for

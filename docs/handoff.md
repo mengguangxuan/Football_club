@@ -1,6 +1,6 @@
 # 足球俱乐部执教游戏交接
 
-> 后端服务边界重构已开始。先读[实施记录](backend-refactor-status.md)和[目标方案](backend-service-refactor.md)。业务拒绝现已触发事务回滚。新时间轴、开局和转会通过独立测试库运行，线上入口和前端仍沿用原存档格式。
+> 2026-12-21 更新。后端 HTTP、开局、比赛、转会、训练和更衣室已使用同一时间轴。全量世界帧路径已移除。旧库保留给原版本读取，前端尚未适配。先读[实施记录](backend-refactor-status.md)和[后端运行说明](scala-backend.md)。下文较早的实现描述仅作历史参考。
 
 > 2026-12-20 更新。GRF 经理模式已接通 C++、Scala 和 SQLite，能在无回放条件下换人、续跑与查询终场报告。请先读[当前进度和复测方法](grf-manager-status.md)及[实施计划](grf-refactor-implementation-plan.md)。经理模式须在开赛时显式开启，比赛中心尚未切换。新开局采用 22 项能力，请用独立库。下文保留 12 月 11 日的历史背景。
 
@@ -49,7 +49,7 @@
 ## 已定下的建模边界
 
 - 从世界本身和类型出发，用场景检验类型。球员的场上分配与实际位置由 `Match` 持有。生涯日历和 `MatchClock` 分开。
-- 时间轴已经存在，叫 [CareerTimeline](../backend/src/main/scala/services/career/objects/career/CareerTimeline.scala)。它按版本保存 `CareerSnapshot`，每帧包含当时的 `CareerState` 和这一帧的 `CareerEvent`。可按游戏时间或版本回查。同一个游戏时刻可以有多帧。球员的行动作为事件写入历史，关系等状态用快照表达。
+- 时间轴已经存在，叫 [CareerTimeline](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/objects/career/CareerTimeline.scala)。它按版本保存 `CareerSnapshot`，每帧包含当时的 `CareerState` 和这一帧的 `CareerEvent`。可按游戏时间或版本回查。同一个游戏时刻可以有多帧。球员的行动作为事件写入历史，关系等状态用快照表达。
 - 多轮 `Conversation` 尚未实现。讨论中的方向是让球员和教练都能发言，也允许球员相互交流。原文保留在消息中，供系统查询的结构化信息在生成或解读消息时保存。听众和被谈论的人可以是两个不同的人，教练实际知道的信息也可以少于世界保存的信息。
 - 「三场后给你出场机会」拟写成关联未来比赛的谈话信息。赛程中的 `Match` 可在开赛前引用，时间轴记录教练说过这句话，真正的登场仍由比赛记录。原话若确指第三场，可保留相对赛程引用，按顺序推算。赛程改期时，指定比赛和相对场次的含义各自成立。项目决定无需引入通用 `Commitment` 类型。
 - 球员整体情绪、球迷情绪和它们与行动之间的因果引用是讨论过的后续领域设计。关系已有时间轴支撑，独立的情绪状态和球迷对公开发言的反应尚未接入。当前球员聊天和公开发言由本地规则生成，Codex 服务尚未接管。

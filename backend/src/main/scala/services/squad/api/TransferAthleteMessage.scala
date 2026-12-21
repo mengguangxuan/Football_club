@@ -1,44 +1,45 @@
 package services.squad.api
 
-import cats.effect.IO
-import io.circe.{Decoder, Encoder, Json}
+import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
+import cats.data.EitherT
+import cats.effect.IO
+import io.circe.Json
 import io.circe.syntax.*
 import java.sql.Connection
+import services.athlete.api.GetAthletesMessage
 import services.career.objects.{CareerError, CareerEvent}
+import services.career.objects.apiTypes.WorldWrite
+import services.matches.api.HasPlayingMatchMessage
 import services.athlete.objects.AthleteId
 import services.squad.objects.{SquadMembership, TeamId}
-import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
+import services.squad.tables.SquadMembershipTable.SquadMembershipTable
+import services.squad.tables.TeamVersionTable.TeamVersionTable
 import services.squad.utils.SquadRules
-import services.matches.api.HasPlayingMatchMessage
-import services.timeline.objects.ReadAt
-import services.career.tables.WorldFrameTable.WorldFrameTable
-import services.system.api.APIMessage
+import services.timeline.api.TimelineWrite
+import services.timeline.objects.{TimelineCommand, WriteStep}
 
-final case class TransferAthleteMessage(
-  write: WorldWrite,
-  athleteId: AthleteId,
-  teamId: TeamId
-) extends APIMessage[Either[CareerError, WorldUpdate]]:
-  override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
-    val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    WorldFrameTable.writeSteps(connection, write, request) { state =>
-      HasPlayingMatchMessage(ReadAt(write.worldId, write.expectedRevision, state.at)).plan(connection).map { playing =>
-        for
-          _ <- Either.cond(state.athletes.exists(_.id == athleteId) && state.teams.exists(_.id == teamId), (),
-            CareerError.InvalidInput("Unknown athlete or destination"))
-          _ <- SquadRules.checkTransfer(state.squads.filter(_.athleteId == athleteId), teamId, state.at)
-          _ <- Either.cond(!playing, (),
-            CareerError.InvalidInput("Transfers require a calendar break"))
-        yield
-          val previous = state.squads.flatMap { m =>
-            if m.athleteId != athleteId || !SquadRules.active(m.startsAt, m.endsAt, state.at) then Some(m)
-            else Option.when(m.startsAt.isBefore(state.at))(m.copy(endsAt = Some(state.at)))
-          }
-          val next = state.copy(squads = previous :+ SquadMembership(athleteId, teamId, state.at, None))
-          Vector(CareerChange(next, Vector(CareerEvent.AthleteTransferred(athleteId, teamId))))
+final case class TransferAthleteMessage(write: WorldWrite, actor: String, athleteId: AthleteId, teamId: TeamId)
+    extends TimelineWrite:
+  protected def command = TimelineCommand.TransferAthlete
+  protected def operationKey = Json.obj("athleteId" -> athleteId.asJson, "teamId" -> teamId.asJson)
+  protected def execute(c: Connection, step: WriteStep, seed: Long): EitherT[IO, CareerError, Vector[CareerEvent]] =
+    val at = step.base
+    for
+      _ <- EitherT(GetAthletesMessage(at, Set(athleteId)).plan(c))
+      _ <- EitherT.fromOptionF(TeamVersionTable.getAt(c, at, teamId), CareerError.Missing("Unknown destination"))
+      playing <- EitherT.liftF(HasPlayingMatchMessage(at).plan(c))
+      _ <- EitherT.cond[IO](!playing, (), CareerError.InvalidState("Finish the current match first"))
+      periods <- EitherT.liftF(SquadMembershipTable.periods(c, at, Right(athleteId)))
+      current = periods.filter((_, m) => SquadRules.active(m.startsAt, m.endsAt, at.instant))
+      _ <- EitherT.fromEither[IO](SquadRules.checkTransfer(periods.map(_._2), teamId, at.instant))
+      closed = current.map { (key, m) =>
+        if m.startsAt == at.instant then (key, m, true)
+        else (key, m.copy(endsAt = Some(at.instant)), false)
       }
-    }
+      incoming = SquadMembership(athleteId, teamId, at.instant, None)
+      _ <- EitherT.liftF(SquadMembershipTable.append(c, step, closed :+ ((s"${step.at.revision}:0", incoming, false))))
+    yield Vector(CareerEvent.AthleteTransferred(athleteId, teamId))
 
 object TransferAthleteMessage:
   given Encoder[TransferAthleteMessage] = deriveEncoder

@@ -3,15 +3,15 @@ package services.system
 import cats.effect.IO
 import scala.util.Using
 import services.matches.objects.*
-import services.career.api.GetWorldMessage
-import services.career.objects.{CareerError, CareerSnapshot}
+import services.career.objects.CareerError
 import services.career.objects.apiTypes.WorldUpdate
 import services.matches.api.*
 import SmokeData.*
+import services.timeline.api.ResolveRevisionMessage
 import services.timeline.objects.ReadAt
 
 private[system] object GrfMatchSmoke:
-  final case class Played(finished: WorldUpdate, result: Match, firstSnapshot: CareerSnapshot)
+  final case class Played(finished: WorldUpdate, result: Match, firstSnapshot: ReadAt)
 
 private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoutes):
   import routes.*
@@ -19,13 +19,13 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
 
   def play(reached: WorldUpdate): IO[Played] =
     for
-      _ <- reject("startmatch", StartMatchMessage(write(reached, "invalid-start"), fixture,
+      _ <- reject("startmatch", StartMatchMessage(write(reached, "invalid-start"), world.value, fixture,
         a.copy(lineup = a.lineup.copy(starters = a.lineup.starters.updated(1, a.lineup.starters.head))), b), 400)
-      startMatch = StartMatchMessage(write(reached, "start"), fixture, a, b)
+      startMatch = StartMatchMessage(write(reached, "start"), world.value, fixture, a, b.copy(tacticId = TacticId("opening-away")))
       rollback = CareerError.InvalidState("Injected rollback after match start")
       aborted <- database.runTransaction[CareerError, Unit](c => startMatch.plan(c).map(_.flatMap(_ => Left(rollback))))
       unchanged <- database.runTransaction(GetMatchMessage(world, fixture, None).plan)
-      frame <- database.runTransaction(GetWorldMessage(world, None).plan)
+      frame <- database.runTransaction(ResolveRevisionMessage(world, None).plan)
       _ <- IO(assert(aborted == Left(rollback) && unchanged.exists(_.state == MatchState.Scheduled) &&
         frame.exists(_.revision == reached.revision)))
       opened <- send[StartMatchMessage, WorldUpdate]("startmatch", startMatch)
@@ -36,21 +36,21 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       (played, firstSnapshot, window) = half
       changed <- substituteAtBreak(played)
       finished <- send[AdvanceMatchMessage, WorldUpdate]("advancematch",
-        AdvanceMatchMessage(write(changed, "second-half"), fixture, confirmWindow = Some(window)))
+        AdvanceMatchMessage(write(changed, "second-half"), world.value, fixture, confirmWindow = Some(window)))
       result <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
       closedEngineState <- hasEngineState
       _ <- IO(assert(!closedEngineState, "A finished match needs no continuation state"))
     yield Played(finished, result, firstSnapshot)
 
-  private def firstHalf(ready: WorldUpdate): IO[(WorldUpdate, CareerSnapshot, Int)] =
-    val firstMove = AdvanceMatchMessage(write(ready, "first"), fixture)
+  private def firstHalf(ready: WorldUpdate): IO[(WorldUpdate, ReadAt, Int)] =
+    val firstMove = AdvanceMatchMessage(write(ready, "first"), world.value, fixture)
     for
       played <- send[AdvanceMatchMessage, WorldUpdate]("advancematch", firstMove)
       retry <- send[AdvanceMatchMessage, WorldUpdate]("advancematch", firstMove)
       _ <- IO(assert(retry == played))
       engineState <- hasEngineState
       _ <- IO(assert(engineState, "GRF should persist a continuation state"))
-      firstSnapshot <- send[GetWorldMessage, CareerSnapshot]("getworld", GetWorldMessage(world, Some(played.revision)))
+      firstSnapshot <- send[ResolveRevisionMessage, ReadAt]("resolverevision", ResolveRevisionMessage(world, Some(played.revision)))
       firstPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
         GetMatchPlaybackMessage(world, fixture, ready.revision, played.revision))
       halfFixture <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, Some(played.revision)))
@@ -64,39 +64,37 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
 
   private def substituteAtBreak(played: WorldUpdate): IO[WorldUpdate] =
     for
-      revisedWorld <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(played, "revised-tactic"), revised))
-      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(revisedWorld, "unknown-tactic"), fixture, home,
+      revisedWorld <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(played, "revised-tactic"), world.value, home, revised))
+      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(revisedWorld, "unknown-tactic"), world.value, fixture, home,
         a.copy(tacticVersion = 99)), 404)
       changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), substitutes = Vector.empty)
       changed <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
-        ChangeMatchPlanMessage(write(revisedWorld, "substitute"), fixture, home, a.copy(lineup = changedLineup)))
+        ChangeMatchPlanMessage(write(revisedWorld, "substitute"), world.value, fixture, home, a.copy(lineup = changedLineup)))
       _ <- verifyBreak(changed.revision)
     yield changed
 
   private def correctStarters(opened: WorldUpdate): IO[WorldUpdate] =
-    val correction = b.copy(lineup = Lineup(b.lineup.starters.updated(10, LineupAssignment("s10", awayBench)), Vector.empty))
+    val correction = a.copy(lineup = Lineup(a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), Vector.empty))
     for
+      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(opened, "away-edit"), world.value, fixture, away, b), 409)
       corrected <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
-        ChangeMatchPlanMessage(write(opened, "correct-start"), fixture, away, correction))
+        ChangeMatchPlanMessage(write(opened, "correct-start"), world.value, fixture, home, correction))
       correctedFixture <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
       correctedDetail = correctedFixture.state match
         case MatchState.Playing(detail) => detail
         case _ => throw new AssertionError("Expected a pre-simulation lineup")
-      registered <- database.runTransaction(GetMatchPlayersMessage(ReadAt(world, corrected.revision, kickoff), fixture, away).plan).map(_.toOption.get)
+      registered <- database.runTransaction(GetMatchPlayersMessage(ReadAt(world, corrected.revision, kickoff), fixture, home).plan).map(_.toOption.get)
       _ <- IO {
         val detail = correctedDetail
         assert(registered.forall(p => p.playedSeconds == 0 && !p.started))
-        assert(registered.exists(p => p.athleteId == awayOff && p.status == LineupStatus.Substitute))
-        assert(registered.exists(p => p.athleteId == awayBench && p.status == LineupStatus.OnField("s10")))
+        assert(registered.exists(p => p.athleteId == homeRoster(10).id && p.status == LineupStatus.Substitute))
+        assert(registered.exists(p => p.athleteId == substitute && p.status == LineupStatus.OnField("s10")))
         assert(detail.events.isEmpty && detail.plans.size == 2 && detail.appearances.isEmpty)
-        assert(detail.substitutionsAway == 0 && detail.plans.last.lineup.substitutes == Vector(awayOff))
+        assert(detail.substitutionsHome == 0 && detail.plans.head.lineup.substitutes == Vector(homeRoster(10).id))
       }
       restored <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
-        ChangeMatchPlanMessage(write(corrected, "restore-start"), fixture, away, b))
-      ready <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
-        ChangeMatchPlanMessage(write(restored, "final-start"), fixture, away,
-          correction.copy(lineup = correction.lineup.copy(substitutes = Vector(awayOff)))))
-    yield ready
+        ChangeMatchPlanMessage(write(corrected, "restore-start"), world.value, fixture, home, a))
+    yield restored
 
   private def verifyBreak(revision: Long): IO[Unit] =
     for

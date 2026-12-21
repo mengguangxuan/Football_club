@@ -1,5 +1,7 @@
 package services.squad.api
 
+import io.circe.{Decoder, Encoder}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import cats.data.EitherT
 import cats.effect.IO
 import java.sql.Connection
@@ -22,3 +24,7 @@ final case class GetRegisteredSquadMessage(at: ReadAt, teamId: TeamId, effective
       members = periods.map(_._2).filter(m => SquadRules.active(m.startsAt, m.endsAt, effectiveAt)).map(_.athleteId).toSet
       available <- EitherT(GetAvailableAthletesMessage(at, members, effectiveAt).plan(connection))
     yield SquadAt(coach, members, available)).value
+
+object GetRegisteredSquadMessage:
+  given Encoder[GetRegisteredSquadMessage] = deriveEncoder
+  given Decoder[GetRegisteredSquadMessage] = deriveDecoder

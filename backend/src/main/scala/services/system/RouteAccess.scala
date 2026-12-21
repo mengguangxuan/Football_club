@@ -30,7 +30,7 @@ private[system] object RouteAccess:
       }
       if account.clubId.isEmpty || ids.isEmpty || ids.exists(_ != account.id) || !eligibleSetup then
         IO.pure(Left(403 -> APIRoute.errorBody("Forbidden", "只能操作本人所选球队的生涯存档")))
-      else route.run(payload.noSpaces, connection)
+      else route.run(payload.mapObject(_.add("actor", Json.fromString(account.id))).noSpaces, connection)
     }
 
   private def authenticate(token: Option[String], body: String, connection: Connection)(

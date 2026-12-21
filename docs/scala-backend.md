@@ -14,24 +14,29 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 | 层次 | 测试内容 | 运行命令 |
 | --- | --- | --- |
 | 单元 | 使用固定输入检查编解码、排赛与开赛条件、传球、助攻和控球关系，无需数据库 | `sbt "Test / runMain services.system.FootballUnitTests"` |
-| 集成 | 分别使用临时 SQLite 数据库验证更衣室反馈、旧存档分析和账号开局 | `sbt "Test / runMain services.system.FootballIntegrationTests"` |
+| 集成 | 分别使用临时 SQLite 数据库验证更衣室反馈、旧库保护和账号开局 | `sbt "Test / runMain services.system.FootballIntegrationTests"` |
 | 完整流程 | 前两层通过后，再验证生涯开局、训练、GRF 比赛、赛后数据、回放存储和跨赛季操作 | `sbt "Test / runMain services.system.FootballBackendSmoke"` |
 
 ## 服务启动配置
 
 服务默认监听 `127.0.0.1:8080`。可以用 `sbt "run 8081"` 改端口，用环境变量 `FOOTBALL_DB_PATH` 指定 SQLite 文件。默认使用 `data/football.sqlite3`。账号各自持有一个单人生涯存档。俱乐部目录在启动时从 `club-catalog.json` 导入 SQLite，包含五大联赛各四家俱乐部。
 
+**旧库提示**　启动时检测到 `football_world_frames` 中存在存档会停止启动并提示更换数据库。原库保留给旧版本读取。请将 `FOOTBALL_DB_PATH` 指向新文件，重新导入开局数据并注册。没有自动迁移。原先单独用于开发的版本库也建议使用新文件。
+
 ## 服务边界
 
 | 服务 | 对象和 API 的归属 |
 | --- | --- |
-| `career` | 生涯存档、赛季、积分榜、日历推进、时间轴和真实开局导入 |
+| `career` | 生涯归属、开局创建和真实开局导入 |
+| `timeline` | 版本、日历、操作回执、事件分页和球员主动行动查询 |
+| `competition` | 赛季和积分榜 |
+| `athlete` | 球员、能力、可用状态及体能变化 |
 | `matches` | 比赛排期、战术版本、本场名单和换人、比赛推进、赛果和回放 |
 | `training` | 安排训练、训练参与和到期结算 |
 | `dressingroom` | 谈话、队内关系、出场反馈和球员主动行动 |
-| `squad` | 球队、球员、教练、时点阵容和可用状态，以及转会与任命 |
+| `squad` | 球队、教练、时点阵容和归属，以及转会与任命 |
 
-各服务注册自己的对外 API，由 `system/Main.scala` 合并。推进日历时由 `career` 校验比赛日边界，调用 `training` 结算到期训练。`matches` 通过 `squad` 查询名单资格，并调用 `dressingroom` 处理赛后反应。公开请求路径和 JSON 结构沿用原格式，各服务仍在同一进程中使用同一个 SQLite 事务保存生涯变化。
+各服务注册自己的对外 API，由 `system/Main.scala` 合并。推进日历时由 `timeline` 校验比赛日边界，调用 `training` 结算到期训练。`matches` 通过 `squad` 查询名单资格，并调用 `dressingroom` 处理赛后反应。各服务仍在同一进程中使用同一个 SQLite 事务保存生涯变化。
 
 ## 详细比赛引擎
 
@@ -68,11 +73,18 @@ sbt run
 | 直接结算一场赛果 | `ResolveMatchSummaryMessage` |
 | 调整球员归属、教练任职，记录一次谈话 | `TransferAthleteMessage`、`AppointCoachMessage`、`RecordConversationMessage` |
 | 查询近期球员行动 | `GetAthleteActionsMessage` |
-| 查询当前状态、历史帧、比赛回放和积分 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage` |
+| 确定当前或历史版本、分页查询时间轴 | `ResolveRevisionMessage`、`GetRevisionPageMessage` |
+| 球队、教练、时点阵容、球员 | `GetTeamsMessage`、`GetCoachesMessage`、`GetRegisteredSquadMessage`、`GetAthletesMessage` |
+| 赛季和积分 | `GetSeasonsMessage`、`GetSeasonMessage`、`GetStandingsMessage` |
+| 训练、谈话、关系 | `GetTrainingSessionsMessage`、`GetConversationsMessage`、`GetRelationshipsMessage` |
+| 球队战术、指定战术版本 | `GetTeamTacticsMessage`、`GetTacticMessage` |
+| 单场比赛和坐标回放 | `GetMatchMessage`、`GetMatchPlaybackMessage` |
 | 查询球队赛程和赛果 | `GetTeamFixturesMessage` |
 | 单场赛后报告 | `GetMatchReportMessage` |
 
-世界快照不再包含 `state.matches`。用 `POST /api/getteamfixtures` 提交 `worldId`、`teamId`、`from` 和 `until`，按开球时间查询左闭右开区间内的比赛。起点必须早于终点。用 `POST /api/getmatch` 提交 `worldId` 和 `matchId` 查询单场。赛程、单场和报告均可传 `revision`，省略时读取最新世界帧。指定不存在的世界帧返回 404。查询旧世界帧时，若其中仍有非空比赛列表，返回 409。旧存档没有自动迁移，请保留原库并使用原版本读取。
+旧的 `getworld`、`getworldattime` 和 `getworldhistory` 已移除。需要组合多项数据时先调用 `POST /api/resolverevision`，传入 `worldId`，可选 `revision` 或 `time` 其中一个。返回 `worldId`、`revision` 和 `instant`。分页查询 `getrevisionpage` 传入 `worldId`、`after`（首次为 -1）、`limit`（1–100）。后续页使用返回的 `nextAfter` 和固定的 `throughRevision`。
+
+球队、教练、赛季、训练、谈话、关系、战术、阵容、球员、积分、赛程、单场和报告查询均使用顶层 `worldId` 和可选 `revision`。省略版本时读取最新提交，指定不存在的版本返回 404。服务端解析时间和版本。按球队查询使用 `teamId`，查球员使用 `ids` 数组，查单个赛季用 `id`，查积分用 `seasonId`。球队赛程 `getteamfixtures` 还需 `from` 和 `until`，开球时间区间左闭右开。单场 `getmatch` 使用 `matchId`。
 
 赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。射正标记为 `notCollected`。未完赛、简略赛果、缺失报告和不兼容的旧报告返回 409。删除回放不影响正式报告查询。
 
@@ -91,9 +103,9 @@ sbt run
 }
 ```
 
-请求成功后使用响应中的 `revision` 作为下一次写入的预期版本。原样重试会返回原回执。同一操作 ID 对应不同请求，或者新操作使用过时版本，都会返回 409。一次推进可以完成多次训练，每次完成都会保存自己的时间轴帧。
+请求成功后使用响应中的 `revision` 作为下一次写入的预期版本。原样重试会返回原回执。同一操作 ID 对应不同请求，或者新操作使用过时版本，都会返回 409。一次推进可以完成多次训练，每次完成都会保存自己的提交版本。
 
-Scala 领域层将执教存档的状态和历史称为 `CareerState`、`CareerSnapshot` 和 `CareerTimeline`。已发布的 API 路径、`worldId` 等 JSON 字段及 SQLite 存档格式继续沿用。
+写请求的 `actor` 由认证层根据会话填入。开赛需提交双方选择，至少一队由玩家执教。改阵要求本队当前玩家任职与比赛报名时一致。训练、转会、换帅和比赛共享同一条时间轴。
 
 ## 战术数据
 
@@ -103,11 +115,11 @@ Scala 领域层将执教存档的状态和历史称为 `CareerState`、`CareerSn
 {"defenseWidth":0.70,"offenseDepth":0.34}
 ```
 
-现有 HTTP 入口仍使用原存储。保存新战术版本不会改变正在进行的比赛。赛中通过换人窗口确认新阵型或球队指令。
+保存新战术版本不会改变正在进行的比赛。赛中通过换人窗口确认新阵型或球队指令。
 
 旧双坐标、位置职责和指令枚举不能直接加载。请用独立库新开局，原库留给原版本读取。
 
-新版本库使用 [PrepareTacticsMessage](../backend/src/main/scala/services/matches/api/PrepareTacticsMessage.scala) 在版本 0 为每队创建默认阵型。[SaveRegisteredTacticMessage](../backend/src/main/scala/services/matches/api/SaveRegisteredTacticMessage.scala) 校验生涯所有者及球队当前玩家任职，通过时间轴提交。GetTacticMessage 和 GetTeamTacticsMessage 接收固定 ReadAt。以上是内部 API，未注册 HTTP。详见[战术方案](grf-tactics-implementation-plan.md)。
+开局使用 [PrepareTacticsMessage](../backend/src/main/scala/services/matches/api/PrepareTacticsMessage.scala) 在版本 0 为每队创建默认阵型。[SaveTacticMessage](../backend/src/main/scala/services/matches/api/SaveTacticMessage.scala) 校验生涯所有者及球队当前玩家任职，通过时间轴提交。保存战术传入 `write`、`teamId`、`tactic`。查询指定版本时在球队查询参数外提供 `tacticId` 和 `version`。详见[战术方案](grf-tactics-implementation-plan.md)。
 
 ## 导入真实英超开局
 

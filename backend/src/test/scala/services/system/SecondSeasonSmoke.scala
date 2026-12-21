@@ -5,15 +5,18 @@ import cats.effect.IO
 import io.circe.Json
 import io.circe.syntax.*
 import services.matches.objects.*
-import services.career.api.*
+import services.competition.api.AddSeasonMessage
 import services.matches.api.*
 import SmokeData.*
+import services.timeline.api.{AdvanceWorldMessage, ResolveRevisionMessage, GetAthleteActionsMessage}
+import services.timeline.objects.ReadAt
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.dressingroom.api.*
 import services.squad.api.TransferAthleteMessage
-import services.career.objects.{CareerEvent, CareerSnapshot}
-import services.dressingroom.objects.{AthleteAction, AthleteActionKind, CoachConversation, ConversationSpeaker, PublicStatement, PublicStatementChannel, PublicStatementStance, RelationshipKind, RelationshipPerson, RivalryFocus}
-import services.career.tables.WorldFrameTable.WorldFrameTable
+import services.career.objects.CareerEvent
+import services.dressingroom.objects.{AthleteAction, AthleteActionKind, PublicStatement, PublicStatementChannel, PublicStatementStance, RelationshipKind, RelationshipPerson, RivalryFocus}
+import services.timeline.api.{BeginOperationMessage, ReserveRevisionMessage, AppendEventsMessage, FinishOperationMessage}
+import services.timeline.objects.{Operation, TimelineCommand}
 
 private[system] final class SecondSeasonSmoke(database: Database, routes: SmokeRoutes):
   import routes.*
@@ -24,30 +27,38 @@ private[system] final class SecondSeasonSmoke(database: Database, routes: SmokeR
     val secondKickoff = start.plusSeconds(172800)
     val summaryId = MatchId("summary-fixture")
     for
-      _ <- reject("getworldattime", GetWorldAtTimeMessage(world, secondKickoff), 400)
-      next <- send[AddSeasonMessage, WorldUpdate]("addseason", AddSeasonMessage(write(finished, "second-season"),
+      _ <- reject("resolverevision", ResolveRevisionMessage(world, time = Some(secondKickoff)), 400)
+      next <- send[AddSeasonMessage, WorldUpdate]("addseason", AddSeasonMessage(write(finished, "second-season"), world.value,
         CompetitionSeason(secondSeason, "Second season", secondKickoff, secondKickoff.plusSeconds(86400),
           Set(home, away), PointsRule(3, 1, 0))))
       reachedNext <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld",
-        AdvanceWorldMessage(write(next, "second-season-opening"), secondKickoff))
+        AdvanceWorldMessage(write(next, "second-season-opening"), world.value, secondKickoff))
       transferred <- send[TransferAthleteMessage, WorldUpdate]("transferathlete",
-        TransferAthleteMessage(write(reachedNext, "transfer"), homeRoster.head.id, away))
+        TransferAthleteMessage(write(reachedNext, "transfer"), world.value, homeRoster.head.id, away))
       oldMatch <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
-      newTable <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, secondSeason, None))
+      newTable <- read[Vector[Standing]]("getstandings", "seasonId" -> secondSeason.asJson)
       _ <- IO {
         assert(oldMatch == result)
         assert(newTable.forall(_.played == 0))
       }
-      _ <- ReplayStorageRegression.verify(database, firstSnapshot, result)
-      snapshot <- send[GetWorldMessage, CareerSnapshot]("getworld", GetWorldMessage(world, Some(transferred.revision)))
+      _ <- ReplayStorageRegression.verify(database, result)
+      snapshot <- send[ResolveRevisionMessage, ReadAt]("resolverevision", ResolveRevisionMessage(world, Some(transferred.revision)))
       statement = PublicStatement(PublicStatementChannel.SocialMedia, PublicStatementStance.Apology,
         "  我应该先和队友沟通。\n对此我向大家道歉。  ", Some(RelationshipPerson.Player(homeRoster(5).id)), Some(fixture))
-      spoken = AthleteAction(homeRoster(6).id, home, snapshot.state.at, AthleteActionKind.SpeakPublicly(statement), None)
+      spoken = AthleteAction(homeRoster(6).id, home, snapshot.instant, AthleteActionKind.SpeakPublicly(statement), None)
       actionEvents = Vector(CareerEvent.AthleteActed(spoken), CareerEvent.AthleteActed(actions.head))
       nextRevision = snapshot.revision + 1
-      _ <- database.run(connection => WorldFrameTable.append(connection, world,
-        Vector(snapshot.copy(revision = nextRevision, events = actionEvents)), "public-smoke", "{}",
-        WorldUpdate(world, nextRevision, actionEvents)))
+      recorded <- database.runTransaction { c =>
+        (for
+          op <- cats.data.EitherT(BeginOperationMessage(write(transferred, "public-smoke"), world.value,
+            TimelineCommand.RecordConversation, statement.asJson).plan(c))
+          pending = op.asInstanceOf[Operation.Pending]
+          step <- cats.data.EitherT(ReserveRevisionMessage(pending, snapshot.instant).plan(c))
+          _ <- cats.data.EitherT(AppendEventsMessage(step, actionEvents).plan(c))
+          saved <- cats.data.EitherT(FinishOperationMessage(pending).plan(c))
+        yield saved).value
+      }
+      _ <- IO(assert(recorded.exists(_.revision == nextRevision)))
       public <- send[GetAthleteActionsMessage, Vector[AthleteAction]]("getathleteactions",
         GetAthleteActionsMessage(world, home, Some(true)))
       _ <- IO {
@@ -59,12 +70,12 @@ private[system] final class SecondSeasonSmoke(database: Database, routes: SmokeR
         assert(Json.obj("Possession" -> Json.obj()).as[RivalryFocus] == Right(RivalryFocus.Possession))
       }
       scheduled <- send[ScheduleMatchMessage, WorldUpdate]("schedulematch",
-        ScheduleMatchMessage(WorldWrite(world, nextRevision, "schedule-summary"), summaryId, secondSeason, home, away, secondKickoff))
-      resolve = ResolveMatchSummaryMessage(write(scheduled, "resolve-summary"), summaryId)
+        ScheduleMatchMessage(WorldWrite(world, nextRevision, "schedule-summary"), world.value, summaryId, secondSeason, home, away, secondKickoff))
+      resolve = ResolveMatchSummaryMessage(write(scheduled, "resolve-summary"), world.value, summaryId)
       update <- send[ResolveMatchSummaryMessage, WorldUpdate]("resolvematchsummary", resolve)
       retry <- send[ResolveMatchSummaryMessage, WorldUpdate]("resolvematchsummary", resolve)
       summary <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, summaryId, None))
-      _ <- reject("resolvematchsummary", ResolveMatchSummaryMessage(write(update, "resolve-again"), summaryId), 409)
+      _ <- reject("resolvematchsummary", ResolveMatchSummaryMessage(write(update, "resolve-again"), world.value, summaryId), 409)
     yield
       assert(retry == update && update.events == Vector(CareerEvent.MatchFinished(summaryId)))
       summary.state match

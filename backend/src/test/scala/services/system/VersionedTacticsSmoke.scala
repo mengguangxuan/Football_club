@@ -29,29 +29,29 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       first = default.copy(id = tacticId, instructions = TeamInstructions(.62, .43))
       second = first.copy(version = 2, instructions = first.instructions.copy(defenseWidth = .85))
       third = second.copy(version = 3, instructions = second.instructions.copy(offenseDepth = .56))
-      ready <- ok(SaveRegisteredTacticMessage(write(created, "first"), actor, home, first))
+      ready <- ok(SaveTacticMessage(write(created, "first"), actor, home, first))
       reached <- ok(AdvanceWorldMessage(write(ready, "kickoff"), actor, kickoff))
-      opened <- ok(StartMatchMessage(write(reached, "start"), fixture, a,
-        b.copy(tacticId = TacticId("opening-away"))).forActor(actor))
-      playing <- ok(AdvanceMatchMessage(write(opened, "play"), fixture, Some(20000)).forActor(actor))
-      saved <- ok(SaveRegisteredTacticMessage(write(playing, "second"), actor, home, second))
+      opened <- ok(StartMatchMessage(write(reached, "start"), world.value, fixture, a,
+        b.copy(tacticId = TacticId("opening-away"))))
+      playing <- ok(AdvanceMatchMessage(write(opened, "play"), world.value, fixture, Some(20000)))
+      saved <- ok(SaveTacticMessage(write(playing, "second"), actor, home, second))
       unchanged <- current
       _ <- IO(assert(unchanged.plans.head.tactic == first && unchanged.pending.isEmpty))
-      draft <- ok(ChangeMatchPlanMessage(write(saved, "draft"), fixture, home, a.copy(tacticVersion = 2)).forActor(actor))
-      stopped <- ok(AdvanceMatchMessage(write(draft, "pause"), fixture).forActor(actor))
+      draft <- ok(ChangeMatchPlanMessage(write(saved, "draft"), world.value, fixture, home, a.copy(tacticVersion = 2)))
+      stopped <- ok(AdvanceMatchMessage(write(draft, "pause"), world.value, fixture))
       waiting <- current
       _ <- IO(assert(waiting.phase == ManagerPhase.FirstHalf && waiting.windowId.isDefined &&
         waiting.plans.size == 2 && waiting.pending.map(_.tactic) == Vector(second)))
-      confirm = AdvanceMatchMessage(write(stopped, "confirm"), fixture,
+      confirm = AdvanceMatchMessage(write(stopped, "confirm"), world.value, fixture,
         targetMs = Some(waiting.clock.matchTimeMs + 20000), confirmWindow = waiting.windowId, recordPlayback = Some(true))
-      rollback <- db.runTransaction(c => confirm.forActor(actor).plan(c).map(_.flatMap(_ =>
+      rollback <- db.runTransaction(c => confirm.plan(c).map(_.flatMap(_ =>
         Left(CareerError.InvalidState("Injected rollback")): Either[CareerError, Unit])))
       restored <- current
       _ <- IO(assert(rollback == Left(CareerError.InvalidState("Injected rollback")) && restored == waiting))
       rolledBackFrames <- ok(GetMatchPlaybackMessage(world, fixture, stopped.revision, stopped.revision + 1))
       _ <- IO(assert(rolledBackFrames.isEmpty))
-      confirmed <- ok(confirm.forActor(actor))
-      again <- ok(confirm.forActor(actor))
+      confirmed <- ok(confirm)
+      again <- ok(confirm)
       frames <- ok(GetMatchPlaybackMessage(world, fixture, stopped.revision, confirmed.revision))
       _ <- IO(assert(frames.head.clock.matchTimeMs == waiting.clock.matchTimeMs))
       applied <- current
@@ -63,11 +63,11 @@ object VersionedTacticsSmoke extends IOApp.Simple:
         assert(applied.events.count(_.fact.isInstanceOf[PlanApplied]) == 1)
         assert(!applied.events.exists(_.fact.isInstanceOf[Substitution]))
       }
-      half <- ok(AdvanceMatchMessage(write(confirmed, "half"), fixture).forActor(actor))
+      half <- ok(AdvanceMatchMessage(write(confirmed, "half"), world.value, fixture))
       interval <- current
-      done <- ok(AdvanceMatchMessage(write(half, "end"), fixture,
-        confirmWindow = interval.windowId).forActor(actor))
-      _ <- ok(SaveRegisteredTacticMessage(write(done, "third"), actor, home, third))
+      done <- ok(AdvanceMatchMessage(write(half, "end"), world.value, fixture,
+        confirmWindow = interval.windowId))
+      _ <- ok(SaveTacticMessage(write(done, "third"), actor, home, third))
       full <- current
       latest <- ok(ResolveRevisionMessage(world))
       report <- ok(GetMatchReportMessage(latest, fixture))

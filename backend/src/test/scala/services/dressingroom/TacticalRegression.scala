@@ -5,7 +5,6 @@ import cats.effect.IO
 import java.sql.Connection
 import services.dressingroom.utils.RelationshipRules
 import java.time.Instant
-import services.career.objects.{CareerEvent, CareerState}
 import services.dressingroom.objects.{AthleteActionKind, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipKind, RelationshipPerson}
 import services.matches.objects.*
 import services.athlete.objects.AthleteId
@@ -31,13 +30,12 @@ object TacticalRegression:
       Match(MatchId(s"match-$i"), SeasonId("season"), home, away, at.minusSeconds((3L - i) * 3600),
         MatchState.Finished(bench.score, Some(bench.copy(players = Vector(unused(MatchId(s"match-$i")))))))
     }.toVector
-    val state = CareerState(at, 1L, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector(appointment),
-      Vector.empty, Vector.empty, Vector.empty, Vector.empty)
-    def review(current: CareerState, games: Vector[Match]) = IO {
+    val state = Vector.empty[Relationship]
+    def review(current: Vector[Relationship], games: Vector[Match]) = IO {
       val history = games.reverse.map { game =>
         game.id -> game.state.asInstanceOf[MatchState.Finished].detail.get.players
       }
-      val (next, actions) = RelationshipRules.afterMatch(current.copy(at = games.last.kickoff), appointment, history)
+      val (next, actions) = RelationshipRules.afterMatch(current, games.last.kickoff, appointment, history)
       next -> actions.map(_.kind)
     }
 
@@ -67,13 +65,13 @@ object TacticalRegression:
     yield
       assert(second._2 == Vector(AthleteActionKind.RequestMeeting(coachId)))
       assert(actions == Vector(AthleteActionKind.RaisePlayingTimeConcern(coachId, matches.map(_.id))))
-      assert(after.relationships == Vector(Relationship(home, RelationshipPerson.Player(athleteId), RelationshipPerson.Coach(coachId),
+      assert(after == Vector(Relationship(home, RelationshipPerson.Player(athleteId), RelationshipPerson.Coach(coachId),
         RelationshipKind.PlayingTimeGrievance)))
-      assert(zero._1.relationships == after.relationships)
-      assert(brief._1.relationships.isEmpty)
-      assert(fourth._1.relationships.isEmpty && fourth._2.isEmpty)
+      assert(zero._1 == after)
+      assert(brief._1.isEmpty)
+      assert(fourth._1.isEmpty && fourth._2.isEmpty)
       val statement = publicActions.collectFirst { case AthleteActionKind.SpeakPublicly(value) => value }.get
       assert(statement.channel == PublicStatementChannel.MediaInterview && statement.stance == PublicStatementStance.Criticism)
       assert(statement.matchId.contains(extended(5).id) && statement.about.contains(RelationshipPerson.Coach(coachId)))
-      assert(escalated.relationships.exists(_.kind == RelationshipKind.Distrust))
+      assert(escalated.exists(_.kind == RelationshipKind.Distrust))
       assert(ninth._2 == Vector(AthleteActionKind.RequestTransfer(home)))

@@ -15,20 +15,20 @@ import services.squad.objects.{CoachControl, TeamId}
 
 final case class StartMatchMessage(
   write: WorldWrite,
+  actor: String,
   matchId: MatchId,
   home: MatchSelection,
   away: MatchSelection
 ) extends MatchWrite:
-  private[matches] def command = TimelineCommand.StartMatch
-  private[matches] def payload = this.asJson
-  private[matches] def operationKey = Json.obj("match" -> matchId.asJson, "home" -> home.asJson, "away" -> away.asJson)
+  protected def command = TimelineCommand.StartMatch
+  protected def operationKey = Json.obj("match" -> matchId.asJson, "home" -> home.asJson, "away" -> away.asJson)
 
   private[matches] def play(ctx: Context): Check[Change] =
     def select(team: TeamId, selection: MatchSelection): Check[MatchPlan] =
       for
         squad <- ctx.squad(team)
-        tactics <- ctx.tactics(team, selection)
-        plan <- EitherT.fromEither[IO](LineupRules.validatePlan(tactics, team, MatchClock(0, 0), selection, squad))
+        tactic <- ctx.tactic(team, selection)
+        plan <- EitherT.fromEither[IO](LineupRules.validatePlan(tactic, team, MatchClock(0, 0), selection.lineup, squad))
       yield plan
 
     for
@@ -36,7 +36,7 @@ final case class StartMatchMessage(
       left <- select(ctx.fixture.home, home)
       right <- select(ctx.fixture.away, away)
       plans = Vector(left, right)
-      _ <- EitherT.cond[IO](!ctx.requiresManager || plans.exists(_.coach.exists(_.control == CoachControl.Player)), (),
+      _ <- EitherT.cond[IO](plans.exists(_.coach.exists(_.control == CoachControl.Player)), (),
         CareerError.InvalidState("The player does not manage either team"))
       ids <- EitherT.fromEither[IO](LineupRules.registration(plans))
       participants <- ctx.athletes(ids)

@@ -302,8 +302,8 @@ Scala 复用现有身份、赛果和 API 能表达的值。只对版本、身份
 
 - 每队正式进球 = 本队球员正常进球 + 对方乌龙送分 + 未归属进球。与 GRF 比分、进球时间线逐队一致。不要强制正常射门数大于包含乌龙的比分。
 - 完整采集下球队射门等于出场者射门之和。成功传球数等于网络出边总数。已判定射正不超过射门。原生换半场、重启和换人永远不贡献瞬移距离。
-- [AdvanceMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala) 从旧版的播放帧和快照扩展到独立报告。中场只存续跑状态。终场通过 [afterPersist](../backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameWrites.scala) 在同一事务保存赛果、报告和可选回放，清理快照。正式报告按 `(world_id, match_id)` 唯一，写入失败抛出并回滚。已成功请求沿用操作回执。
-- 切换后按已鉴权生涯直接查报告，统计请求不得调用 [MatchQuery](../backend/src/main/scala/services/matches/api/analysis/MatchQuery.scala) 的回放读取路径。工作台加载也要避开 [WorldFrameTable.latest](../backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameTable.scala#L33) 的自动回放恢复。旧版逐条关系 API 若无消费者可单独退役，不为其保存全场原始动作。简略赛果与新比赛异常缺报要能区分。
+- [AdvanceMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala) 从旧版的播放帧和快照扩展到独立报告。中场只存续跑状态。终场通过 [afterPersist](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameWrites.scala) 在同一事务保存赛果、报告和可选回放，清理快照。正式报告按 `(world_id, match_id)` 唯一，写入失败抛出并回滚。已成功请求沿用操作回执。
+- 切换后按已鉴权生涯直接查报告，统计请求不得调用 [MatchQuery](../backend/src/main/scala/services/matches/api/analysis/MatchQuery.scala) 的回放读取路径。工作台加载也要避开 [WorldFrameTable.latest](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameTable.scala#L33) 的自动回放恢复。旧版逐条关系 API 若无消费者可单独退役，不为其保存全场原始动作。简略赛果与新比赛异常缺报要能区分。
 
 ## 7. 分批实施与验收
 

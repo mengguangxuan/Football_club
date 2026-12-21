@@ -178,7 +178,7 @@ void PlayerData::ApplyAttributes(const AttributeRow& values) {
 
 | 调用点 | 改造建议 |
 | --- | --- |
-| [WorldRules.setup](../backend/src/main/scala/services/career/utils/WorldRules.scala#L26)、[OpeningRules](../backend/src/main/scala/services/career/utils/OpeningRules.scala#L27) | 能力按 0.01–1.00 校验，体能和位置适应性继续 0–100。开局导入和手动创建共用同一校验 |
+| [WorldRules.setup](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/utils/WorldRules.scala#L26)、[OpeningRules](../backend/src/main/scala/services/career/utils/OpeningRules.scala#L27) | 能力按 0.01–1.00 校验，体能和位置适应性继续 0–100。开局导入和手动创建共用同一校验 |
 | [简略赛果](../backend/src/main/scala/services/matches/api/ResolveMatchSummaryMessage.scala#L37) | 仍按旧模型的 0–100 尺度计算。首版建议用 `(100 × technical_shot + 100 × technical_shortpass + fitness) / 3` 替代旧进攻值。检查联赛场均进球和强弱差，概率常量单独校准 |
 | [更衣室竞争](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L107) | 原先使用传球、终结、站位的整数均值。建议暂用短传、射门、进攻站位的均值乘 100 后取整，保留原来相差 8 分的尺度。进攻站位在此只属于经理系统评估，不能据此声称 GRF 已使用它 |
 | [训练结算](../backend/src/main/scala/services/training/utils/TrainingRules.scala#L54) | 当前主要修改体能。首版不自动增加能力。未来专项训练只改变明确的目标字段，使用小数增量和上限，比赛中已冻结的参赛资料保持原值 |

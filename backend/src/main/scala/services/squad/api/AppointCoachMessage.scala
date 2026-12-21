@@ -1,46 +1,49 @@
 package services.squad.api
 
-import cats.effect.IO
-import io.circe.{Decoder, Encoder, Json}
+import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
+import cats.data.EitherT
+import cats.effect.IO
+import io.circe.Json
 import io.circe.syntax.*
 import java.sql.Connection
+import services.dressingroom.api.PrepareTeamRelationshipsMessage
 import services.career.objects.{CareerError, CareerEvent}
-import services.squad.objects.{CoachAppointment, CoachControl, CoachId, TeamId}
-import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
-import services.squad.utils.SquadRules
+import services.career.objects.apiTypes.WorldWrite
 import services.matches.api.HasPlayingMatchMessage
-import services.timeline.objects.ReadAt
-import services.career.tables.WorldFrameTable.WorldFrameTable
-import services.system.api.APIMessage
+import services.squad.objects.{CoachAppointment, CoachControl, CoachId, TeamId}
+import services.squad.tables.CoachAppointmentTable.CoachAppointmentTable
+import services.squad.tables.CoachVersionTable.CoachVersionTable
+import services.squad.tables.TeamVersionTable.TeamVersionTable
+import services.squad.utils.SquadRules
+import services.timeline.api.TimelineWrite
+import services.timeline.objects.{TimelineCommand, WriteStep}
 
-final case class AppointCoachMessage(
-  write: WorldWrite,
-  teamId: TeamId,
-  coachId: CoachId,
-  control: CoachControl
-) extends APIMessage[Either[CareerError, WorldUpdate]]:
-  override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
-    val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    WorldFrameTable.writeSteps(connection, write, request) { state =>
-      val teamPeriods = state.appointments.filter(_.teamId == teamId)
-      val coachPeriods = state.appointments.filter(_.coachId == coachId)
-      HasPlayingMatchMessage(ReadAt(write.worldId, write.expectedRevision, state.at)).plan(connection).map { playing =>
-        for
-          _ <- Either.cond(state.teams.exists(_.id == teamId) && state.coaches.exists(_.id == coachId), (),
-            CareerError.InvalidInput("Unknown team or coach"))
-          _ <- SquadRules.checkAppointment(teamPeriods, coachPeriods, teamId, state.at)
-          _ <- Either.cond(!playing, (),
-            CareerError.InvalidInput("Appointments require a calendar break"))
-        yield
-          val previous = state.appointments.flatMap { a =>
-            if a.teamId != teamId || !SquadRules.active(a.startsAt, a.endsAt, state.at) then Some(a)
-            else Option.when(a.startsAt.isBefore(state.at))(a.copy(endsAt = Some(state.at)))
-          }
-          val next = state.copy(appointments = previous :+ CoachAppointment(coachId, teamId, state.at, None, control))
-          Vector(CareerChange(next, Vector(CareerEvent.CoachAppointed(teamId, coachId))))
+final case class AppointCoachMessage(write: WorldWrite, actor: String, teamId: TeamId,
+    coachId: CoachId, control: CoachControl) extends TimelineWrite:
+  protected def command = TimelineCommand.AppointCoach
+  protected def operationKey = Json.obj("teamId" -> teamId.asJson, "coachId" -> coachId.asJson, "control" -> control.asJson)
+  protected def execute(c: Connection, step: WriteStep, seed: Long): EitherT[IO, CareerError, Vector[CareerEvent]] =
+    val at = step.base
+    for
+      _ <- EitherT.fromOptionF(TeamVersionTable.getAt(c, at, teamId), CareerError.Missing("Unknown team"))
+      _ <- EitherT.fromOptionF(CoachVersionTable.getAt(c, at, coachId), CareerError.Missing("Unknown coach"))
+      playing <- EitherT.liftF(HasPlayingMatchMessage(at).plan(c))
+      _ <- EitherT.cond[IO](!playing, (), CareerError.InvalidState("Finish the current match first"))
+      team <- EitherT.liftF(CoachAppointmentTable.periods(c, at, Left(teamId)))
+      coach <- EitherT.liftF(CoachAppointmentTable.periods(c, at, Right(coachId)))
+      _ <- EitherT.fromEither[IO](SquadRules.checkAppointment(team.map(_._2), coach.map(_._2), teamId, at.instant))
+      current = team.filter((_, a) => SquadRules.active(a.startsAt, a.endsAt, at.instant))
+      _ <- EitherT.cond[IO](current.size <= 1 && !current.exists((_, a) => a.coachId == coachId && a.control == control),
+        (), CareerError.InvalidState("Conflicting or unchanged appointment"))
+      closed = current.map { (key, a) =>
+        if a.startsAt == at.instant then (key, a, true)
+        else (key, a.copy(endsAt = Some(at.instant)), false)
       }
-    }
+      next = CoachAppointment(coachId, teamId, at.instant, None, control)
+      _ <- EitherT.liftF(CoachAppointmentTable.append(c, step, closed :+ ((s"${step.at.revision}:0", next, false))))
+      changes <- EitherT(PrepareTeamRelationshipsMessage(step, teamId, seed).plan(c))
+    yield CareerEvent.CoachAppointed(teamId, coachId) +: changes
 
 object AppointCoachMessage:
   given Encoder[AppointCoachMessage] = deriveEncoder

@@ -1,5 +1,7 @@
 package services.timeline.api
 
+import io.circe.{Decoder, Encoder}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import cats.effect.IO
 import java.sql.Connection
 import services.career.objects.CareerError
@@ -28,3 +30,7 @@ final case class ResolveRevisionMessage(worldId: CareerId, revision: Option[Long
         case (_, Some(t)) => RevisionTable.atTime(connection, worldId, t).map(_.toRight(missing))
         case _ => IO.pure(Right(head))
     }
+
+object ResolveRevisionMessage:
+  given Encoder[ResolveRevisionMessage] = deriveEncoder
+  given Decoder[ResolveRevisionMessage] = deriveDecoder

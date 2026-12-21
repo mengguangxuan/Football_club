@@ -8,10 +8,14 @@ import services.career.api.*
 import services.matches.api.*
 import SmokeData.*
 import services.matches.objects.apiTypes.{StatCoverage, MatchReport}
-import services.career.objects.{CareerSnapshot, CareerTimeline}
+import services.timeline.objects.ReadAt
+import services.timeline.objects.apiTypes.RevisionPage
+import services.timeline.api.GetRevisionPageMessage
+import services.athlete.objects.Athlete
+import services.dressingroom.objects.CoachConversation
 
 private[system] object MatchReportSmoke:
-  def verify(routes: SmokeRoutes, past: CareerSnapshot, played: GrfMatchSmoke.Played): IO[Unit] =
+  def verify(routes: SmokeRoutes, past: ReadAt, played: GrfMatchSmoke.Played): IO[Unit] =
     import routes.*
     val GrfMatchSmoke.Played(finished, result, firstSnapshot) = played
     for
@@ -21,8 +25,11 @@ private[system] object MatchReportSmoke:
       _ <- reject("getmatch", GetMatchMessage(world, fixture, Some(finished.revision + 1)), 404)
       fixed <- send[GetMatchReportMessage, MatchReport]("getmatchreport", GetMatchReportMessage(world, fixture, Some(finished.revision)))
       _ <- IO(assert(fixed == report))
-      table <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, season, None))
-      history <- send[GetWorldHistoryMessage, CareerTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
+      table <- read[Vector[Standing]]("getstandings", "seasonId" -> season.asJson)
+      history <- send[GetRevisionPageMessage, RevisionPage]("getrevisionpage", GetRevisionPageMessage(world, -1, 100))
+      players <- read[Vector[Athlete]]("getathletes", "ids" -> athletes.map(_.id).asJson)
+      talks <- read[Vector[CoachConversation]]("getconversations", "teamId" -> home.asJson)
+      prior <- read[Vector[CoachConversation]]("getconversations", "teamId" -> home.asJson, "revision" -> past.revision.asJson)
       _ <- IO {
         val analysis = report.players
         assert(analysis.size == 23 && report.revision == finished.revision)
@@ -37,9 +44,9 @@ private[system] object MatchReportSmoke:
         val byPlayer = analysis.map(player => player.athleteId -> player).toMap
         assert(byPlayer(homeRoster.head.id).playedMs == 5400000)
         assert(byPlayer(homeRoster(10).id).playedMs == 2700000 && byPlayer(substitute).playedMs == 2700000)
-        assert(!byPlayer.contains(awayOff) && byPlayer(awayBench).playedMs == 5400000)
-        val fitness = history.frames.last.state.athletes.map(a => a.id -> a.condition.fitness).toMap
-        assert(fitness(awayOff) == 80 && fitness(awayBench) == 68 && fitness(substitute) == 87)
+        assert(!byPlayer.contains(awayBench) && byPlayer(awayOff).playedMs == 5400000)
+        val fitness = players.map(a => a.id -> a.condition.fitness).toMap
+        assert(fitness(awayBench) == 80 && fitness(awayOff) == 68 && fitness(substitute) == 87)
         result.state match
           case MatchState.Finished(score, Some(detail)) =>
             assert(detail.clock.minute == 90)
@@ -51,9 +58,9 @@ private[system] object MatchReportSmoke:
             assert(detail.events.last.fact == FullTime)
             assert(table.find(_.teamId == home).exists(row => row.played == 1 && row.goalsFor == score.homeGoals))
           case _ => throw new AssertionError("Match did not finish with confirmed details")
-        assert(history.frames.map(_.revision) == (0L to finished.revision).toVector)
-        assert(history.frames.last.state.conversations == past.state.conversations)
-        assert(history.frames.find(_.revision == firstSnapshot.revision).contains(firstSnapshot))
+        assert(history.entries.map(_.revision) == (0L to finished.revision).toVector)
+        assert(talks == prior)
+        assert(history.entries.find(_.revision == firstSnapshot.revision).exists(_.instant == firstSnapshot.instant))
         val detail = historical.state.asInstanceOf[MatchState.Playing].detail
         val fields = detail.asJson.asObject.get.keys.toSet
         assert(fields.intersect(Set("manager", "frames", "dismissed", "appearances", "physicsTick", "nextEvent", "build")).isEmpty)

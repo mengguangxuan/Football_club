@@ -3,15 +3,17 @@ package services.system
 import cats.effect.IO
 import java.sql.Connection
 import services.athlete.api.InitializeAthleteMessage
-import services.career.api.InitializeCareerRegistryMessage
+import services.career.api.InitializeCareerMessage
 import services.competition.api.InitializeCompetitionMessage
 import services.matches.api.InitializeMatchesMessage
 import services.squad.api.InitializeSquadMessage
 import services.timeline.api.InitializeTimelineMessage
+import services.training.api.InitializeTrainingMessage
+import services.dressingroom.api.InitializeDressingRoomMessage
 
-/** Isolated versioned store. It has no dependency on legacy snapshots or replay tables. */
 private[system] object VersionedStore:
   def initialize(c: Connection): IO[Unit] =
-    InitializeCareerRegistryMessage.plan(c) *> InitializeTimelineMessage.plan(c) *>
+    InitializeCareerMessage.plan(c) *> InitializeTimelineMessage.plan(c) *>
       InitializeAthleteMessage.plan(c) *> InitializeSquadMessage.plan(c) *>
-      InitializeCompetitionMessage.plan(c) *> InitializeMatchesMessage.plan(c)
+      InitializeCompetitionMessage.plan(c) *> InitializeMatchesMessage.plan(c) *>
+      InitializeTrainingMessage.plan(c) *> InitializeDressingRoomMessage.plan(c)

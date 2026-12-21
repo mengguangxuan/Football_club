@@ -3,6 +3,9 @@ package services.system
 import cats.effect.{ExitCode, IO, IOApp}
 import cats.syntax.all.*
 import io.circe.parser.decode
+import io.circe.syntax.*
+import services.competition.objects.CompetitionSeason
+import services.squad.objects.{Coach, Team}
 import java.nio.file.{Files, Path}
 import services.athlete.api.GetAthletesMessage
 import services.accounts.api.{ChooseClubMessage, InitializeAccountsMessage, ListClubsMessage, RegisterMessage}
@@ -49,7 +52,7 @@ object VersionedOpeningCheck extends IOApp:
               val fixtures = opening.fixtures.filter(m => m.home == team.id || m.away == team.id).sortBy(_.kickoff)
               db.runTransaction(GetTeamFixturesMessage(at, team.id, at.instant, opening.season.endsAt).plan).map(actual =>
                 assert(actual.contains(fixtures))) *>
-              db.run(GetTeamTacticsMessage(at, team.id).plan).map(tactics => assert(tactics.size == 1 && tactics.head.version == 1)) *>
+              db.runTransaction(GetTeamTacticsMessage(at, team.id).plan).map(_.toOption.get).map(tactics => assert(tactics.size == 1 && tactics.head.version == 1)) *>
               db.runTransaction(GetRegisteredSquadMessage(at, team.id, at.instant).plan).map { response =>
                 assert(response.exists(s => s.members == expected && s.available.subsetOf(s.members)))
               }
@@ -68,10 +71,16 @@ object VersionedOpeningCheck extends IOApp:
             team = TeamId(clubs.toOption.get.find(_.available).get.club.id)
             chosen <- db.runTransaction(ChooseClubMessage(account, team.value).plan)
             _ <- IO(assert(chosen.isRight, chosen))
-            start = StartImportedCareerMessage(account, Vector.empty)
+            start = StartImportedCareerMessage(account)
             saved <- db.runTransaction(start.plan)
             retry <- db.runTransaction(start.plan)
             _ <- IO(assert(saved.contains(true) && retry == saved, (saved, retry)))
+            routes = new SmokeRoutes(db)
+            field = "worldId" -> account.asJson
+            teams <- routes.read[Vector[Team]]("getteams", field)
+            seasons <- routes.read[Vector[CompetitionSeason]]("getseasons", field)
+            coaches <- routes.read[Vector[Coach]]("getcoaches", field)
+            _ <- IO(assert(teams.toSet == setup.teams.toSet && seasons == Vector(opening.season) && coaches.size == 1))
             query = GetTeamFixturesMessage(CareerId(account), team, setup.at, opening.season.endsAt, Some(0L))
             actual <- db.runTransaction(query.plan)
             expected = opening.fixtures.filter(m => m.home == team || m.away == team).sortBy(_.kickoff)

@@ -2,7 +2,7 @@ package services.matches.utils
 
 import services.career.objects.CareerError
 import services.career.objects.CareerError.*
-import services.matches.objects.{DetailedMatch, ManagerPhase, Player, Match, MatchResult, MatchState, Lineup, LineupStatus, MatchClock, MatchId, MatchPlan, MatchSelection, Tactic}
+import services.matches.objects.{DetailedMatch, ManagerPhase, Player, Match, MatchResult, MatchState, Lineup, LineupStatus, MatchClock, MatchId, MatchPlan, Tactic}
 import services.athlete.objects.{Athlete, AthleteId, Position}
 import services.squad.objects.TeamId
 import services.squad.objects.apiTypes.SquadAt
@@ -14,14 +14,11 @@ private[matches] object LineupRules:
   private[matches] def players(lineup: Lineup): Vector[AthleteId] =
     lineup.starters.map(_.athleteId) ++ lineup.substitutes
 
-  private[matches] def validatePlan(tactics: Vector[Tactic], team: TeamId, clock: MatchClock, selection: MatchSelection,
+  private[matches] def validatePlan(tactic: Tactic, team: TeamId, clock: MatchClock, lineup: Lineup,
     roster: SquadAt, locked: Set[Int] = Set.empty): Either[CareerError, MatchPlan] =
-    val lineup = selection.lineup
     val ids = players(lineup)
+    val slots = lineup.starters.map(_.slotId)
     for
-      tactic <- tactics.find(t => t.id == selection.tacticId && t.version == selection.tacticVersion)
-        .toRight(Missing("Tactic version not found"))
-      slots = lineup.starters.map(_.slotId)
       _ <- requireThat(slots.size == 11 - locked.size && slots.toSet == tactic.formation.slots.zipWithIndex.collect { case (s, i) if !locked(i) => s.id }.toSet, "Assign every formation slot exactly once")
       _ <- requireThat(ids.distinct.size == ids.size && lineup.substitutes.size <= 12, "Invalid or duplicate lineup entries")
       _ <- requireThat(ids.forall(roster.available.contains), "Lineup contains an unavailable athlete")
@@ -45,14 +42,14 @@ private[matches] object LineupRules:
         lineup.substitutes.map(a => Player(id, plan.teamId, a, false, 0, LineupStatus.Substitute))
     }
 
-  def change(fixture: Match, detail: DetailedMatch, previous: MatchPlan, tactics: Vector[Tactic],
-      selection: MatchSelection, roster: SquadAt): Either[CareerError, Match] =
+  def change(fixture: Match, detail: DetailedMatch, previous: MatchPlan, tactic: Tactic,
+      lineup: Lineup, roster: SquadAt): Either[CareerError, Match] =
     val correcting = detail.phase == ManagerPhase.PreMatch
     val dismissed = detail.dismissed
     val locked = previous.lineup.starters.filter(s => dismissed(s.athleteId))
         .map(s => previous.tactic.formation.slots.indexWhere(_.id == s.slotId)).toSet
     for
-      next <- validatePlan(tactics, previous.teamId, detail.clock, selection, roster, locked)
+      next <- validatePlan(tactic, previous.teamId, detail.clock, lineup, roster, locked)
       used = if previous.teamId == fixture.home then detail.substitutionsHome else detail.substitutionsAway
       _ <- substitutions(detail, previous, next, correcting, used)
     yield
