@@ -3,7 +3,7 @@ package services.dressingroom
 import services.competition.objects.SeasonId
 import cats.effect.IO
 import java.sql.Connection
-import services.dressingroom.api.ReviewMatchParticipationMessage
+import services.dressingroom.utils.RelationshipRules
 import java.time.Instant
 import services.career.objects.{CareerEvent, CareerState}
 import services.dressingroom.objects.{AthleteActionKind, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipKind, RelationshipPerson}
@@ -32,12 +32,14 @@ object TacticalRegression:
         MatchState.Finished(bench.score, Some(bench.copy(players = Vector(unused(MatchId(s"match-$i")))))))
     }.toVector
     val state = CareerState(at, 1L, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector(appointment),
-      Vector.empty, Vector.empty, matches, Vector.empty, Vector.empty)
-    def review(current: CareerState, games: Vector[Match]) =
-      val latest = current.copy(at = games.last.kickoff, matches = games)
-      ReviewMatchParticipationMessage(latest, latest, games.last).plan(connection).map { change =>
-        change.state -> change.events.collect { case CareerEvent.AthleteActed(action) => action.kind }
+      Vector.empty, Vector.empty, Vector.empty, Vector.empty)
+    def review(current: CareerState, games: Vector[Match]) = IO {
+      val history = games.reverse.map { game =>
+        game.id -> game.state.asInstanceOf[MatchState.Finished].detail.get.players
       }
+      val (next, actions) = RelationshipRules.afterMatch(current.copy(at = games.last.kickoff), appointment, history)
+      next -> actions.map(_.kind)
+    }
 
     val id = MatchId("match-4")
     val entered = unused(id).copy(enteredMs = Some(2700000), leftMs = Some(5400000),

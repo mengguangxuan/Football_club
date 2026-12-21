@@ -15,6 +15,23 @@ import services.career.objects.apiTypes.WorldUpdate
 object WorldFrameTable:
   export WorldFrameWrites.{create, write, writeChanges, writeSteps}
 
+  private val revisionSql = """
+    SELECT revision, json_array_length(payload, '$.state.matches') FROM football_world_frames
+    WHERE world_id = ? AND revision <= ? ORDER BY revision DESC LIMIT 1
+    """
+
+  def revision(connection: Connection, id: CareerId, requested: Option[Long]): IO[Option[(Long, Boolean)]] = IO.blocking {
+    Using.resource(connection.prepareStatement(revisionSql)) { statement =>
+      statement.setString(1, id.value)
+      statement.setLong(2, requested.getOrElse(Long.MaxValue))
+      Using.resource(statement.executeQuery()) { rows =>
+        Option.when(rows.next() && requested.forall(_ == rows.getLong(1))) {
+          rows.getLong(1) -> (rows.getInt(2) > 0)
+        }
+      }
+    }
+  }
+
   private val existsSql = "SELECT 1 FROM football_world_frames WHERE world_id = ? LIMIT 1"
 
   def exists(connection: Connection, id: CareerId): IO[Boolean] = IO.blocking {

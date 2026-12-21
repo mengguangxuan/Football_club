@@ -33,7 +33,7 @@ final case class ChangeRegisteredMatchPlanMessage(write: WorldWrite, actor: Stri
   private def change(c: Connection, op: Operation.Pending): EitherT[IO, CareerError, WorldUpdate] =
     val at = op.base
     for
-      fixture <- EitherT(GetRegisteredMatchMessage(at, matchId).plan(c))
+      fixture <- EitherT(GetMatchMessage(at, matchId).plan(c))
       detail <- EitherT.fromEither[IO](FixtureRules.current(fixture))
       plans = detail.plans.filter(_.teamId == teamId)
       previous <- EitherT.fromOption[IO](plans.lastOption,
@@ -46,7 +46,7 @@ final case class ChangeRegisteredMatchPlanMessage(write: WorldWrite, actor: Stri
       squad = SquadAt(coach, registered, registered)
       revised <- EitherT.fromEither[IO](LineupRules.change(fixture, detail, previous, Vector(tactic), selection, squad))
       step <- EitherT(ReserveRevisionMessage(op, at.instant).plan(c))
-      _ <- EitherT.liftF(MatchVersionTable.append(c, step, Vector(revised)))
+      _ <- EitherT.liftF(MatchVersionTable.append(c, step.at.worldId, step.at.revision, Vector(revised)))
       _ <- EitherT(AppendEventsMessage(step, Vector(CareerEvent.MatchChanged(matchId))).plan(c))
       receipt <- EitherT(FinishOperationMessage(op).plan(c))
     yield receipt

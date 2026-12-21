@@ -2,6 +2,8 @@
 
 审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](grf-refactor-implementation-plan.md)。下文清单描述审计基线及目标。
 
+**2026-12-21 比赛存储收敛**　以 `7ac5eb7` 为起点。移除世界快照中的比赛列表，统一使用 MatchVersionTable。删除 InitializeMatchVersionsMessage、GetRegisteredMatchMessage 和 GetRegisteredMatchReportMessage。补充开局赛程写入与近期出场查询，matches 主代码从 86 个文件降到 85 个，objects 仍为 39 个。剩余写入口见[实施记录](backend-refactor-status.md)。
+
 **2026-12-21 单场状态收敛**　以 `8400fcd` 为起点。ManagerProgress 业务字段并入 DetailedMatch，删除分段恢复、ArchivedFact、ArchivedReplay、ManagerProgress 及按战术推算出场的 MatchParticipation。旧格式停用，原库保留。时钟为毫秒与顺序，出场与罚下从 Player 派生。私有续跑记录保存原生快照和游标。可选坐标采样独立存入 football_match_coordinates，查询按版本区间。matches 主代码从 94 个文件降到 86 个，objects 从 42 个降到 39 个，matchplay 从 31 个降到 29 个。下列记录按时间倒序，先前的旧回放兼容方案已退役。
 
 **2026-12-21 新旧消息共用规则**　以 `0c9c06b` 为起点，matchplay 仍为 31 个文件。移除 MatchFitness，体能计算归 athlete。为拆开旧库跨服务回放存取，新增两个内部 API 和一个 ArchivedReplay 传输类型，matches 主代码从 92 个文件变为 94 个。旧库退役后这两个 API 与旧分段表可一起移除。GRF 经理比赛继续不写回放分段。

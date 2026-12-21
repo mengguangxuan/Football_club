@@ -67,13 +67,13 @@ object VersionedManagerSmoke extends IOApp.Simple:
         firstAdvance.copy(recordPlayback = false).plan(c).flatMap { result =>
           require(result.isRight)
           ResolveRevisionMessage(world).plan(c).flatMap { revision =>
-            GetRegisteredMatchMessage(revision.toOption.get, fixture).plan(c).map(game => Left(game.toOption.get))
+            GetMatchMessage(revision.toOption.get, fixture).plan(c).map(game => Left(game.toOption.get))
           }
         }
       }
       ten <- ok(firstAdvance)
       atTen <- read
-      sampled <- ok(GetRegisteredMatchMessage(atTen, fixture))
+      sampled <- ok(GetMatchMessage(atTen, fixture))
       _ <- IO(assert(withoutSampling == Left(sampled)))
       tenAgain <- ok(firstAdvance)
       _ <- reject(firstAdvance.copy(recordPlayback = false))
@@ -95,13 +95,13 @@ object VersionedManagerSmoke extends IOApp.Simple:
       requested <- ok(draft(cancelled, "request", first))
       stopped <- ok(AdvanceRegisteredMatchMessage(write(requested, "stop"), actor, fixture))
       stoppedAt <- read
-      restart <- ok(GetRegisteredMatchMessage(stoppedAt, fixture))
+      restart <- ok(GetMatchMessage(stoppedAt, fixture))
       waiting = restart.state.asInstanceOf[MatchState.Playing].detail
       _ <- IO(assert(waiting.phase == ManagerPhase.FirstHalf && waiting.substitutionsHome == 0 &&
         waiting.pending.size == 1 && waiting.windowId.isDefined))
       half <- ok(AdvanceRegisteredMatchMessage(write(stopped, "half"), actor, fixture, confirmWindow = waiting.windowId))
       halfAt <- read
-      paused <- ok(GetRegisteredMatchMessage(halfAt, fixture))
+      paused <- ok(GetMatchMessage(halfAt, fixture))
       detail = paused.state.asInstanceOf[MatchState.Playing].detail
       window = detail.windowId.get
       _ <- IO(assert(detail.phase == ManagerPhase.HalfTime && detail.pending.isEmpty && detail.substitutionsHome == 1))
@@ -115,17 +115,17 @@ object VersionedManagerSmoke extends IOApp.Simple:
       before <- read
       _ <- IO(assert(failed.left.exists(_ == CareerError.InvalidState("Injected failure after settlement")) &&
         before.revision == pending.revision, failed))
-      _ <- reject(GetRegisteredMatchReportMessage(before, fixture))
+      _ <- reject(GetMatchReportMessage(before, fixture))
       saved <- ok(finish)
       again <- ok(finish)
       _ <- reject(finish.copy(write = write(saved, "again")))
       current <- read
-      game <- ok(GetRegisteredMatchMessage(current, fixture))
+      game <- ok(GetMatchMessage(current, fixture))
       full = game.state.asInstanceOf[MatchState.Finished].detail.get
       players = full.players
-      report <- ok(GetRegisteredMatchReportMessage(current, fixture))
-      _ <- reject(GetRegisteredMatchReportMessage(halfAt, fixture))
-      original <- ok(GetRegisteredMatchMessage(base, fixture))
+      report <- ok(GetMatchReportMessage(current, fixture))
+      _ <- reject(GetMatchReportMessage(halfAt, fixture))
+      original <- ok(GetMatchMessage(base, fixture))
       past <- ok(GetAthletesMessage(before, registered.map(_.id).toSet))
       now <- ok(GetAthletesMessage(current, registered.map(_.id).toSet))
       standings <- ok(GetStandingsMessage(current, season))

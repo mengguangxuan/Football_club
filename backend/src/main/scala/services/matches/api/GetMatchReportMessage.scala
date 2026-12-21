@@ -9,20 +9,26 @@ import services.matches.objects.*
 import services.matches.objects.apiTypes.MatchReport
 import services.matches.tables.MatchReportTable.MatchReportTable
 import services.system.api.APIMessage
+import services.timeline.objects.ReadAt
 
-final case class GetMatchReportMessage(worldId: CareerId, matchId: MatchId)
+final case class GetMatchReportMessage(worldId: CareerId, matchId: MatchId, revision: Option[Long] = None)
   extends APIMessage[Either[CareerError, MatchReport]]:
   override def plan(connection: Connection): IO[Either[CareerError, MatchReport]] =
-    MatchReportTable.read(connection, worldId, matchId).flatMap {
+    GetMatchMessage(worldId, matchId, revision).plan(connection).flatMap {
       case Left(error) => IO.pure(Left(error))
-      case Right(Some(report)) => IO.pure(Right(report))
-      case Right(None) => GetMatchMessage(worldId, matchId, None).plan(connection).map(_.flatMap { fixture =>
-        fixture.state match
-          case MatchState.Finished(_, _) => Left(CareerError.InvalidState("本场比赛没有正式 GRF 报告。"))
-          case _ => Left(CareerError.InvalidState("比赛结束后才能查看赛后分析。"))
-      })
+      case Right(game) => game.state match
+        case MatchState.Finished(score, Some(_)) =>
+          MatchReportTable.read(connection, worldId, matchId, revision.getOrElse(Long.MaxValue)).map(_.flatMap {
+            case Some(report) if report.score == score => Right(report)
+            case Some(_) => Left(CareerError.InvalidState("GRF report score mismatch"))
+            case None => Left(CareerError.InvalidState("Missing official report"))
+          })
+        case MatchState.Finished(_, None) => IO.pure(Left(CareerError.InvalidState("Summary has no report")))
+        case _ => IO.pure(Left(CareerError.InvalidState("Match is not finished")))
     }
 
 object GetMatchReportMessage:
+  def apply(at: ReadAt, matchId: MatchId): GetMatchReportMessage =
+    GetMatchReportMessage(at.worldId, matchId, Some(at.revision))
   given Encoder[GetMatchReportMessage] = deriveEncoder
   given Decoder[GetMatchReportMessage] = deriveDecoder

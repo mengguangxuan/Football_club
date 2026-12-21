@@ -43,7 +43,7 @@ final case class StartRegisteredMatchMessage(write: WorldWrite, actor: String, m
   private def start(c: Connection, op: Operation.Pending): EitherT[IO, CareerError, WorldUpdate] =
     val at = op.base
     for
-      fixture <- EitherT(GetRegisteredMatchMessage(at, matchId).plan(c))
+      fixture <- EitherT(GetMatchMessage(at, matchId).plan(c))
       playing <- EitherT.liftF(MatchVersionTable.hasPlaying(c, at))
       _ <- EitherT.fromEither[IO](FixtureRules.checkKickoff(at.instant, fixture, playing))
       left <- select(c, at, fixture.home, home)
@@ -55,7 +55,7 @@ final case class StartRegisteredMatchMessage(write: WorldWrite, actor: String, m
       participants <- EitherT(GetAthletesMessage(at, ids).plan(c))
       opened = LineupRules.start(fixture, plans, participants)
       step <- EitherT(ReserveRevisionMessage(op, at.instant).plan(c))
-      _ <- EitherT.liftF(MatchVersionTable.append(c, step, Vector(opened)))
+      _ <- EitherT.liftF(MatchVersionTable.append(c, step.at.worldId, step.at.revision, Vector(opened)))
       _ <- EitherT(AppendEventsMessage(step, Vector(CareerEvent.MatchStarted(matchId))).plan(c))
       receipt <- EitherT(FinishOperationMessage(op).plan(c))
     yield receipt

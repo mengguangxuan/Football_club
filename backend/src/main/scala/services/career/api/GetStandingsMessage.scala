@@ -7,8 +7,8 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerId}
 import services.competition.api.CalculateStandingsMessage
-import services.matches.objects.MatchState
-import services.matches.objects.apiTypes.SeasonResult
+import services.matches.api.GetSeasonResultsMessage
+import services.timeline.objects.ReadAt
 import services.system.api.APIMessage
 
 final case class GetStandingsMessage(worldId: CareerId, seasonId: SeasonId, revision: Option[Long]) extends APIMessage[Either[CareerError, Vector[Standing]]]:
@@ -18,11 +18,10 @@ final case class GetStandingsMessage(worldId: CareerId, seasonId: SeasonId, revi
       case Right(frame) => frame.state.seasons.find(_.id == seasonId) match
         case None => IO.pure(Left(CareerError.Missing("Season not found")))
         case Some(season) =>
-          val results = frame.state.matches.collect {
-            case services.matches.objects.Match(id, `seasonId`, home, away, _, MatchState.Finished(score, _)) =>
-              SeasonResult(id, home, away, score)
+          val at = ReadAt(worldId, frame.revision, frame.state.at)
+          GetSeasonResultsMessage(at, seasonId).plan(connection).flatMap { results =>
+            CalculateStandingsMessage(season, results).plan(connection).map(Right(_))
           }
-          CalculateStandingsMessage(season, results).plan(connection).map(Right(_))
     }
 
 object GetStandingsMessage:

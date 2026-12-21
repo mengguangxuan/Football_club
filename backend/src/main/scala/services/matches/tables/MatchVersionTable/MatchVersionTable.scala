@@ -10,19 +10,20 @@ import services.competition.objects.SeasonId
 import services.matches.objects.{Match, MatchId, MatchResult}
 import services.matches.objects.apiTypes.SeasonResult
 import services.squad.objects.TeamId
-import services.timeline.objects.{ReadAt, WriteStep}
+import services.timeline.objects.ReadAt
+import services.career.objects.CareerId
 
 private[matches] object MatchVersionTable:
   private val appendSql = """
     INSERT INTO match_versions(world_id,match_id,revision,season_id,home,away,kickoff_sec,kickoff_nano,state,payload)
     VALUES(?,?,?,?,?,?,?,?,?,?)
     """
-  def append(c: Connection, step: WriteStep, fixtures: Vector[Match]): IO[Unit] = IO.blocking {
+  def append(c: Connection, world: CareerId, revision: Long, fixtures: Vector[Match]): IO[Unit] = IO.blocking {
     Using.resource(c.prepareStatement(appendSql)) { stmt =>
       fixtures.foreach { m =>
-        stmt.setString(1, step.at.worldId.value)
+        stmt.setString(1, world.value)
         stmt.setString(2, m.id.value)
-        stmt.setLong(3, step.at.revision)
+        stmt.setLong(3, revision)
         stmt.setString(4, m.seasonId.value)
         stmt.setString(5, m.home.value)
         stmt.setString(6, m.away.value)
@@ -37,6 +38,13 @@ private[matches] object MatchVersionTable:
     }
   }
 
+  def hasFixtures(c: Connection, world: CareerId): IO[Boolean] = IO.blocking {
+    Using.resource(c.prepareStatement("SELECT 1 FROM match_versions WHERE world_id=? LIMIT 1")) { stmt =>
+      stmt.setString(1, world.value)
+      Using.resource(stmt.executeQuery())(_.next())
+    }
+  }
+
   private val visibleSql = """
     FROM match_versions m
     WHERE m.world_id=? AND m.revision=(
@@ -45,12 +53,46 @@ private[matches] object MatchVersionTable:
     )
     """
   private val getSql = "SELECT payload " + visibleSql + " AND match_id=?"
-  def getAt(c: Connection, at: ReadAt, id: MatchId): IO[Option[Match]] = IO.blocking {
+  def getAt(c: Connection, world: CareerId, revision: Long, id: MatchId): IO[Option[Match]] = IO.blocking {
     Using.resource(c.prepareStatement(getSql)) { stmt =>
-      stmt.setString(1, at.worldId.value)
-      stmt.setLong(2, at.revision)
+      stmt.setString(1, world.value)
+      stmt.setLong(2, revision)
       stmt.setString(3, id.value)
       Using.resource(stmt.executeQuery())(rows => readMatches(rows).headOption)
+    }
+  }
+
+  private val conflictSql = "SELECT payload " + visibleSql + """
+    AND (match_id=? OR ((kickoff_sec,kickoff_nano)=(?,?) AND (home IN (?,?) OR away IN (?,?)))) LIMIT 1
+    """
+
+  def conflict(c: Connection, at: ReadAt, fixture: Match): IO[Vector[Match]] = IO.blocking {
+    Using.resource(c.prepareStatement(conflictSql)) { stmt =>
+      stmt.setString(1, at.worldId.value)
+      stmt.setLong(2, at.revision)
+      stmt.setString(3, fixture.id.value)
+      stmt.setLong(4, fixture.kickoff.getEpochSecond)
+      stmt.setInt(5, fixture.kickoff.getNano)
+      stmt.setString(6, fixture.home.value)
+      stmt.setString(7, fixture.away.value)
+      stmt.setString(8, fixture.home.value)
+      stmt.setString(9, fixture.away.value)
+      Using.resource(stmt.executeQuery())(readMatches)
+    }
+  }
+
+  private val recentSql = "SELECT payload " + visibleSql + """
+    AND state='Finished' AND (home=? OR away=?) ORDER BY kickoff_sec DESC, kickoff_nano DESC, match_id LIMIT ?
+    """
+
+  def recent(c: Connection, at: ReadAt, team: TeamId, limit: Int): IO[Vector[Match]] = IO.blocking {
+    Using.resource(c.prepareStatement(recentSql)) { stmt =>
+      stmt.setString(1, at.worldId.value)
+      stmt.setLong(2, at.revision)
+      stmt.setString(3, team.value)
+      stmt.setString(4, team.value)
+      stmt.setInt(5, limit)
+      Using.resource(stmt.executeQuery())(readMatches)
     }
   }
 
@@ -82,11 +124,11 @@ private[matches] object MatchVersionTable:
     AND (home=? OR away=?) AND (kickoff_sec,kickoff_nano)>=(?,?) AND (kickoff_sec,kickoff_nano)<(?,?)
     ORDER BY kickoff_sec,kickoff_nano,match_id
     """
-  def teamFixtures(c: Connection, at: ReadAt, team: TeamId, from: Instant, until: Instant): IO[Vector[Match]] =
+  def teamFixtures(c: Connection, world: CareerId, revision: Long, team: TeamId, from: Instant, until: Instant): IO[Vector[Match]] =
     IO.blocking {
       Using.resource(c.prepareStatement(teamSql)) { stmt =>
-        stmt.setString(1, at.worldId.value)
-        stmt.setLong(2, at.revision)
+        stmt.setString(1, world.value)
+        stmt.setLong(2, revision)
         stmt.setString(3, team.value)
         stmt.setString(4, team.value)
         stmt.setLong(5, from.getEpochSecond)

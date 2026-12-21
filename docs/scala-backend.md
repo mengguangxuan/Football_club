@@ -69,7 +69,10 @@ sbt run
 | 调整球员归属、教练任职，记录一次谈话 | `TransferAthleteMessage`、`AppointCoachMessage`、`RecordConversationMessage` |
 | 查询近期球员行动 | `GetAthleteActionsMessage` |
 | 查询当前状态、历史帧、比赛回放和积分 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage` |
+| 查询球队赛程和赛果 | `GetTeamFixturesMessage` |
 | 单场赛后报告 | `GetMatchReportMessage` |
+
+世界快照不再包含 `state.matches`。用 `POST /api/getteamfixtures` 提交 `worldId`、`teamId`、`from` 和 `until`，按开球时间查询左闭右开区间内的比赛。起点必须早于终点。用 `POST /api/getmatch` 提交 `worldId` 和 `matchId` 查询单场。赛程、单场和报告均可传 `revision`，省略时读取最新世界帧。指定不存在的世界帧返回 404。查询旧世界帧时，若其中仍有非空比赛列表，返回 409。旧存档没有自动迁移，请保留原库并使用原版本读取。
 
 赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。射正标记为 `notCollected`。未完赛、简略赛果、缺失报告和不兼容的旧报告返回 409。删除回放不影响正式报告查询。
 

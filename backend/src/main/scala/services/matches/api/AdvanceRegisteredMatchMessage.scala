@@ -37,13 +37,13 @@ final case class AdvanceRegisteredMatchMessage(write: WorldWrite, actor: String,
   private def advance(c: Connection, op: Operation.Pending, seed: Long): EitherT[IO, CareerError, WorldUpdate] =
     val at = op.base
     for
-      fixture <- EitherT(GetRegisteredMatchMessage(at, matchId).plan(c))
+      fixture <- EitherT(GetMatchMessage(at, matchId).plan(c))
       detail <- EitherT.fromEither[IO](FixtureRules.current(fixture))
       snapshot <- EitherT.liftF(MatchEngineStateTable.read(c, at.worldId, matchId))
       result <- EitherT(ManagerMatchEngine.advance(at.worldId, seed, fixture, detail, snapshot,
         targetMs, stopAtRestart, confirmWindow, recordPlayback))
       step <- EitherT(ReserveRevisionMessage(op, at.instant).plan(c))
-      _ <- EitherT.liftF(MatchVersionTable.append(c, step, Vector(result.fixture)))
+      _ <- EitherT.liftF(MatchVersionTable.append(c, step.at.worldId, step.at.revision, Vector(result.fixture)))
       _ <- EitherT.liftF(MatchPlaybackTable.append(c, at.worldId, matchId, step.at.revision, result.frames))
       _ <- EitherT.liftF(result.report.fold(IO.unit) { (native, analysis) =>
         MatchReportTable.insert(c, at.worldId, matchId, native, analysis(step.at.revision))

@@ -13,6 +13,8 @@ import services.squad.api.GetSquadAtMessage
 import services.matches.utils.{FixtureRules, SummaryRules}
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.system.api.APIMessage
+import services.matches.tables.MatchVersionTable.MatchVersionTable
+import services.timeline.objects.ReadAt
 
 final case class ResolveMatchSummaryMessage(
   write: WorldWrite,
@@ -20,16 +22,21 @@ final case class ResolveMatchSummaryMessage(
 ) extends APIMessage[Either[CareerError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    WorldFrameTable.writeSteps(connection, write, request) { state =>
+    WorldFrameTable.writeChanges(connection, write, request) { state =>
+      val at = ReadAt(write.worldId, write.expectedRevision, state.at)
       (for
-        fixture <- EitherT.fromEither[IO](FixtureRules.ready(state.at, state.matches, matchId))
+        fixture <- EitherT(GetMatchMessage(at, matchId).plan(connection))
+        playing <- EitherT.liftF(MatchVersionTable.hasPlaying(connection, at))
+        _ <- EitherT.fromEither[IO](FixtureRules.checkKickoff(at.instant, fixture, playing))
         homeRoster <- EitherT.liftF(GetSquadAtMessage(state.squads, state.appointments, state.athletes, fixture.home, state.at).plan(connection))
         awayRoster <- EitherT.liftF(GetSquadAtMessage(state.squads, state.appointments, state.athletes, fixture.away, state.at).plan(connection))
       yield
         val result = SummaryRules.simulateScore(state.seed, matchId, state.athletes, homeRoster, awayRoster)
-        val next = state.copy(matches = FixtureRules.replace(state.matches, fixture.copy(state = MatchState.Finished(result, None))))
-        Vector(CareerChange(next, Vector(CareerEvent.MatchFinished(matchId))))
+        val finished = fixture.copy(state = MatchState.Finished(result, None))
+        Vector(CareerChange(state, Vector(CareerEvent.MatchFinished(matchId)))) -> finished
       ).value
+    } { (revision, fixture) =>
+      MatchVersionTable.append(connection, write.worldId, revision, Vector(fixture))
     }
 
 object ResolveMatchSummaryMessage:

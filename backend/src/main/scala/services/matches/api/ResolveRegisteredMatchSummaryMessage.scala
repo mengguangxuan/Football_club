@@ -31,8 +31,7 @@ final case class ResolveRegisteredMatchSummaryMessage(write: WorldWrite, actor: 
   private def resolve(c: Connection, op: Operation.Pending, seed: Long): EitherT[IO, CareerError, WorldUpdate] =
     val at = op.base
     for
-      current <- EitherT.liftF(MatchVersionTable.getAt(c, at, matchId))
-      fixture <- EitherT.fromOption[IO](current, CareerError.Missing("Match not found"))
+      fixture <- EitherT(GetMatchMessage(at, matchId).plan(c))
       playing <- EitherT.liftF(MatchVersionTable.hasPlaying(c, at))
       _ <- EitherT.fromEither[IO](FixtureRules.checkKickoff(at.instant, fixture, playing))
       home <- EitherT(GetRegisteredSquadMessage(at, fixture.home, at.instant).plan(c))
@@ -41,7 +40,7 @@ final case class ResolveRegisteredMatchSummaryMessage(write: WorldWrite, actor: 
       score = SummaryRules.simulateScore(seed, matchId, athletes, home, away)
       finished = fixture.copy(state = MatchState.Finished(score, None))
       step <- EitherT(ReserveRevisionMessage(op, at.instant).plan(c))
-      _ <- EitherT.liftF(MatchVersionTable.append(c, step, Vector(finished)))
+      _ <- EitherT.liftF(MatchVersionTable.append(c, step.at.worldId, step.at.revision, Vector(finished)))
       _ <- EitherT(AppendEventsMessage(step, Vector(CareerEvent.MatchFinished(matchId))).plan(c))
       update <- EitherT(FinishOperationMessage(op).plan(c))
     yield update

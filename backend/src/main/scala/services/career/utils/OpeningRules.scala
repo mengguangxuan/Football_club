@@ -5,7 +5,6 @@ import cats.effect.IO
 import cats.syntax.all.*
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerState, ImportedOpening}
-import services.matches.api.ValidateFixturesMessage
 import services.competition.api.ValidateSeasonMessage
 import services.matches.objects.MatchState
 import services.squad.api.GetSquadAtMessage
@@ -37,7 +36,6 @@ private[career] object OpeningRules:
       _ <- EitherT.fromEither[IO](WorldRules.requireThat(rosters.forall(_.members.size >= 11),
         "Opening requires a usable roster for every team"))
       _ <- EitherT(ValidateSeasonMessage(season).plan(connection))
-      _ <- EitherT(ValidateFixturesMessage(state.at, season, opening.fixtures).plan(connection))
-      schedule = state.copy(seasons = Vector(season), matches = opening.fixtures)
+      schedule = state.copy(seasons = Vector(season))
       ready <- EitherT.liftF(WorldRules.initializeRelationships(connection, schedule))
     yield ready).value

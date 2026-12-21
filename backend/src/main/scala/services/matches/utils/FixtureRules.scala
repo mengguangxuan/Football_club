@@ -4,7 +4,7 @@ import java.time.Instant
 import services.competition.objects.CompetitionSeason
 import services.career.objects.CareerError
 import services.career.objects.CareerError.*
-import services.matches.objects.{DetailedMatch, Match, MatchId, MatchState}
+import services.matches.objects.{DetailedMatch, Match, MatchState}
 
 private[matches] object FixtureRules:
   private[matches] def validateSchedule(at: Instant, seasons: Vector[CompetitionSeason], matches: Vector[Match], fixture: Match): Either[CareerError, Unit] =
@@ -21,15 +21,6 @@ private[matches] object FixtureRules:
       _ <- requireThat(!matches.exists(m => m.kickoff == kickoff && Set(m.home, m.away).intersect(Set(home, away)).nonEmpty), "A team already plays at this kickoff")
     yield ()
 
-  private[matches] def find(matches: Vector[Match], id: MatchId): Either[CareerError, Match] =
-    matches.find(_.id == id).toRight(Missing("Match not found"))
-
-  private[matches] def ready(at: Instant, matches: Vector[Match], id: MatchId): Either[CareerError, Match] =
-    for
-      fixture <- find(matches, id)
-      _ <- checkKickoff(at, fixture, matches.exists(_.state.isInstanceOf[MatchState.Playing]))
-    yield fixture
-
   def checkKickoff(at: Instant, fixture: Match, playing: Boolean): Either[CareerError, Unit] =
     for
       _ <- Either.cond(fixture.state == MatchState.Scheduled && fixture.kickoff == at, (),
@@ -41,6 +32,3 @@ private[matches] object FixtureRules:
   private[matches] def current(fixture: Match): Either[CareerError, DetailedMatch] = fixture.state match
     case MatchState.Playing(detail) => Right(detail)
     case _ => Left(InvalidState("Match is not in progress"))
-
-  private[matches] def replace(matches: Vector[Match], fixture: Match): Vector[Match] =
-    matches.map(m => if m.id == fixture.id then fixture else m)

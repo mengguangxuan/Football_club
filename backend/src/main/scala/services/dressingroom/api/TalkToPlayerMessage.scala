@@ -6,8 +6,8 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent}
-import services.matches.api.GetMatchPlayersMessage
-import services.matches.objects.{Match, MatchState}
+import services.matches.api.GetRecentMatchPlayersMessage
+import services.timeline.objects.ReadAt
 import services.athlete.objects.AthleteId
 import services.squad.objects.TeamId
 import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
@@ -20,15 +20,11 @@ final case class TalkToPlayerMessage(write: WorldWrite, teamId: TeamId, athleteI
   extends APIMessage[Either[CareerError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     WorldFrameTable.writeSteps(connection, write, Json.obj(getClass.getSimpleName -> this.asJson)) { state =>
-      val latest = state.matches.filter(m => (m.home == teamId || m.away == teamId) && m.state.isInstanceOf[MatchState.Finished])
-        .maxByOption(_.kickoff)
-      val participation = latest match
-        case Some(Match(id, _, _, _, _, MatchState.Finished(_, Some(detail)))) =>
-          GetMatchPlayersMessage(id, detail, teamId).plan(connection).map(_.find(_.athleteId == athleteId))
-        case _ => IO.pure(None)
+      val at = ReadAt(write.worldId, write.expectedRevision, state.at)
       for
         roster <- GetSquadAtMessage(state.squads, state.appointments, state.athletes, teamId, state.at).plan(connection)
-        player <- participation
+        recent <- GetRecentMatchPlayersMessage(at, teamId, None).plan(connection)
+        player = recent.headOption.flatMap(_._2.find(_.athleteId == athleteId))
       yield
         DressingRoom.talk(state, roster, teamId, athleteId, message, player)
           .map(next => Vector(CareerChange(next, Vector(CareerEvent.ConversationRecorded(teamId, athleteId)))))

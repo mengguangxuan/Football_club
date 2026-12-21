@@ -17,10 +17,10 @@ private[system] object ArchivedAnalysisRegression:
     val id = CareerId("archived-analysis")
     val game = Match(fixture, season, home, away, kickoff, MatchState.Scheduled)
     val state = CareerState(kickoff, 91, athletes, setup.teams, setup.coaches, setup.squads, setup.appointments,
-      Vector.empty, Vector(tactic), Vector(game), Vector.empty, Vector.empty)
+      Vector.empty, Vector(tactic), Vector.empty, Vector.empty)
     val legacy = Json.obj("Playing" -> Json.obj("detail" -> Json.obj("manager" -> Json.Null, "frames" -> Json.arr())))
     val payload = CareerSnapshot(0, Vector.empty, state).asJson.hcursor.downField("state")
-      .downField("matches").downArray.downField("state").withFocus(_ => legacy).top.get.noSpaces
+      .withFocus(_.mapObject(_.add("matches", Json.arr(game.asJson.mapObject(_.add("state", legacy)))))).top.get.noSpaces
     for
       _ <- database.run { connection => IO.blocking {
         Using.resource(connection.prepareStatement(

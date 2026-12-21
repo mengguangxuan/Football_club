@@ -16,7 +16,7 @@ object VersionedTacticsSmoke extends IOApp.Simple:
     def ok[A](command: APIMessage[Either[CareerError, A]]): IO[A] =
       db.runTransaction(command.plan).map(_.fold(e => throw new AssertionError(e), identity))
     def current: IO[DetailedMatch] =
-      ok(ResolveRevisionMessage(world)).flatMap(at => ok(GetRegisteredMatchMessage(at, fixture))).map(_.state match
+      ok(ResolveRevisionMessage(world)).flatMap(at => ok(GetMatchMessage(at, fixture))).map(_.state match
         case MatchState.Playing(detail) => detail
         case MatchState.Finished(_, Some(detail)) => detail
         case other => throw new AssertionError(other))
@@ -70,7 +70,7 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       _ <- ok(SaveRegisteredTacticMessage(write(done, "third"), actor, home, third))
       full <- current
       latest <- ok(ResolveRevisionMessage(world))
-      report <- ok(GetRegisteredMatchReportMessage(latest, fixture))
+      report <- ok(GetMatchReportMessage(latest, fixture))
       _ <- IO {
         assert(full.plans.filter(_.teamId == home).map(_.tactic) == Vector(first, second))
         assert(full.phase == ManagerPhase.FullTime && full.substitutionsHome == 0)

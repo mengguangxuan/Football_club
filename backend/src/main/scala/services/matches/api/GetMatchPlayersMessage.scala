@@ -2,12 +2,19 @@ package services.matches.api
 
 import cats.effect.IO
 import java.sql.Connection
-import services.matches.objects.{DetailedMatch, MatchId, Player}
+import services.career.objects.CareerError
+import services.matches.objects.{MatchId, MatchState, Player}
 import services.squad.objects.TeamId
 import services.system.api.APIMessage
+import services.timeline.objects.ReadAt
 
-/** Internal query over an already loaded match, including historical revisions. */
-final case class GetMatchPlayersMessage(matchId: MatchId, detail: DetailedMatch, teamId: TeamId)
-  extends APIMessage[Vector[Player]]:
-  override def plan(connection: Connection): IO[Vector[Player]] =
-    IO.delay(detail.players.filter(p => p.matchId == matchId && p.teamId == teamId))
+final case class GetMatchPlayersMessage(at: ReadAt, matchId: MatchId, teamId: TeamId)
+    extends APIMessage[Either[CareerError, Vector[Player]]]:
+  def plan(connection: Connection): IO[Either[CareerError, Vector[Player]]] =
+    GetMatchMessage(at, matchId).plan(connection).map(_.flatMap { game =>
+      if game.home != teamId && game.away != teamId then Left(CareerError.InvalidInput("Team is not playing"))
+      else game.state match
+        case MatchState.Playing(detail) => Right(detail.players.filter(_.teamId == teamId))
+        case MatchState.Finished(_, Some(detail)) => Right(detail.players.filter(_.teamId == teamId))
+        case _ => Left(CareerError.InvalidState("No detailed lineup"))
+    })

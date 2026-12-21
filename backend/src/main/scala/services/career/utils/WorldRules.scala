@@ -25,4 +25,4 @@ private[career] object WorldRules:
       _ <- EitherT(ValidateSquadRegistrationMessage(input.teams, input.coaches, input.squads, input.appointments,
         input.athletes.map(_.id).toSet).plan(connection))
     yield CareerState(input.at, input.seed, input.athletes, input.teams, input.coaches, input.squads,
-      input.appointments, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty)).value
+      input.appointments, Vector.empty, Vector.empty, Vector.empty, Vector.empty)).value

@@ -2,10 +2,11 @@ package services.matches
 
 import cats.effect.{IO, IOApp, Resource}
 import java.sql.DriverManager
-import java.time.Instant
-import scala.util.Using
 import services.career.objects.CareerId
-import services.matches.api.{HasPlayingMatchMessage, InitializeMatchVersionsMessage}
+import services.matches.api.*
+import services.matches.objects.*
+import services.matches.tables.MatchVersionTable.MatchVersionTable
+import services.system.SmokeData.*
 import services.timeline.objects.ReadAt
 
 object PlayingMatchTest extends IOApp.Simple:
@@ -14,19 +15,43 @@ object PlayingMatchTest extends IOApp.Simple:
       Class.forName("org.sqlite.JDBC")
       DriverManager.getConnection("jdbc:sqlite::memory:")
     }).use { c =>
-      def playing(r: Long) = HasPlayingMatchMessage(ReadAt(CareerId("a"), r, Instant.EPOCH)).plan(c)
+      def at(r: Long) = ReadAt(world, r, kickoff)
+      val other = CareerId("other")
+      val coach = setup.appointments.head
+      val plan = MatchPlan(home, Some(coach), MatchClock(0, 0), tactic, a.lineup)
+      val player = Player(fixture, home, substitute, false, 0, LineupStatus.Substitute)
+      val detail = DetailedMatch(MatchClock(0, 0), ManagerPhase.PreMatch, MatchResult(0, 0),
+        Vector(plan), Vector.empty, Vector(player), 0, 0, Vector.empty)
+      val scheduled = Match(fixture, season, home, away, kickoff, MatchState.Scheduled)
+      val active = scheduled.copy(state = MatchState.Playing(detail))
+      val full = detail.copy(clock = MatchClock(5400000, 1), phase = ManagerPhase.FullTime)
+      val finished = scheduled.copy(state = MatchState.Finished(full.score, Some(full)))
+      val summary = scheduled.copy(id = MatchId("summary"), kickoff = kickoff.plusSeconds(1),
+        state = MatchState.Finished(full.score, None))
+      def recent(r: Long) = GetRecentMatchPlayersMessage(at(r), home, Some(coach)).plan(c)
       for
-        _ <- InitializeMatchVersionsMessage.plan(c)
-        _ <- IO.blocking {
-          Using.resource(c.createStatement())(_.executeUpdate("""
-            INSERT INTO match_versions(world_id,match_id,revision,state,season_id,home,away,kickoff_sec,kickoff_nano,payload)
-            SELECT column1,column2,column3,column4,'season','home','away',0,0,'{}' FROM (VALUES
-              ('a','m',1,'Scheduled'), ('a','m',2,'Playing'), ('a','m',3,'Finished'), ('b','m',1,'Playing'))
-            """))
+        _ <- InitializeMatchesMessage.plan(c)
+        _ <- InitializeMatchesMessage.plan(c)
+        _ <- MatchVersionTable.append(c, world, 1, Vector(scheduled))
+        _ <- MatchVersionTable.append(c, world, 2, Vector(active))
+        _ <- MatchVersionTable.append(c, world, 3, Vector(finished))
+        _ <- MatchVersionTable.append(c, world, 4, Vector(summary))
+        _ <- MatchVersionTable.append(c, other, 1, Vector(active))
+        before <- HasPlayingMatchMessage(at(1)).plan(c)
+        during <- HasPlayingMatchMessage(at(2)).plan(c)
+        after <- HasPlayingMatchMessage(at(3)).plan(c)
+        isolated <- GetMatchMessage(at(4).copy(worldId = other), fixture).plan(c)
+        roster <- GetMatchPlayersMessage(at(2), fixture, home).plan(c)
+        missing <- GetMatchPlayersMessage(at(1), fixture, home).plan(c)
+        earlier <- recent(2)
+        played <- recent(3)
+        interrupted <- recent(4)
+        different <- GetRecentMatchPlayersMessage(at(3), home, Some(coach.copy(startsAt = kickoff))).plan(c)
+        _ <- IO {
+          assert(!before && during && !after && isolated.contains(active))
+          assert(roster.contains(Vector(player)) && missing.isLeft)
+          assert(earlier.isEmpty && played == Vector(fixture -> Vector(player)))
+          assert(interrupted.isEmpty && different.isEmpty)
         }
-        before <- playing(1)
-        during <- playing(2)
-        after <- playing(3)
-        _ <- IO(assert(!before && during && !after))
       yield ()
     }

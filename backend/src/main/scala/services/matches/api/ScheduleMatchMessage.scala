@@ -13,6 +13,8 @@ import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
 import services.matches.utils.FixtureRules
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.system.api.APIMessage
+import services.matches.tables.MatchVersionTable.MatchVersionTable
+import services.timeline.objects.ReadAt
 
 final case class ScheduleMatchMessage(
   write: WorldWrite,
@@ -24,12 +26,16 @@ final case class ScheduleMatchMessage(
 ) extends APIMessage[Either[CareerError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    WorldFrameTable.write(connection, write, request) { state =>
+    WorldFrameTable.writeChanges(connection, write, request) { state =>
+      val at = ReadAt(write.worldId, write.expectedRevision, state.at)
       val fixture = Match(matchId, seasonId, home, away, kickoff, MatchState.Scheduled)
-      FixtureRules.validateSchedule(state.at, state.seasons, state.matches, fixture).map { _ =>
-        val next = state.copy(matches = state.matches :+ fixture)
-        CareerChange(next, Vector(CareerEvent.MatchScheduled(matchId)))
+      MatchVersionTable.conflict(connection, at, fixture).map { conflicts =>
+        FixtureRules.validateSchedule(state.at, state.seasons, conflicts, fixture).map { _ =>
+          Vector(CareerChange(state, Vector(CareerEvent.MatchScheduled(matchId)))) -> fixture
+        }
       }
+    } { (revision, fixture) =>
+      MatchVersionTable.append(connection, write.worldId, revision, Vector(fixture))
     }
 
 object ScheduleMatchMessage:

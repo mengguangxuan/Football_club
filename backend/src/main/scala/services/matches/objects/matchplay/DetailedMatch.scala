@@ -26,7 +26,7 @@ final case class DetailedMatch(
   }.toSet
 
 object DetailedMatch:
-  val incompatible = "详赛存档格式已停用。请保留原库并用原版本读取，或使用新库开局。"
+  val incompatible = "此存档使用已停用的比赛格式。请保留原库并用原版本读取，或使用新库开局。"
   given Encoder[DetailedMatch] = deriveEncoder
   private val read = deriveDecoder[DetailedMatch]
   given Decoder[DetailedMatch] = Decoder.instance { cursor =>

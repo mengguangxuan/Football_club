@@ -8,6 +8,7 @@ import services.career.objects.CareerSnapshot
 import services.career.objects.apiTypes.WorldUpdate
 import services.matches.api.*
 import SmokeData.*
+import services.timeline.objects.ReadAt
 
 private[system] object GrfMatchSmoke:
   final case class Played(finished: WorldUpdate, result: Match, firstSnapshot: CareerSnapshot)
@@ -43,7 +44,8 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       firstSnapshot <- send[GetWorldMessage, CareerSnapshot]("getworld", GetWorldMessage(world, Some(played.revision)))
       firstPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
         GetMatchPlaybackMessage(world, fixture, ready.revision, played.revision))
-      progress = firstSnapshot.state.matches.find(_.id == fixture).get.state match
+      halfFixture <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, Some(played.revision)))
+      progress = halfFixture.state match
         case MatchState.Playing(detail) => detail
         case _ => throw new AssertionError("Expected half time")
       _ <- IO(assert(firstSnapshot.revision == played.revision && firstPlayback.isEmpty &&
@@ -59,7 +61,7 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), substitutes = Vector.empty)
       changed <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
         ChangeMatchPlanMessage(write(revisedWorld, "substitute"), fixture, home, a.copy(lineup = changedLineup)))
-      _ <- verifyBreak
+      _ <- verifyBreak(changed.revision)
     yield changed
 
   private def correctStarters(opened: WorldUpdate): IO[WorldUpdate] =
@@ -71,7 +73,7 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       correctedDetail = correctedFixture.state match
         case MatchState.Playing(detail) => detail
         case _ => throw new AssertionError("Expected a pre-simulation lineup")
-      registered <- database.run(GetMatchPlayersMessage(fixture, correctedDetail, away).plan)
+      registered <- database.runTransaction(GetMatchPlayersMessage(ReadAt(world, corrected.revision, kickoff), fixture, away).plan).map(_.toOption.get)
       _ <- IO {
         val detail = correctedDetail
         assert(registered.forall(p => p.playedSeconds == 0 && !p.started))
@@ -87,13 +89,13 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
           correction.copy(lineup = correction.lineup.copy(substitutes = Vector(awayOff)))))
     yield ready
 
-  private def verifyBreak: IO[Unit] =
+  private def verifyBreak(revision: Long): IO[Unit] =
     for
       afterChange <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
       atBreak = afterChange.state match
         case MatchState.Playing(detail) => detail
         case _ => throw new AssertionError("Expected half-time")
-      atBreakPlayers <- database.run(GetMatchPlayersMessage(fixture, atBreak, home).plan)
+      atBreakPlayers <- database.runTransaction(GetMatchPlayersMessage(ReadAt(world, revision, kickoff), fixture, home).plan).map(_.toOption.get)
       _ <- IO {
         val off = atBreakPlayers.find(_.athleteId == homeRoster(10).id).get
         val on = atBreakPlayers.find(_.athleteId == substitute).get

@@ -52,12 +52,12 @@ object VersionedSeasonTest extends IOApp.Simple:
       previous <- db.runTransaction(GetStandingsMessage(unchanged, season).plan)
       standings <- db.runTransaction(GetStandingsMessage(current, season).plan)
       results <- db.run(GetSeasonResultsMessage(current, season).plan)
-      past <- db.run(GetTeamFixturesMessage(base, first.home, kickoff, competition.endsAt).plan)
-      now <- db.run(GetTeamFixturesMessage(current, first.away, kickoff, competition.endsAt).plan)
+      past <- db.runTransaction(GetTeamFixturesMessage(base, first.home, kickoff, competition.endsAt).plan)
+      now <- db.runTransaction(GetTeamFixturesMessage(current, first.away, kickoff, competition.endsAt).plan)
       _ <- IO {
         assert(results.size == 1 && results.head.matchId == first.id)
         val score = results.head.result
-        assert(past == Vector(first) && now == Vector(first.copy(state = MatchState.Finished(score, None))))
+        assert(past.contains(Vector(first)) && now.contains(Vector(first.copy(state = MatchState.Finished(score, None)))))
         assert(previous.exists(_.toSet == rows.toSet))
         val table = standings.toOption.get.map(row => row.teamId -> row).toMap
         assert(table.values.count(_.played == 38) == 2)

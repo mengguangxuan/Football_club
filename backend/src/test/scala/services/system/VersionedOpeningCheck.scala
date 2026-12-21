@@ -5,7 +5,9 @@ import cats.syntax.all.*
 import io.circe.parser.decode
 import java.nio.file.{Files, Path}
 import services.athlete.api.GetAthletesMessage
-import services.career.api.CreateVersionedCareerMessage
+import services.accounts.api.{ChooseClubMessage, InitializeAccountsMessage, ListClubsMessage, RegisterMessage}
+import services.career.api.{CreateVersionedCareerMessage, ImportOpeningMessage, StartImportedCareerMessage}
+import services.squad.objects.TeamId
 import services.career.objects.{CareerId, ImportedOpening}
 import services.career.objects.apiTypes.WorldWrite
 import services.squad.api.GetRegisteredSquadMessage
@@ -45,14 +47,36 @@ object VersionedOpeningCheck extends IOApp:
               val expected = setup.squads.filter(m => m.teamId == team.id && !m.startsAt.isAfter(at.instant)
                 && m.endsAt.forall(_.isAfter(at.instant))).map(_.athleteId).toSet
               val fixtures = opening.fixtures.filter(m => m.home == team.id || m.away == team.id).sortBy(_.kickoff)
-              db.run(GetTeamFixturesMessage(at, team.id, at.instant, opening.season.endsAt).plan).map(actual =>
-                assert(actual == fixtures)) *>
+              db.runTransaction(GetTeamFixturesMessage(at, team.id, at.instant, opening.season.endsAt).plan).map(actual =>
+                assert(actual.contains(fixtures))) *>
               db.run(GetTeamTacticsMessage(at, team.id).plan).map(tactics => assert(tactics.size == 1 && tactics.head.version == 1)) *>
               db.runTransaction(GetRegisteredSquadMessage(at, team.id, at.instant).plan).map { response =>
                 assert(response.exists(s => s.members == expected && s.available.subsetOf(s.members)))
               }
             }
             _ <- IO.println(s"Verified ${setup.teams.size} teams, ${setup.athletes.size} athletes and ${opening.fixtures.size} fixtures at revision zero")
+          yield ()
+        }
+        _ <- SmokeDatabase.use { db =>
+          for
+            _ <- db.initialize(InitializeAccountsMessage.plan)
+            imported <- db.runTransaction(ImportOpeningMessage(opening).plan)
+            _ <- IO(assert(imported.contains(true), imported))
+            session <- db.runTransaction(RegisterMessage("opening_check", "fake-test-password").plan)
+            account = session.toOption.get.account.id
+            clubs <- db.runTransaction(ListClubsMessage().plan)
+            team = TeamId(clubs.toOption.get.find(_.available).get.club.id)
+            chosen <- db.runTransaction(ChooseClubMessage(account, team.value).plan)
+            _ <- IO(assert(chosen.isRight, chosen))
+            start = StartImportedCareerMessage(account, Vector.empty)
+            saved <- db.runTransaction(start.plan)
+            retry <- db.runTransaction(start.plan)
+            _ <- IO(assert(saved.contains(true) && retry == saved, (saved, retry)))
+            query = GetTeamFixturesMessage(CareerId(account), team, setup.at, opening.season.endsAt, Some(0L))
+            actual <- db.runTransaction(query.plan)
+            expected = opening.fixtures.filter(m => m.home == team || m.away == team).sortBy(_.kickoff)
+            _ <- IO(assert(actual.contains(expected)))
+            _ <- IO.println(s"Verified imported career and retry for ${team.value}, ${expected.size} fixtures")
           yield ()
         }
       yield ExitCode.Success

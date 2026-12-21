@@ -5,7 +5,7 @@ import java.sql.Connection
 import services.athlete.api.InitializeAthleteMessage
 import services.career.api.InitializeCareerRegistryMessage
 import services.competition.api.InitializeCompetitionMessage
-import services.matches.api.InitializeMatchVersionsMessage
+import services.matches.api.InitializeMatchesMessage
 import services.squad.api.InitializeSquadMessage
 import services.timeline.api.InitializeTimelineMessage
 
@@ -14,4 +14,4 @@ private[system] object VersionedStore:
   def initialize(c: Connection): IO[Unit] =
     InitializeCareerRegistryMessage.plan(c) *> InitializeTimelineMessage.plan(c) *>
       InitializeAthleteMessage.plan(c) *> InitializeSquadMessage.plan(c) *>
-      InitializeCompetitionMessage.plan(c) *> InitializeMatchVersionsMessage.plan(c)
+      InitializeCompetitionMessage.plan(c) *> InitializeMatchesMessage.plan(c)

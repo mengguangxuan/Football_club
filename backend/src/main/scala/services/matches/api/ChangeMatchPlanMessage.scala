@@ -1,6 +1,7 @@
 package services.matches.api
 
 import cats.effect.IO
+import cats.data.EitherT
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
@@ -13,6 +14,8 @@ import services.matches.utils.{FixtureRules, LineupRules}
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.squad.api.GetSquadAtMessage
 import services.system.api.APIMessage
+import services.matches.tables.MatchVersionTable.MatchVersionTable
+import services.timeline.objects.ReadAt
 
 final case class ChangeMatchPlanMessage(
   write: WorldWrite,
@@ -22,18 +25,18 @@ final case class ChangeMatchPlanMessage(
 ) extends APIMessage[Either[CareerError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    WorldFrameTable.writeSteps(connection, write, request) { state =>
-      GetSquadAtMessage(state.squads, state.appointments, state.athletes, teamId, state.at).plan(connection).map { roster =>
-        for
-          fixture <- FixtureRules.find(state.matches, matchId)
-          detail <- FixtureRules.current(fixture)
-          previous <- detail.plans.findLast(_.teamId == teamId)
-            .toRight(CareerError.InvalidInput("Team does not play in this match"))
-          revised <- LineupRules.change(fixture, detail, previous, state.tactics, selection, roster)
-        yield
-          val updated = state.copy(matches = FixtureRules.replace(state.matches, revised))
-          Vector(CareerChange(updated, Vector(CareerEvent.MatchChanged(matchId))))
-      }
+    WorldFrameTable.writeChanges(connection, write, request) { state =>
+      val at = ReadAt(write.worldId, write.expectedRevision, state.at)
+      (for
+        fixture <- EitherT(GetMatchMessage(at, matchId).plan(connection))
+        detail <- EitherT.fromEither[IO](FixtureRules.current(fixture))
+        previous <- EitherT.fromOption[IO](detail.plans.findLast(_.teamId == teamId),
+          CareerError.InvalidInput("Team does not play in this match"))
+        roster <- EitherT.liftF(GetSquadAtMessage(state.squads, state.appointments, state.athletes, teamId, state.at).plan(connection))
+        revised <- EitherT.fromEither[IO](LineupRules.change(fixture, detail, previous, state.tactics, selection, roster))
+      yield Vector(CareerChange(state, Vector(CareerEvent.MatchChanged(matchId)))) -> revised).value
+    } { (revision, fixture) =>
+      MatchVersionTable.append(connection, write.worldId, revision, Vector(fixture))
     }
 
 object ChangeMatchPlanMessage:

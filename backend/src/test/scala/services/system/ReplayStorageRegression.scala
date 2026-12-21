@@ -26,15 +26,21 @@ private[system] object ReplayStorageRegression:
             }
           }
           Using.resource(connection.prepareStatement("""
-            SELECT payload FROM football_world_frames WHERE world_id = ? ORDER BY revision DESC LIMIT 1
+            SELECT COUNT(*) FROM football_world_frames WHERE world_id = ? AND json_type(payload, '$.state.matches') IS NOT NULL
             """)) { statement =>
             statement.setString(1, world.value)
             Using.resource(statement.executeQuery()) { rows =>
               assert(rows.next())
-              val stored = decode[CareerSnapshot](rows.getString(1)).fold(throw _, identity)
-              val storedMatch = stored.state.matches.find(_.id == finished.id).get
-              assert(storedMatch.state == MatchState.Finished(expected.score,
-                Some(expected)))
+              assert(rows.getInt(1) == 0)
+            }
+          }
+          Using.resource(connection.prepareStatement("""
+            SELECT payload FROM match_versions WHERE world_id = ? AND match_id = ? ORDER BY revision DESC LIMIT 1
+            """)) { statement =>
+            statement.setString(1, world.value)
+            statement.setString(2, finished.id.value)
+            Using.resource(statement.executeQuery()) { rows =>
+              assert(rows.next() && decode[Match](rows.getString(1)).contains(finished))
             }
           }
           Using.resource(connection.prepareStatement("""

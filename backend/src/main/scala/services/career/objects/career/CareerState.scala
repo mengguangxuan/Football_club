@@ -2,7 +2,7 @@ package services.career.objects
 
 import services.competition.objects.CompetitionSeason
 import services.dressingroom.objects.{CoachConversation, Relationship}
-import services.matches.objects.{Match, Tactic}
+import services.matches.objects.{DetailedMatch, Tactic}
 import services.athlete.objects.Athlete
 import services.squad.objects.{Coach, CoachAppointment, SquadMembership, Team}
 import services.training.objects.TrainingSession
@@ -19,7 +19,6 @@ final case class CareerState(
   appointments: Vector[CoachAppointment],
   seasons: Vector[CompetitionSeason],
   tactics: Vector[Tactic],
-  matches: Vector[Match],
   training: Vector[TrainingSession],
   conversations: Vector[CoachConversation],
   relationships: Vector[Relationship] = Vector.empty
@@ -27,7 +26,12 @@ final case class CareerState(
 
 object CareerState:
   given Encoder[CareerState] = deriveEncoder
-  given Decoder[CareerState] = deriveDecoder[CareerState].prepare { cursor =>
+  private val read = deriveDecoder[CareerState].prepare { cursor =>
     if cursor.downField("relationships").succeeded then cursor
     else cursor.withFocus(_.mapObject(_.add("relationships", Json.arr())))
+  }
+  given Decoder[CareerState] = Decoder.instance { cursor =>
+    if cursor.downField("matches").focus.exists(value => !value.asArray.exists(_.isEmpty)) then
+      Left(io.circe.DecodingFailure(DetailedMatch.incompatible, cursor.history))
+    else read(cursor)
   }

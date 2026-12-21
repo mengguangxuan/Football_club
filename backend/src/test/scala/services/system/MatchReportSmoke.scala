@@ -16,6 +16,11 @@ private[system] object MatchReportSmoke:
     val GrfMatchSmoke.Played(finished, result, firstSnapshot) = played
     for
       report <- send[GetMatchReportMessage, MatchReport]("getmatchreport", GetMatchReportMessage(world, fixture))
+      historical <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, Some(firstSnapshot.revision)))
+      _ <- reject("getmatchreport", GetMatchReportMessage(world, fixture, Some(firstSnapshot.revision)), 409)
+      _ <- reject("getmatch", GetMatchMessage(world, fixture, Some(finished.revision + 1)), 404)
+      fixed <- send[GetMatchReportMessage, MatchReport]("getmatchreport", GetMatchReportMessage(world, fixture, Some(finished.revision)))
+      _ <- IO(assert(fixed == report))
       table <- send[GetStandingsMessage, Vector[Standing]]("getstandings", GetStandingsMessage(world, season, None))
       history <- send[GetWorldHistoryMessage, CareerTimeline]("getworldhistory", GetWorldHistoryMessage(world, -1, 100))
       _ <- IO {
@@ -49,7 +54,7 @@ private[system] object MatchReportSmoke:
         assert(history.frames.map(_.revision) == (0L to finished.revision).toVector)
         assert(history.frames.last.state.conversations == past.state.conversations)
         assert(history.frames.find(_.revision == firstSnapshot.revision).contains(firstSnapshot))
-        val detail = firstSnapshot.state.matches.find(_.id == fixture).get.state.asInstanceOf[MatchState.Playing].detail
+        val detail = historical.state.asInstanceOf[MatchState.Playing].detail
         val fields = detail.asJson.asObject.get.keys.toSet
         assert(fields.intersect(Set("manager", "frames", "dismissed", "appearances", "physicsTick", "nextEvent", "build")).isEmpty)
         assert(detail.clock.asJson.asObject.get.keys.toSet == Set("matchTimeMs", "sequence"))
