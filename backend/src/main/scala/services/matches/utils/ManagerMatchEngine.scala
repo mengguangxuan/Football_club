@@ -101,7 +101,7 @@ private[matches] object ManagerMatchEngine:
       }
       val progress = ManagerProgress(status.phase, status.matchTimeMs, status.physicsTick,
         Option.when(status.windowId > 0)(status.windowId), Some(response.build),
-        before.nextEvent + response.events.size, players, dismissed, waiting)
+        before.nextEvent + response.events.size, players, dismissed, waiting, restartKind(status.restart))
       val facts = timeline(response.events, fixture, detail, squads, applied)
       val result = detail.copy(clock = clock(status.matchTimeMs, progress.nextEvent),
         score = MatchResult(status.score.head, status.score.last), manager = Some(progress), plans = plans,
@@ -113,6 +113,9 @@ private[matches] object ManagerMatchEngine:
         require(cursor.get[Vector[Int]]("score").contains(status.score) && cursor.get[Vector[Int]]("halfTime").contains(status.halfTime))
         val all = cursor.get[Vector[Event]]("events").fold(throw _, identity)
         require(all.size == progress.nextEvent && all.drop(before.nextEvent) == response.events)
+        val shots = all.filter(_._1 == "Shot")
+        require(shots.size == status.teams.map(_.shots).sum)
+        val shotsByPlayer = shots.groupMapReduce(e => (e._2, e._3))(_ => 1)(_ + _)
         val rows = cursor.get[Vector[Json]]("players").fold(throw _, identity)
         val expected = status.teams.zipWithIndex.flatMap { (side, i) =>
           side.players.filter(_.entered >= 0).map(p => (i, p))
@@ -123,6 +126,7 @@ private[matches] object ManagerMatchEngine:
           def field(name: String) = c.get[Int](name).fold(throw _, identity)
           require(field("side") == i && field("squadIndex") == p.squadIndex && field("playedMs") == p.playedMs)
           require(p.goals.contains(field("goals")) && p.shots.contains(field("shots")))
+          require(field("shots") == shotsByPlayer.getOrElse((i, p.squadIndex), 0))
           MatchPlayerAnalysis(squads(i)(p.squadIndex), teams(i), p.playedMs, field("goals"), field("shots"))
         }
         val teamRows = cursor.get[Vector[Json]]("teams").fold(throw _, identity)
@@ -162,7 +166,8 @@ private[matches] object ManagerMatchEngine:
       val substitution = Option.when(in.nonEmpty)(Timed(detail.clock, Substitution(plan.teamId, out, in)))
       substitution.toVector :+ Timed(detail.clock, PlanApplied(plan.teamId, detail.plans.size + index))
     }
-    changes ++ events.filterNot(e => e._1 == "In" || e._1 == "Out").map {
+    // Shots stay in the native report. nextEvent still counts every native event.
+    changes ++ events.filterNot(e => e._1 == "In" || e._1 == "Out" || e._1 == "Shot").map {
       case (kind, side, actor, other, time, tick, seq) =>
         def player = squads(side)(actor)
         def opponent = squads(1 - side)
@@ -171,7 +176,6 @@ private[matches] object ManagerMatchEngine:
           case "FullTime" => FullTime
           case "Goal" => Goal(teams(side), Option.when(actor >= 0)(GoalCredit.ScoredBy(player)))
           case "OwnGoal" => Goal(teams(side), Option.when(actor >= 0)(GoalCredit.OwnGoalBy(opponent(actor))))
-          case "Shot" => Shot(Touch(player, None, TouchKind.Unknown), None)
           case "Foul" => Foul(teams(side), Some(player), Option.when(other >= 0)(opponent(other)), None)
           case "Yellow" => CardShown(player, CardColor.Yellow)
           case "Red" => CardShown(player, CardColor.Red)

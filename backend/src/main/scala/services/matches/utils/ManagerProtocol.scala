@@ -15,7 +15,7 @@ private[matches] object ManagerProtocol:
   final case class Side(slots: Vector[Int], used: Int, shots: Int, ownGoalsFor: Int,
     uncreditedGoals: Int, players: Vector[Appearance], tactics: TeamInstructions)
   final case class Status(phase: ManagerPhase, reason: String, windowId: Int, matchTimeMs: Int,
-    physicsTick: Int, score: Vector[Int], halfTime: Vector[Int], teams: Vector[Side], protocol: Int)
+    physicsTick: Int, score: Vector[Int], halfTime: Vector[Int], teams: Vector[Side], protocol: Int, restart: Int)
   final case class Response(status: Status, build: String, events: Vector[Event], snapshot: Option[Json],
     report: Option[Json], confirmedMs: Option[Int])
   given Decoder[Appearance] = deriveDecoder
@@ -70,6 +70,17 @@ private[matches] object ManagerProtocol:
     require(math.abs(actual.defenseWidth - expected.defenseWidth) <= 1e-6 &&
       math.abs(actual.offenseDepth - expected.offenseDepth) <= 1e-6, "GRF tactic acknowledgement mismatch")
 
+  // e_GameMode_Normal (0) is open play, never a restart.
+  def restartKind(code: Int): Option[RestartKind] = code match
+    case -1 | 0 => None
+    case 1 => Some(RestartKind.Kickoff)
+    case 2 => Some(RestartKind.GoalKick)
+    case 3 => Some(RestartKind.FreeKick)
+    case 4 => Some(RestartKind.Corner)
+    case 5 => Some(RestartKind.ThrowIn)
+    case 6 => Some(RestartKind.Penalty)
+    case _ => throw new IllegalArgumentException("Unknown GRF restart")
+
   def validate(status: Status, previous: ManagerProgress, events: Vector[Event], target: Int): Unit =
     require(status.protocol == protocolVersion, "Incompatible GRF manager protocol")
     val ms = status.matchTimeMs
@@ -77,6 +88,7 @@ private[matches] object ManagerProtocol:
     require(status.physicsTick >= previous.physicsTick && status.teams.size == 2)
     require(status.phase.ordinal >= previous.phase.ordinal)
     require(status.windowId >= 0 && (status.windowId > 0) == Set("HalfTime", "Restart")(status.reason))
+    require(if status.windowId == 0 then status.restart == -1 else restartKind(status.restart).isDefined)
     require(status.score.size == 2 && status.halfTime.size == 2)
     status.phase match
       case ManagerPhase.PreMatch => throw new IllegalArgumentException("Kickoff did not start")

@@ -13,7 +13,7 @@
 | 操作 | 请求与结果 |
 | --- | --- |
 | 开赛 | `startmatch` 移除经理模式开关。每队 11 名首发、最多 12 名替补。报名时冻结个人能力，首次推进按最终首发槽和替补顺序绑定队内序号。赛前只能在原报名集合内修正 |
-| 查看 | `advancematch` 的 `targetMs` 是绝对比赛时间，默认 5400000。设 `stopAtRestart: true` 请求下一次合法重启前暂停。实际停点以 `getmatch` 中 `detail.manager` 返回的毫秒、阶段和窗口为准 |
+| 查看 | `advancematch` 的 `targetMs` 是绝对比赛时间，默认 5400000。设 `stopAtRestart: true` 请求下一次合法重启前暂停。实际停点以 `getmatch` 中 `detail.manager` 返回的毫秒、阶段和窗口为准。窗口内的 `restart` 表示 GRF 准备执行的重启类型，窗口外为空 |
 | 申请 | `changematchplan` 赛中只覆盖本队草稿，重交当前已生效方案可取消。运动战中有草稿时，再推进会尝试在合法窗口停下。遇到目标时刻可继续保留草稿。未执行的申请不占名额 |
 | 确认 | 有 `windowId` 时，下一次 `advancematch` 必须带同值的 `confirmWindow`，推进目标要晚于当前时刻。双方同时确认，允许空方案。过期窗口拒绝。中场给继续留场者恢复 0.1 体能，上限 1，换人上限每队 5 人 |
 | 结算 | `FullTime` 触发结算。世界版本、操作回执、删除快照、写入 `football_match_reports` 共用一次 SQLite 事务。相同操作 ID 和相同请求可重试。赛后 `getmatchreport` 直接读正式报告，未采集射正。缺少报告或版本不兼容时返回 409 |

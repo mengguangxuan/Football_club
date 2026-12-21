@@ -35,23 +35,23 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 ## 详细比赛引擎
 
-比赛操作由 [matches/api](../backend/src/main/scala/services/matches/api) 中各消息的 `plan` 组织。例如，[开赛](../backend/src/main/scala/services/matches/api/StartMatchMessage.scala)读取双方名单、校验阵容并创建比赛状态，[推进](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala)调用 GRF、处理终场结算并保存回放。`FixtureRules` 和 `LineupRules` 提供赛程、阵容和换人校验等纯函数。
+比赛操作由 [matches/api](../backend/src/main/scala/services/matches/api) 中各消息的 `plan` 组织。例如，[开赛](../backend/src/main/scala/services/matches/api/StartMatchMessage.scala)读取双方名单、校验阵容并创建比赛状态，[推进](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala)调用 GRF、处理终场结算并保存正式报告。`FixtureRules` 和 `LineupRules` 提供赛程、阵容和换人校验等纯函数。
 
-新开球的详细比赛默认使用 Google Research Football（GRF）。Scala 在后台调用无界面的 Python 进程。GRF 使用双方的开球布阵和位置角色，由内置 AI 操控球员。部署和冒烟测试都需要可运行的 GRF 环境。
+新开球的详细比赛统一使用 Google Research Football（GRF）经理模式。Scala 在后台调用无界面的 Python 进程。GRF 使用双方的开球布阵和位置角色，由内置 AI 操控球员。部署和冒烟测试都需要可运行的 GRF 环境。
 
-将 [GRF 源码](https://github.com/google-research/football) 克隆到 `backend/football/`。已验证的上游提交为 `3d9e754720a95621bba6475c4d3b0d56fe919014`。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh`。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf`。
+将 [GRF 源码](https://github.com/google-research/football) 克隆到 `backend/football/`。已验证的上游提交为 `3d9e754720a95621bba6475c4d3b0d56fe919014`。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh`。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf-manager`。
 
-构建脚本会对引擎的构建副本应用 [比赛事实采集补丁](../backend/tools/grf_facts.patch)。旧版 GRF 仍可推进比赛。重跑构建脚本可启用完整采集和冒烟测试。使用 GRF 虚拟环境的 Python 从 `backend/` 运行 `python -B tools/test_grf_match.py` 可检查归属和延迟判罚。
+构建脚本在独立副本上应用事实采集和经理模式补丁。Scala 使用协议 2，校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](grf-manager-status.md)。
 
 在 Windows 上从 PowerShell 启动 Scala 时，设置下列环境变量。将 `<用户>` 替换为 WSL 的用户名。
 
 ```powershell
 $env:FOOTBALL_GRF_WSL_DISTRO = 'Ubuntu-24.04'
-$env:FOOTBALL_GRF_PYTHON = '/home/<用户>/touchline-grf/venv/bin/python'
+$env:FOOTBALL_GRF_PYTHON = '/home/<用户>/touchline-grf-manager/venv/bin/python'
 sbt run
 ```
 
-使用原生 Python 环境时，只需将 `FOOTBALL_GRF_PYTHON` 指向装有 GRF 的解释器。继续未踢完的比赛时应使用相同的 GRF 版本。一次推进在同一个数据库事务中保存赛况、追加回放并更新续跑状态。每场进行中的 GRF 比赛只保留一份原生续跑状态，终场后释放。旧引擎的赛果和回放仍可查询。尝试推进旧引擎的未完场比赛会返回明确的状态错误。
+使用原生 Python 环境时，只需将 `FOOTBALL_GRF_PYTHON` 指向装有 GRF 的解释器。继续未踢完的比赛时应使用相同的 GRF 版本。一次推进在同一个数据库事务中保存赛况、保存正式事件并更新续跑状态。每场进行中的 GRF 比赛只保留一份原生续跑状态，终场后释放。旧引擎的赛果和回放仍可查询。尝试推进旧引擎的未完场比赛会返回明确的状态错误。
 
 ## API
 
@@ -71,17 +71,9 @@ sbt run
 | 查询当前状态、历史帧、比赛回放和积分 | `GetWorldMessage`、`GetWorldAtTimeMessage`、`GetWorldHistoryMessage`、`GetMatchMessage`、`GetStandingsMessage` |
 | 单场赛后报告 | `GetMatchReportMessage` |
 
-赛后统计统一调用 `POST /api/getmatchreport`。原来的九个专项和重复查询已移除。经理模式直接读取 GRF 正式报告，缺失时返回状态错误，删除回放不影响查询。简略赛果当前返回空报告，未完赛返回 409。详见[经理模式实施记录](grf-manager-status.md)。
+赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。射正标记为 `notCollected`。未完赛、简略赛果、缺失报告和不兼容的旧报告返回 409。删除回放不影响正式报告查询。
 
-以下统计口径仅适用于尚未切换的旧比赛流程。旧存档中含有已退役的 Pressure、Progression、Stop、Carry、Kickoff 事件时，解码会明确拒绝，原库请保留并使用原版本读取。
-
-`POST /api/getmatchreport` 接收 `worldId`、`matchId`，一次返回球员统计 `players`、按主客队排列的控球 `possession` 和球队分析 `teams`。区域、接球位置、门将组织、失权后果和运动采样见[赛后统计口径](match-statistics.md)。每队返回控球回合数 `periods`、回合累计引擎步数 `steps` 和运动战失权次数 `turnovers`。缺少连续控球观测时 `possession` 为空数组。球员的 `passLosses` 和 `interceptions` 还要求全场采集触球，否则返回 `null`。详见[判定规则](match-field-types.md#4从直接控制到连续回合)。
-
-`players` 按出场球员返回统计。进球只计已记录进球者的事件。全场启用了射门采集时，未射门的球员返回 0。只有部分时段启用时，返回已记录的次数，其余球员返回 `null`。热图是 6 行、10 列的站位样本数量，坐标和回放一致。缺少完整回放时按每分钟至多一帧取关键帧。只有赛果的场次返回空列表，未完赛返回 409。
-
-`keyPasses` 统计直接创造队友射门的最后一传，`assists` 统计其中该脚射门直接得分的次数。[判定规则](match-field-types.md#用组合构造助攻)要求完整回放包含比赛阶段和控球观测。全场同时启用触球和射门采集时，未形成关键传球返回 0。助攻返回 0 还要求该队所有进球归属已知。采集范围不完整或未知时，只返回已确认的正数，其余为 `null`。`contactTrackingComplete` 由各半场的原生采集能力共同决定，旧存档允许缺失。
-
-`passing` 返回[传球结果](match-field-types.md#从传球构造接球关系)汇总。总次数 `attempts` 等于 `completed`、`opponentControl`、`outOfPlay`、`returnedToPasser`、`unresolved` 五项之和。成功率为 `completed / (attempts - unresolved)`，分母为零时无定义。`connections` 按实际接球队友汇总，包含 `receiver` 和 `count`，次数之和等于成功次数。缺少完整回放、比赛阶段或控球观测时返回 `null`。采集覆盖不明时仅对有明确传球记录的球员返回汇总。
+含已退役的 Pressure、Progression、Stop、Carry、Kickoff 事件的旧存档仍须使用原版本读取。
 
 创建时提供 `worldId`、`operationId` 和 `setup`。之后的写操作在 `write` 字段里传存档 ID、预期版本和本次操作 ID。例如：
 
@@ -108,7 +100,9 @@ Scala 领域层将执教存档的状态和历史称为 `CareerState`、`CareerSn
 {"defenseWidth":0.70,"offenseDepth":0.34}
 ```
 
-现有 HTTP 入口仍使用原存储，比赛只支持默认参数。战术板编辑基准站位，保存新版本不会改变正在进行的比赛。未接通的自定义参数在选用时会被拒绝。旧双坐标、位置职责和指令枚举不能直接加载。请用独立库新开局，原库留给原版本读取。
+现有 HTTP 入口仍使用原存储。保存新战术版本不会改变正在进行的比赛。赛中通过换人窗口确认新阵型或球队指令。
+
+旧双坐标、位置职责和指令枚举不能直接加载。请用独立库新开局，原库留给原版本读取。
 
 新版本库使用 [PrepareTacticsMessage](../backend/src/main/scala/services/matches/api/PrepareTacticsMessage.scala) 在版本 0 为每队创建默认阵型。[SaveRegisteredTacticMessage](../backend/src/main/scala/services/matches/api/SaveRegisteredTacticMessage.scala) 校验生涯所有者及球队当前玩家任职，通过时间轴提交。GetTacticMessage 和 GetTeamTacticsMessage 接收固定 ReadAt。以上是内部 API，未注册 HTTP。详见[战术方案](grf-tactics-implementation-plan.md)。
 
@@ -139,14 +133,10 @@ sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-202
 
 ## 当前范围
 
-开球后首次推进前可以在原报名名单内互换首发和替补，不占换人名额。已有零分钟正式换人记录的旧比赛沿用原换人限制。上场时间按方案有效区间累计，只有正时长计入实际出场，首发扣 12 点体能，替补出场扣 7 点，未出场不扣。详见[本场球员视图](match-field-types.md)。
+首次推进前可在报名名单内调整首发。开球后由 GRF 记录实际出场区间、牌和体能。临场调整先写入草稿，死球和中场停窗时读取 `detail.manager.windowId` 以及待执行的重启类型 `restart`。下次推进用 `confirmWindow` 确认。操作顺序见[经理协议](grf-manager-status.md)。
 
-每次请求推进至下一个半场边界。开球后第一次到第 45 分钟，保存中场续跑快照，可换人。第二次到第 90 分钟，清除快照。旧存档按当前时间推进到中场或终场。GRF 在内部逐步推进，完整回放按比赛时间每 5 秒采样一次，关键帧还会记录整分钟、进球、射门、犯规和出牌的采样点。前端通过 `getmatchplayback` 按需读取追加的回放片段。开球布阵用于初始化球员站位和角色，临场换人替换该位置对应的名单球员。球队战术指令和个体能力目前还未映射到 GRF。其他比赛可以直接结算赛果。接着登记另一届赛事即可延续存档。
+`events` 保存进球、犯规、出牌、换人、战术生效和半场、终场事件。原生射门计入正式报告，不生成触球。旧动作按原始标签和内容读取，保留回放分段的事件计数。
 
-详细比赛的 `events` 通过 `Timed[TimelineFact]` 输出，字段为 `clock`、`fact` 和可选的 `engineStep`。旧 `action` 在读取时转换。引擎步号表示收到信号的公开观测步，不能据此推断引擎内部精确触球时刻。帧中球的位置由 `ball.position` 提供，另有球高和每引擎步运动分量。帧的 `control` 缺失表示未采集，控制人为空表示该次观测未指定人。球员运动使用与位置相同的横纵坐标比例。旧二维帧仍可读取。前后端需要同步更新。
-
-原生 `take_facts` 每步按发生顺序交出触球、传球、射门、进球和裁判记录，读取后清空。位置取自触球时刻，传球目标是出脚时的意向队友。持续抱球不重复计数。旧引擎可回退到 `take_shots` 或仅记录比分变化。
-
-进球归属由 `Goal.credit` 区分正常进球、乌龙和未知。以比分增量校验归属，缺少进球者时只记得分队。明确的射门指令实际触球时，GRF 记录一次 `Shot`，按当时生效的阵容归属到球员，并在对应的 5 秒回放采样点保存关键帧。明确的射门范围包括常规射门和点球。GRF 尚未记录三维射门目标。旧回放中的 `TeamGoal` 和 `Shoot` 在读取时转换，保留已有的球员和目标信息。
+`getmatchplayback` 可读取旧回放。每帧仅返回 `clock`、二维坐标 `ball`、可选高度 `ballHeight` 和 `players`。兼容旧的 `ball.position` 和 `ball.height`。新经理比赛暂不写坐标回放。
 
 通过 `TalkToPlayerMessage` 可以主动向本队球员发消息。后端用本地规则生成回复，保存教练任职、球员、时间、双方原文和发起方。谈话可从生涯状态中的 `conversations` 读取。Codex 球员反应、电脑自动排阵、合同财务和自动生成赛程属于后续工作。

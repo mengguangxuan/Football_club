@@ -1,6 +1,8 @@
 package services.system
 
 import cats.effect.IO
+import io.circe.Json
+import io.circe.syntax.*
 import services.career.objects.{CareerId, CareerSnapshot, CareerState}
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.career.tables.WorldFrameTable.WorldFrameTable
@@ -13,8 +15,7 @@ private[system] object ArchivedAnalysisRegression:
     val clock = MatchClock(0, 0, Some(0))
     val plans = Vector(MatchPlan(home, None, clock, tactic, a.lineup), MatchPlan(away, None, clock, tactic, b.lineup))
     val positions = plans.flatMap(_.lineup.starters).map(p => PlayerPosition(p.athleteId, PitchPoint(50, 50)))
-    val frame = MatchFrame(clock, 0, 1, BallMotion(PitchPoint(50, 50), None, None, None), positions,
-      phase = Some(PlayPhase.OpenPlay), engineStep = Some(0))
+    val frame = MatchFrame(clock, PitchPoint(50, 50), None, positions)
     val detail = DetailedMatch(MatchClock(90, 0), MatchResult(0, 0), plans, athletes, positions.map(_.athleteId).toSet,
       0, 0, Vector.empty, Vector(frame))
     val finished = Match(fixture, season, home, away, kickoff, MatchState.Finished(detail.score, Some(detail)))
@@ -22,9 +23,10 @@ private[system] object ArchivedAnalysisRegression:
     val scorer = detail.plans.head.lineup.starters.head.athleteId
     val goal = MatchResult(1, 0)
     val sample = detail.frames.head.copy(players = Vector(PlayerPosition(scorer, PitchPoint(-1, 100))))
+    val shot = Json.obj("Shot" -> Json.obj("athleteId" -> scorer.asJson)).as[ArchivedFact].fold(throw _, identity)
     val replay = detail.copy(score = goal,
       frames = Vector(sample, sample.copy(clock = MatchClock(0, 1))),
-      events = Vector(Timed(MatchClock(1, 0), Shot(Touch(scorer, None, TouchKind.Unverified), None)),
+      events = Vector(Timed(MatchClock(1, 0), shot),
         Timed(MatchClock(1, 1), Goal(home, Some(GoalCredit.ScoredBy(scorer))))))
     val archived = finished.copy(id = MatchId("archived"), state = MatchState.Finished(goal, Some(replay)))
     val summary = finished.copy(id = MatchId("summary"), state = MatchState.Finished(goal, None))

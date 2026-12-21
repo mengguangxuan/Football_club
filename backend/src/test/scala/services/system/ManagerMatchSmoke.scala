@@ -56,6 +56,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       restart <- current
       _ <- IO {
         assert(restart.manager.get.phase == ManagerPhase.FirstHalf && restart.manager.get.windowId.nonEmpty)
+        assert(restart.manager.get.restart.nonEmpty)
         assert(restart.substitutionsAway == 0 && restart.manager.get.pending.size == 1)
       }
       first = AdvanceMatchMessage(write(stopped, "half"), fixture, confirmWindow = restart.manager.get.windowId)
@@ -78,6 +79,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       resumed <- advance(resume)
       active <- current
       _ <- IO {
+        assert(active.manager.get.restart.isEmpty)
         assert(active.substitutionsHome == 1 && active.manager.get.pending.isEmpty)
         assert(active.manager.get.players.find(_.athleteId == substitute).exists(_.status == LineupStatus.OnField("s10")))
         assert(active.events.count(_.fact.isInstanceOf[Substitution]) == 2)
@@ -113,7 +115,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
         assert(report.players.size == 24 && report.players.forall(p => p.recordedShots >= 0))
         assert(report.players.find(_.athleteId == substitute).exists(_.playedMs == 2700000))
         assert(report.players.find(_.athleteId == homeRoster(10).id).exists(_.playedMs == 2700000))
-        assert(report.players.map(_.recordedShots).sum == full.events.count(_.fact.isInstanceOf[Shot]))
+        assert(!full.events.exists(_.fact.isInstanceOf[ArchivedFact]))
         assert(report.score == full.score)
         assert(report.teams.map(_.shots).sum == report.players.map(_.recordedShots).sum)
         assert(report.halfTime == half.score)

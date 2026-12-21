@@ -14,7 +14,8 @@ final case class ManagerProgress(
   nextEvent: Int,
   players: Vector[Player],
   dismissed: Set[AthleteId],
-  pending: Vector[MatchPlan]
+  pending: Vector[MatchPlan],
+  restart: Option[RestartKind] = None
 )
 
 object ManagerProgress:
