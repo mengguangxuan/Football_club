@@ -2,6 +2,10 @@
 
 截至 2026-12-21，已按[重构方案](backend-service-refactor.md)实现 B0、B1 的核心流程、B2 的球员、球队、转会与换帅和 B3 的赛季开局、简略结算与 GRF 无回放详赛。**没有批准任何跨服务共享 Table 方法。** 现有服务的事务行为已修复。新存储仍在独立库中验证，未切换 HTTP 或前端，未迁移旧存档。
 
+**2026-12-21 B3 详赛规则与旧回放边界**　新旧开赛消息共用报名查重与比赛初始化，改阵共用 GRF 阶段、锁定槽位和换人校验，推进共用确认后的赛况、实际出场及终场事件。新库保留任职和身份校验。体能计算由 athlete 的 [CalculateMatchFatigueMessage](../backend/src/main/scala/services/athlete/api/CalculateMatchFatigueMessage.scala) 负责，新库在同一版本内校验终场并防止重复扣减。
+
+旧库的回放分段表已收回 matches。career 通过 AppendArchivedReplaysMessage 和 GetArchivedReplaysMessage 读写，按生涯、版本和比赛 ID 隔离。只传归档事件和坐标，不传 CareerSnapshot。边界清单从 47 项降到 44 项。旧 HTTP 写入仍使用 WorldFrameTable，赛后更衣室处理仍传入全量状态。未切换数据库、路由或前端。
+
 **2026-12-21 B3 正式报告**　旧库 HTTP 与新库内部 API 的新详赛均使用同一 GRF 经理协议。HTTP 仍使用旧库，尚未迁移到按版本组织的服务 API。移除了 Scala 的旧模拟入口与回放统计推断。现有非经理比赛只读，旧版报告不自动转换。新报告记录构建、规则、结构版本、提交版本及统计覆盖情况。新库按查询版本读取并核对赛果。详见[精简审计](scala-matches-simplification-audit.md)。
 
 **2026-12-21 B3 战术 T2/T3**　[经理协议](../backend/src/main/scala/services/matches/utils/ManagerProtocol.scala) 使用协议 2。开场按双方冻结版本传入参数，调整只传变化的阵型或指令和必要槽位。C++ 在创建球队 AI 前初始化指令，确认时返回生效毫秒，Scala 核对回执并记录方案。重发原值不再刷新 AI，单独调整指令保留动态站位。升级与验证见[经理模式实施记录](grf-manager-status.md)。

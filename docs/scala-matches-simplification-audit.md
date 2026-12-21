@@ -2,6 +2,8 @@
 
 审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](grf-refactor-implementation-plan.md)。下文清单描述审计基线及目标。
 
+**2026-12-21 新旧消息共用规则**　以 `0c9c06b` 为起点，matchplay 仍为 31 个文件。移除 MatchFitness，体能计算归 athlete。为拆开旧库跨服务回放存取，新增两个内部 API 和一个 ArchivedReplay 传输类型，matches 主代码从 92 个文件变为 94 个。旧库退役后这两个 API 与旧分段表可一起移除。GRF 经理比赛继续不写回放分段。
+
 **2026-12-21 第三批清理**　以 `80819ad` 为起点，删除 18 个动作、判罚、控球与运动观测类型，增加 ArchivedFact 保留已知旧事件和分段偏移。matchplay 从 48 个文件降至 31 个，objects 从 58 个降至 41 个，matches 从 109 个降至 92 个。新时间线不生成触球或射门对象，保留原生事件序号。正式报告校验每位球员的射门数。重启类型取自 GRF 停窗信息，不能当作已罚出的事件。MatchFrame 按第 3.4 节收窄，经理模式尚未写坐标帧。旧库 HTTP 与新库内部消息仍待合并。
 
 **2026-12-21 第二批清理**　以 `d7ae1f1` 为本批起点，移除 Scala 的 GrfMatchEngine 和 10 个统计工具、10 个统计结果类型、5 个 matchplay 类型，增加 StatCoverage。matches 主代码从 134 个 Scala 文件降至 109 个，objects 从 72 个降至 58 个，其中 matchplay 48 个、战术 5 个、API 结果相关 5 个。下文清单和数量保留审计时的口径。

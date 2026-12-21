@@ -9,7 +9,7 @@ import services.athlete.api.GetAthletesMessage
 import services.career.api.GetCareerMessage
 import services.career.objects.{CareerError, CareerEvent}
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
-import services.matches.objects.{DetailedMatch, ManagerProgress, MatchClock, MatchId, MatchPlan, MatchResult, MatchSelection, MatchState}
+import services.matches.objects.{MatchClock, MatchId, MatchPlan, MatchSelection}
 import services.matches.tables.MatchVersionTable.MatchVersionTable
 import services.matches.utils.{FixtureRules, LineupRules}
 import services.squad.api.GetRegisteredSquadMessage
@@ -38,7 +38,6 @@ final case class StartRegisteredMatchMessage(write: WorldWrite, actor: String, m
       squad <- EitherT(GetRegisteredSquadMessage(at, team, at.instant).plan(c))
       tactic <- EitherT(GetTacticMessage(at, team, selection.tacticId, selection.tacticVersion).plan(c))
       plan <- EitherT.fromEither[IO](LineupRules.validatePlan(Vector(tactic), team, clock, selection, squad))
-      _ <- EitherT.fromEither[IO](LineupRules.managerFormation(plan))
     yield plan
 
   private def start(c: Connection, op: Operation.Pending): EitherT[IO, CareerError, WorldUpdate] =
@@ -52,13 +51,11 @@ final case class StartRegisteredMatchMessage(write: WorldWrite, actor: String, m
       plans = Vector(left, right)
       _ <- EitherT.cond[IO](plans.exists(_.coach.exists(_.control == CoachControl.Player)), (),
         CareerError.InvalidState("The player does not manage either team"))
-      ids = plans.flatMap(p => LineupRules.players(p.lineup))
-      _ <- EitherT.cond[IO](ids.distinct.size == ids.size, (), CareerError.InvalidInput("Duplicate registration"))
-      participants <- EitherT(GetAthletesMessage(at, ids.toSet).plan(c))
-      detail = DetailedMatch(clock, MatchResult(0, 0), plans, participants, Set.empty, 0, 0,
-        Vector.empty, Vector.empty, manager = Some(ManagerProgress.initial))
+      ids <- EitherT.fromEither[IO](LineupRules.registration(plans))
+      participants <- EitherT(GetAthletesMessage(at, ids).plan(c))
+      opened = LineupRules.start(fixture, plans, participants)
       step <- EitherT(ReserveRevisionMessage(op, at.instant).plan(c))
-      _ <- EitherT.liftF(MatchVersionTable.append(c, step, Vector(fixture.copy(state = MatchState.Playing(detail)))))
+      _ <- EitherT.liftF(MatchVersionTable.append(c, step, Vector(opened)))
       _ <- EitherT(AppendEventsMessage(step, Vector(CareerEvent.MatchStarted(matchId))).plan(c))
       receipt <- EitherT(FinishOperationMessage(op).plan(c))
     yield receipt

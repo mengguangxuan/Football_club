@@ -34,18 +34,24 @@ private[system] object ArchivedAnalysisRegression:
     val matches = Vector(archived, summary, active)
     val state = CareerState(kickoff, 91, athletes, setup.teams, setup.coaches, setup.squads, setup.appointments,
       Vector.empty, Vector(tactic), matches, Vector.empty, Vector.empty)
-    val snapshot = CareerSnapshot(0, Vector.empty, state)
+    val partial = archived.copy(state = MatchState.Playing(replay.copy(score = MatchResult(0, 0),
+      frames = replay.frames.take(1), events = replay.events.take(1))))
+    val first = CareerSnapshot(0, Vector.empty, state.copy(matches = Vector(partial, summary)))
+    val snapshot = CareerSnapshot(1, Vector.empty, state)
     database.run { connection =>
       for
-        _ <- WorldFrameTable.append(connection, worldId, Vector(snapshot), "archive", "{}", WorldUpdate(worldId, 0, Vector.empty))
+        _ <- WorldFrameTable.append(connection, worldId, Vector(first, snapshot), "archive", "{}", WorldUpdate(worldId, 1, Vector.empty))
         archive <- GetMatchReportMessage(worldId, archived.id).plan(connection)
         summaryOnly <- GetMatchReportMessage(worldId, summary.id).plan(connection)
-        advance <- AdvanceMatchMessage(WorldWrite(worldId, 0, "advance"), active.id).plan(connection)
-        change <- ChangeMatchPlanMessage(WorldWrite(worldId, 0, "change"), active.id, home, a).plan(connection)
+        advance <- AdvanceMatchMessage(WorldWrite(worldId, 1, "advance"), active.id).plan(connection)
+        change <- ChangeMatchPlanMessage(WorldWrite(worldId, 1, "change"), active.id, home, a).plan(connection)
+        earlier <- WorldFrameTable.atRevision(connection, worldId, 0)
+        history <- WorldFrameTable.history(connection, worldId, -1, 5)
         stored <- WorldFrameTable.latest(connection, worldId)
         _ <- IO {
           assert(archive.isLeft && summaryOnly.isLeft && advance.isLeft && change.isLeft)
-          assert(stored.exists(_.state.matches.contains(archived)))
+          assert(earlier.contains(first) && stored.contains(snapshot))
+          assert(history == Vector(first, snapshot))
         }
       yield ()
     }

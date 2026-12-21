@@ -7,7 +7,7 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent}
-import services.matches.objects.{ManagerProgress, DetailedMatch, MatchClock, MatchId, MatchResult, MatchSelection, MatchState}
+import services.matches.objects.{MatchClock, MatchId, MatchSelection}
 import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
 import services.squad.api.GetSquadAtMessage
 import services.matches.utils.{FixtureRules, LineupRules}
@@ -30,14 +30,11 @@ final case class StartMatchMessage(
         clock = MatchClock(0, 0)
         homePlan <- EitherT.fromEither[IO](LineupRules.validatePlan(state.tactics, fixture.home, clock, home, homeRoster))
         awayPlan <- EitherT.fromEither[IO](LineupRules.validatePlan(state.tactics, fixture.away, clock, away, awayRoster))
-        _ <- EitherT.fromEither[IO](LineupRules.managerFormation(homePlan).flatMap(_ => LineupRules.managerFormation(awayPlan)))
+        plans = Vector(homePlan, awayPlan)
+        registered <- EitherT.fromEither[IO](LineupRules.registration(plans))
       yield
-        val plans = Vector(homePlan, awayPlan)
-        val registered = plans.flatMap(p => LineupRules.players(p.lineup)).toSet
-        val detail = DetailedMatch(clock, MatchResult(0, 0), plans,
-          state.athletes.filter(a => registered.contains(a.id)), Set.empty, 0, 0, Vector.empty, Vector.empty,
-          manager = Some(ManagerProgress.initial))
-        val next = state.copy(matches = FixtureRules.replace(state.matches, fixture.copy(state = MatchState.Playing(detail))))
+        val opened = LineupRules.start(fixture, plans, state.athletes.filter(a => registered(a.id)))
+        val next = state.copy(matches = FixtureRules.replace(state.matches, opened))
         Vector(CareerChange(next, Vector(CareerEvent.MatchStarted(matchId))))
       ).value
     }

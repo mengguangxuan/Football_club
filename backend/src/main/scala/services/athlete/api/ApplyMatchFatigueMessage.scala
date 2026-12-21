@@ -17,14 +17,10 @@ final case class ApplyMatchFatigueMessage(step: WriteStep, matchId: MatchId) ext
     (for
       _ <- EitherT(ValidateStepMessage(step).plan(connection))
       played <- EitherT(GetSettledPlayersMessage(step.at, matchId).plan(connection))
-      costs = played.map(p => p.athleteId -> (if p.started then 12 else 7)).toMap
-      _ <- EitherT.cond[IO](costs.size == played.size, (), CareerError.InvalidState("Duplicate appearance"))
-      players <- EitherT(GetAthletesMessage(step.at, costs.keySet).plan(connection))
-      claimed <- EitherT.liftF(AthleteEffectTable.claimMatch(connection, step, matchId, costs.keySet))
+      ids = played.map(_.athleteId).toSet
+      players <- EitherT(GetAthletesMessage(step.at, ids).plan(connection))
+      updated <- EitherT(CalculateMatchFatigueMessage(players, played).plan(connection))
+      claimed <- EitherT.liftF(AthleteEffectTable.claimMatch(connection, step, matchId, ids))
       _ <- EitherT.cond[IO](claimed, (), CareerError.Conflict("Match fatigue already applied"))
-      updated = players.map { player =>
-        val fitness = (player.condition.fitness - costs(player.id)).max(0)
-        player.copy(condition = player.condition.copy(fitness = fitness))
-      }
       _ <- EitherT.liftF(AthleteVersionTable.appendChanged(connection, step, updated))
     yield ()).value

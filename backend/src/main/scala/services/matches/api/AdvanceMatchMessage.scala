@@ -6,15 +6,15 @@ import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
-import services.career.objects.{CareerError, CareerEvent, CareerState}
+import services.career.objects.CareerError
 import services.matches.tables.MatchReportTable.MatchReportTable
-import services.matches.objects.{ManagerPhase, LineupStatus, MatchId, MatchState, Player}
+import services.matches.objects.MatchId
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.matches.tables.MatchEngineStateTable.MatchEngineStateTable
 import services.dressingroom.api.{PrepareTeamRelationshipsMessage, ReviewMatchParticipationMessage}
-import services.matches.utils.{FixtureRules, ManagerMatchEngine, MatchFitness, MatchParticipation}
-import services.athlete.objects.AthleteId
+import services.matches.utils.{FixtureRules, ManagerMatchEngine}
+import services.athlete.api.CalculateMatchFatigueMessage
 import services.system.api.APIMessage
 
 final case class AdvanceMatchMessage(
@@ -31,41 +31,23 @@ final case class AdvanceMatchMessage(
         snapshot <- EitherT.liftF[IO, CareerError, Option[String]](MatchEngineStateTable.read(connection, write.worldId, matchId))
         fixture <- EitherT.fromEither[IO](FixtureRules.find(state.matches, matchId))
         detail <- EitherT.fromEither[IO](FixtureRules.current(fixture))
-        _ <- EitherT.cond[IO](detail.manager.isDefined, (), CareerError.InvalidState("旧版比赛仅支持查看。"))
         teams = Vector(fixture.home, fixture.away)
-        prepared <- EitherT.liftF(PrepareTeamRelationshipsMessage(state, teams).plan(connection))
-        result <- EitherT(ManagerMatchEngine.advance(write.worldId, prepared.seed, fixture, detail, snapshot,
+        result <- EitherT(ManagerMatchEngine.advance(write.worldId, state.seed, fixture, detail, snapshot,
             targetMs.getOrElse(5400000), stopAtRestart.contains(true), confirmWindow))
-        (stepped, saved, report) = result
-        played = teams.flatMap(team => MatchParticipation.players(matchId, stepped, team))
-          .filter(p => p.status != LineupStatus.Substitute)
-          .map(player => player.athleteId -> player).toMap
-        recorded = stepped.copy(appearances = played.keySet)
-        finished = recorded.manager.exists(_.phase == ManagerPhase.FullTime)
-        next = if finished then MatchState.Finished(recorded.score, Some(recorded)) else MatchState.Playing(recorded)
-        settled = fixture.copy(state = next)
-        updated = prepared.copy(matches = FixtureRules.replace(prepared.matches, settled))
-        after = if finished then applyFatigue(updated, played) else updated
-        review <- EitherT.liftF(ReviewMatchParticipationMessage(state, after, settled).plan(connection))
-      yield
-        val event = if finished then CareerEvent.MatchFinished(matchId) else CareerEvent.MatchChanged(matchId)
-        Vector(review.copy(events = event +: review.events)) -> (saved, report)
+        prepared <- EitherT.liftF(PrepareTeamRelationshipsMessage(state, teams).plan(connection))
+        athletes <- if result.finished then
+          EitherT(CalculateMatchFatigueMessage(prepared.athletes, result.appearances).plan(connection))
+        else EitherT.rightT[IO, CareerError](prepared.athletes)
+        updated = prepared.copy(matches = FixtureRules.replace(prepared.matches, result.fixture), athletes = athletes)
+        review <- EitherT.liftF(ReviewMatchParticipationMessage(state, updated, result.fixture).plan(connection))
+      yield Vector(review.copy(events = result.event +: review.events)) -> result
       ).value
-    } { (revision, extra) =>
-      val (snapshot, report) = extra
-      MatchEngineStateTable.save(connection, write.worldId, matchId, snapshot) *>
-        report.fold(IO.unit) { (native, analysis) =>
+    } { (revision, result) =>
+      MatchEngineStateTable.save(connection, write.worldId, matchId, result.snapshot) *>
+        result.report.fold(IO.unit) { (native, analysis) =>
           MatchReportTable.insert(connection, write.worldId, matchId, native, analysis(revision))
         }
     }
-
-  private def applyFatigue(state: CareerState, played: Map[AthleteId, Player]): CareerState =
-    state.copy(athletes = state.athletes.map { player =>
-      played.get(player.id).fold(player) { appearance =>
-        val remaining = MatchFitness.after(player.condition.fitness, appearance.started)
-        player.copy(condition = player.condition.copy(fitness = remaining))
-      }
-    })
 
 object AdvanceMatchMessage:
   given Encoder[AdvanceMatchMessage] = deriveEncoder

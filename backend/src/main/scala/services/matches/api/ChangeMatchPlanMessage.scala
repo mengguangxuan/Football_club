@@ -6,7 +6,7 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent}
-import services.matches.objects.{MatchId, MatchSelection, MatchState}
+import services.matches.objects.{MatchId, MatchSelection}
 import services.squad.objects.TeamId
 import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
 import services.matches.utils.{FixtureRules, LineupRules}
@@ -27,23 +27,11 @@ final case class ChangeMatchPlanMessage(
         for
           fixture <- FixtureRules.find(state.matches, matchId)
           detail <- FixtureRules.current(fixture)
-          progress <- detail.manager.toRight(CareerError.InvalidState("旧版比赛仅支持查看。"))
           previous <- detail.plans.findLast(_.teamId == teamId)
             .toRight(CareerError.InvalidInput("Team does not play in this match"))
-          correcting = progress.build.isEmpty && detail.clock.minute == 0 && detail.clock.second.getOrElse(0) == 0 && detail.plans.size == 2
-          clock = if correcting then previous.effectiveAt else detail.clock.copy(sequence = detail.clock.sequence + 1)
-          dismissed = progress.dismissed
-          locked = previous.lineup.starters.filter(s => dismissed(s.athleteId))
-            .map(s => previous.tactic.formation.slots.indexWhere(_.id == s.slotId)).toSet
-          next <- LineupRules.validatePlan(state.tactics, teamId, clock, selection, roster, locked)
-          isHome = teamId == fixture.home
-          used = if isHome then detail.substitutionsHome else detail.substitutionsAway
-          _ <- LineupRules.substitutions(matchId, detail, previous, next, correcting, used)
+          revised <- LineupRules.change(fixture, detail, previous, state.tactics, selection, roster)
         yield
-          val revised =
-            if correcting then LineupRules.correct(detail, previous, next)
-            else detail.copy(manager = Some(LineupRules.draft(progress, previous, next)))
-          val updated = state.copy(matches = FixtureRules.replace(state.matches, fixture.copy(state = MatchState.Playing(revised))))
+          val updated = state.copy(matches = FixtureRules.replace(state.matches, revised))
           Vector(CareerChange(updated, Vector(CareerEvent.MatchChanged(matchId))))
       }
     }

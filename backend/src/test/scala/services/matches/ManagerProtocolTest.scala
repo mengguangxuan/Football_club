@@ -11,6 +11,8 @@ import services.system.SmokeData.*
 object ManagerProtocolTest:
   def main(args: Array[String]): Unit =
     val plan = MatchPlan(home, None, MatchClock(0, 0), tactic, a.lineup.copy(starters = a.lineup.starters.reverse))
+    assert(LineupRules.registration(Vector(plan, plan.copy(teamId = away))).isLeft)
+    assert(LineupRules.registration(Vector(plan)).contains(homeRoster.map(_.id).toSet))
     assert(roster(plan) == homeRoster.map(_.id))
     assert(LineupRules.managerFormation(plan).isRight)
     assert(LineupRules.managerFormation(plan.copy(lineup = a.lineup.copy(starters = a.lineup.starters.tail))).isLeft)

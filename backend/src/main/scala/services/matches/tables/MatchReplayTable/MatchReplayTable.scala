@@ -3,15 +3,16 @@ package services.matches.tables.MatchReplayTable
 import services.matches.objects.TimelineFactCodec.given
 
 import cats.effect.IO
-import services.career.objects.{CareerId, CareerSnapshot}
-import services.matches.objects.{DetailedMatch, Timed, TimelineFact, MatchFrame, MatchId, MatchState}
+import services.career.objects.CareerId
+import services.matches.objects.{Timed, TimelineFact, MatchFrame, MatchId}
+import services.matches.objects.apiTypes.ArchivedReplay
 import io.circe.parser.decode
 import io.circe.syntax.*
 import java.sql.Connection
 import scala.collection.mutable
 import scala.util.Using
 
-object MatchReplayTable:
+private[matches] object MatchReplayTable:
   private val endsSql = """
     SELECT match_id, MAX(event_end), MAX(frame_end)
     FROM football_match_replay_chunks WHERE world_id = ? GROUP BY match_id
@@ -22,13 +23,7 @@ object MatchReplayTable:
     VALUES (?, ?, ?, ?, ?, ?, ?)
     """
 
-  private def hasLegacy(snapshots: Vector[CareerSnapshot]): Boolean =
-    snapshots.exists(_.state.matches.exists(m => detail(m.state).exists(_.manager.isEmpty)))
-
-  def append(connection: Connection, id: CareerId, snapshots: Vector[CareerSnapshot]): IO[Unit] =
-    if !hasLegacy(snapshots) then IO.unit else appendLegacy(connection, id, snapshots)
-
-  private def appendLegacy(connection: Connection, id: CareerId, snapshots: Vector[CareerSnapshot]): IO[Unit] = IO.blocking {
+  def append(connection: Connection, id: CareerId, replays: Vector[ArchivedReplay]): IO[Unit] = IO.blocking {
     val ends = mutable.Map.empty[MatchId, (Int, Int)]
     Using.resource(connection.prepareStatement(endsSql)) { statement =>
       statement.setString(1, id.value)
@@ -37,23 +32,19 @@ object MatchReplayTable:
       }
     }
     Using.resource(connection.prepareStatement(appendSql)) { statement =>
-      snapshots.foreach { snapshot =>
-        snapshot.state.matches.foreach { fixture =>
-          detail(fixture.state).filter(_.manager.isEmpty).foreach { replay =>
-            val (eventEnd, frameEnd) = ends.getOrElse(fixture.id, (0, 0))
-            require(replay.events.size >= eventEnd && replay.frames.size >= frameEnd, "Match replay cannot shrink")
-            if replay.events.size > eventEnd || replay.frames.size > frameEnd then
-              statement.setString(1, id.value)
-              statement.setLong(2, snapshot.revision)
-              statement.setString(3, fixture.id.value)
-              statement.setInt(4, replay.events.size)
-              statement.setInt(5, replay.frames.size)
-              statement.setString(6, replay.events.drop(eventEnd).asJson.noSpaces)
-              statement.setString(7, replay.frames.drop(frameEnd).asJson.noSpaces)
-              statement.addBatch()
-              ends(fixture.id) = (replay.events.size, replay.frames.size)
-          }
-        }
+      replays.foreach { replay =>
+        val (eventEnd, frameEnd) = ends.getOrElse(replay.matchId, (0, 0))
+        require(replay.events.size >= eventEnd && replay.frames.size >= frameEnd, "Match replay cannot shrink")
+        if replay.events.size > eventEnd || replay.frames.size > frameEnd then
+          statement.setString(1, id.value)
+          statement.setLong(2, replay.revision)
+          statement.setString(3, replay.matchId.value)
+          statement.setInt(4, replay.events.size)
+          statement.setInt(5, replay.frames.size)
+          statement.setString(6, replay.events.drop(eventEnd).asJson.noSpaces)
+          statement.setString(7, replay.frames.drop(frameEnd).asJson.noSpaces)
+          statement.addBatch()
+          ends(replay.matchId) = (replay.events.size, replay.frames.size)
       }
       statement.executeBatch()
       ()
@@ -65,44 +56,26 @@ object MatchReplayTable:
     FROM football_match_replay_chunks WHERE world_id = ? AND revision <= ? ORDER BY revision
     """
 
-  def restore(connection: Connection, id: CareerId, snapshots: Vector[CareerSnapshot]): IO[Vector[CareerSnapshot]] = IO.blocking {
-    if !hasLegacy(snapshots) then snapshots
-    else Using.resource(connection.prepareStatement(throughSql)) { statement =>
+  def read(connection: Connection, id: CareerId, requests: Vector[(Long, MatchId)]): IO[Vector[ArchivedReplay]] = IO.blocking {
+    Using.resource(connection.prepareStatement(throughSql)) { statement =>
       statement.setString(1, id.value)
-      statement.setLong(2, snapshots.last.revision)
+      statement.setLong(2, requests.last._1)
       Using.resource(statement.executeQuery()) { rows =>
-        val replays = mutable.Map.empty[MatchId, (Vector[Timed[TimelineFact]], Vector[MatchFrame])]
+        val replays = mutable.Map.empty[MatchId, ArchivedReplay]
+        val requested = requests.map(_._2).toSet
         var hasChunk = rows.next()
-        snapshots.map { snapshot =>
-          while hasChunk && rows.getLong(1) <= snapshot.revision do
+        requests.flatMap { (revision, fixture) =>
+          while hasChunk && rows.getLong(1) <= revision do
             val matchId = MatchId(rows.getString(2))
-            val (events, frames) = replays.getOrElse(matchId, (Vector.empty, Vector.empty))
-            val moreEvents = decode[Vector[Timed[TimelineFact]]](rows.getString(3)).fold(throw _, identity)
-            val moreFrames = decode[Vector[MatchFrame]](rows.getString(4)).fold(throw _, identity)
-            replays(matchId) = (events ++ moreEvents, frames ++ moreFrames)
+            if requested(matchId) then
+              val prior = replays.get(matchId)
+              val events = decode[Vector[Timed[TimelineFact]]](rows.getString(3)).fold(throw _, identity)
+              val frames = decode[Vector[MatchFrame]](rows.getString(4)).fold(throw _, identity)
+              replays(matchId) = ArchivedReplay(rows.getLong(1), matchId,
+                prior.fold(events)(_.events ++ events), prior.fold(frames)(_.frames ++ frames))
             hasChunk = rows.next()
-          mapReplays(snapshot) { (matchId, replay) =>
-            replays.get(matchId).filter(_ => replay.manager.isEmpty).fold(replay) { case (events, frames) =>
-              replay.copy(events = events, frames = frames)
-            }
-          }
+          replays.get(fixture).map(_.copy(revision = revision))
         }
       }
     }
   }
-
-  private def detail(state: MatchState): Option[DetailedMatch] = state match
-    case MatchState.Playing(replay) => Some(replay)
-    case MatchState.Finished(_, replay) => replay
-    case MatchState.Scheduled => None
-
-  private def mapReplays(snapshot: CareerSnapshot)(map: (MatchId, DetailedMatch) => DetailedMatch): CareerSnapshot =
-    val matches = snapshot.state.matches.map { fixture =>
-      fixture.state match
-        case MatchState.Playing(replay) =>
-          fixture.copy(state = MatchState.Playing(map(fixture.id, replay)))
-        case MatchState.Finished(result, Some(replay)) =>
-          fixture.copy(state = MatchState.Finished(result, Some(map(fixture.id, replay))))
-        case _ => fixture
-    }
-    snapshot.copy(state = snapshot.state.copy(matches = matches))

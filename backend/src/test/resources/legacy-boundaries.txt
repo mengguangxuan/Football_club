@@ -1,4 +1,3 @@
-career/tables/WorldFrameTable/WorldFrameTable.scala services.matches.tables.MatchReplayTable.MatchReplayTable
 dressingroom/api/GetAthleteActionsMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
 dressingroom/api/PrepareTeamRelationshipsMessage.scala CareerState
 dressingroom/api/ReactToTrainingMessage.scala CareerChange
@@ -13,7 +12,6 @@ dressingroom/api/TalkToPlayerMessage.scala WorldFrameTable.write
 dressingroom/api/TalkToPlayerMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
 dressingroom/utils/DressingRoom.scala CareerState
 dressingroom/utils/RelationshipRules.scala CareerState
-matches/api/AdvanceMatchMessage.scala CareerState
 matches/api/AdvanceMatchMessage.scala WorldFrameTable.write
 matches/api/AdvanceMatchMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
 matches/api/ChangeMatchPlanMessage.scala CareerChange
@@ -31,7 +29,6 @@ matches/api/ScheduleMatchMessage.scala services.career.tables.WorldFrameTable.Wo
 matches/api/StartMatchMessage.scala CareerChange
 matches/api/StartMatchMessage.scala WorldFrameTable.write
 matches/api/StartMatchMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
-matches/tables/MatchReplayTable/MatchReplayTable.scala CareerSnapshot
 squad/api/AppointCoachMessage.scala CareerChange
 squad/api/AppointCoachMessage.scala WorldFrameTable.write
 squad/api/AppointCoachMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable

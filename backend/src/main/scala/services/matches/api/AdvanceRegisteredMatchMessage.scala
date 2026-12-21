@@ -9,7 +9,7 @@ import services.athlete.api.ApplyMatchFatigueMessage
 import services.career.api.GetCareerMessage
 import services.career.objects.{CareerError, CareerEvent}
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
-import services.matches.objects.{ManagerPhase, MatchId, MatchState}
+import services.matches.objects.MatchId
 import services.matches.tables.MatchEngineStateTable.MatchEngineStateTable
 import services.matches.tables.MatchReportTable.MatchReportTable
 import services.matches.tables.MatchVersionTable.MatchVersionTable
@@ -37,23 +37,16 @@ final case class AdvanceRegisteredMatchMessage(write: WorldWrite, actor: String,
     for
       fixture <- EitherT(GetRegisteredMatchMessage(at, matchId).plan(c))
       detail <- EitherT.fromEither[IO](FixtureRules.current(fixture))
-      _ <- EitherT.cond[IO](detail.manager.isDefined, (), CareerError.InvalidState("Missing manager progress"))
       snapshot <- EitherT.liftF(MatchEngineStateTable.read(c, at.worldId, matchId))
       result <- EitherT(ManagerMatchEngine.advance(at.worldId, seed, fixture, detail, snapshot,
         targetMs, stopAtRestart, confirmWindow))
-      (stepped, saved, report) = result
-      progress <- EitherT.fromOption[IO](stepped.manager, CareerError.InvalidState("Missing manager receipt"))
-      finished = progress.phase == ManagerPhase.FullTime
-      recorded = stepped.copy(appearances = progress.players.filter(_.enteredMs.isDefined).map(_.athleteId).toSet)
-      state = if finished then MatchState.Finished(recorded.score, Some(recorded)) else MatchState.Playing(recorded)
       step <- EitherT(ReserveRevisionMessage(op, at.instant).plan(c))
-      _ <- EitherT.liftF(MatchVersionTable.append(c, step, Vector(fixture.copy(state = state))))
-      _ <- EitherT.liftF(report.fold(IO.unit) { (native, analysis) =>
+      _ <- EitherT.liftF(MatchVersionTable.append(c, step, Vector(result.fixture)))
+      _ <- EitherT.liftF(result.report.fold(IO.unit) { (native, analysis) =>
         MatchReportTable.insert(c, at.worldId, matchId, native, analysis(step.at.revision))
       })
-      _ <- if finished then EitherT(ApplyMatchFatigueMessage(step, matchId).plan(c)) else EitherT.rightT[IO, CareerError](())
-      _ <- EitherT.liftF(MatchEngineStateTable.save(c, at.worldId, matchId, saved))
-      event = if finished then CareerEvent.MatchFinished(matchId) else CareerEvent.MatchChanged(matchId)
-      _ <- EitherT(AppendEventsMessage(step, Vector(event)).plan(c))
+      _ <- if result.finished then EitherT(ApplyMatchFatigueMessage(step, matchId).plan(c)) else EitherT.rightT[IO, CareerError](())
+      _ <- EitherT.liftF(MatchEngineStateTable.save(c, at.worldId, matchId, result.snapshot))
+      _ <- EitherT(AppendEventsMessage(step, Vector(result.event)).plan(c))
       receipt <- EitherT(FinishOperationMessage(op).plan(c))
     yield receipt

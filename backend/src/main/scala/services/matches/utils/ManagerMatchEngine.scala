@@ -10,18 +10,23 @@ import java.nio.file.{Files, Path}
 import java.util.concurrent.TimeUnit
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
-import services.career.objects.{CareerError, CareerId}
+import services.career.objects.{CareerError, CareerEvent, CareerId}
 import services.matches.objects.*
 import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport, StatCoverage, TeamAnalysis}
 import services.athlete.objects.AthleteId
 import ManagerProtocol.*
 
 private[matches] object ManagerMatchEngine:
-  type Result = (DetailedMatch, Option[String], Option[(Json, Long => MatchReport)])
+  final case class Result(fixture: Match, appearances: Vector[Player], snapshot: Option[String],
+      report: Option[(Json, Long => MatchReport)]):
+    def finished: Boolean = fixture.state.isInstanceOf[MatchState.Finished]
+    def event: CareerEvent = if finished then CareerEvent.MatchFinished(fixture.id) else CareerEvent.MatchChanged(fixture.id)
 
   def advance(world: CareerId, seed: Long, fixture: Match, detail: DetailedMatch, saved: Option[String],
       target: Int, stop: Boolean, confirm: Option[Int]): IO[Either[CareerError, Result]] =
-    val before = detail.manager.get
+    val before = detail.manager match
+      case Some(progress) => progress
+      case None => return IO.pure(Left(CareerError.InvalidState("旧版比赛仅支持查看。")))
     if confirm != before.windowId || target <= before.matchTimeMs || target > 5400000 then
       IO.pure(Left(CareerError.InvalidInput("请检查推进时间及当前换人窗口。")))
     else if saved.isDefined != before.build.isDefined then
@@ -103,7 +108,8 @@ private[matches] object ManagerMatchEngine:
         Option.when(status.windowId > 0)(status.windowId), Some(response.build),
         before.nextEvent + response.events.size, players, dismissed, waiting, restartKind(status.restart))
       val facts = timeline(response.events, fixture, detail, squads, applied)
-      val result = detail.copy(clock = clock(status.matchTimeMs, progress.nextEvent),
+      val appearances = players.filter(_.enteredMs.isDefined)
+      val result = detail.copy(appearances = appearances.map(_.athleteId).toSet, clock = clock(status.matchTimeMs, progress.nextEvent),
         score = MatchResult(status.score.head, status.score.last), manager = Some(progress), plans = plans,
         substitutionsHome = status.teams.head.used, substitutionsAway = status.teams.last.used,
         events = detail.events ++ facts)
@@ -146,7 +152,8 @@ private[matches] object ManagerMatchEngine:
         val half = MatchResult(status.halfTime.head, status.halfTime.last)
         json -> ((revision: Long) => MatchReport(1, 1, response.build, revision, result.score, half, coverage, analysis, totals))
       }
-      (result, nextSnapshot, report)
+      val state = if finished then MatchState.Finished(result.score, Some(result)) else MatchState.Playing(result)
+      Result(fixture.copy(state = state), appearances, nextSnapshot, report)
     }.attempt.map(_.left.map { error =>
       System.err.println(s"GRF manager ${fixture.id.value}: $error at ${error.getStackTrace.take(3).mkString(", ")}")
       CareerError.InvalidState("GRF 未确认本次推进，比赛进度已保留。")

@@ -4,7 +4,7 @@ import cats.effect.IO
 import java.sql.Connection
 import scala.util.Using
 
-object MatchReplayTableInitializer:
+private[matches] object MatchReplayTableInitializer:
   private val initializeSql = """
     CREATE TABLE IF NOT EXISTS football_match_replay_chunks (
       world_id TEXT NOT NULL,
