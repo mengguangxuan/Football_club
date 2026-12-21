@@ -34,7 +34,7 @@ final case class ChangeMatchPlanMessage(
           dismissed = detail.manager.toVector.flatMap(_.dismissed).toSet
           locked = previous.lineup.starters.filter(s => dismissed(s.athleteId))
             .map(s => previous.tactic.formation.slots.indexWhere(_.id == s.slotId)).toSet
-          next <- LineupRules.validatePlan(state, teamId, clock, selection, roster, locked)
+          next <- LineupRules.validatePlan(state.tactics, teamId, clock, selection, roster, locked)
           isHome = teamId == fixture.home
           used = if isHome then detail.substitutionsHome else detail.substitutionsAway
           change <- LineupRules.substitutions(matchId, detail, previous, next, correcting, used)

@@ -48,7 +48,7 @@ function Desk({ snapshot, worldId, busy, run, notice, dismiss, signOut }: {
           busy={busy} run={run} onAdvance={advance} onEditRoster={() => navigate('squad')} />}
         {page === 'squad' && <Squad state={state} roster={roster} tactic={tactic} lineup={lineup} change={changeLineup} />}
         {page === 'tactics' && <Tactics key={tactic ? tactic.id + ':' + tactic.version : 'new'} tactic={tactic ?? defaultTactic}
-          lineup={lineup} roster={roster} fixture={fixture} teamId={team} busy={busy} run={run} isNew={!tactic} />}
+          lineup={lineup} roster={roster} fixture={fixture} busy={busy} run={run} isNew={!tactic} />}
         {page === 'training' && <Training state={state} team={team} roster={roster} tactic={tactic} run={run} busy={busy} />}
         {page === 'room' && <Room state={state} team={team} roster={roster} run={run} busy={busy}
           worldId={worldId} revision={snapshot.revision} />}

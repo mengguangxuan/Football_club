@@ -9,6 +9,7 @@ import services.career.api.CreateVersionedCareerMessage
 import services.career.objects.{CareerId, ImportedOpening}
 import services.career.objects.apiTypes.WorldWrite
 import services.squad.api.GetRegisteredSquadMessage
+import services.matches.api.GetTeamTacticsMessage
 import services.timeline.api.ResolveRevisionMessage
 
 /** Check the roster portion of a generated opening without writing to the user's database. */
@@ -34,6 +35,7 @@ object VersionedOpeningCheck extends IOApp:
             _ <- setup.teams.traverse_ { team =>
               val expected = setup.squads.filter(m => m.teamId == team.id && !m.startsAt.isAfter(at.instant)
                 && m.endsAt.forall(_.isAfter(at.instant))).map(_.athleteId).toSet
+              db.run(GetTeamTacticsMessage(at, team.id).plan).map(tactics => assert(tactics.size == 1 && tactics.head.version == 1)) *>
               db.runTransaction(GetRegisteredSquadMessage(at, team.id, at.instant).plan).map { response =>
                 assert(response.exists(s => s.members == expected && s.available.subsetOf(s.members)))
               }

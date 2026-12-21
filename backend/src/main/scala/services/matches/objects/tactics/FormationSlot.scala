@@ -4,8 +4,10 @@ import services.squad.objects.Position
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
-final case class FormationSlot(id: String, position: Position, inPossession: PitchPoint, outOfPossession: PitchPoint)
+final case class FormationSlot(id: String, position: Position, point: PitchPoint)
 
 object FormationSlot:
   given Encoder[FormationSlot] = deriveEncoder
-  given Decoder[FormationSlot] = deriveDecoder
+  given Decoder[FormationSlot] = deriveDecoder[FormationSlot]
+    .validate(c => c.keys.exists(_.toSet == Set("id", "position", "point")),
+      "Unsupported FormationSlot fields. Use the current GRF tactic format.")

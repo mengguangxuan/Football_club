@@ -13,7 +13,7 @@ import services.career.objects.apiTypes.WorldUpdate
 import services.career.tables.OpeningTable.OpeningTable
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.career.utils.OpeningRules
-import services.matches.api.PrepareTacticsMessage
+import services.matches.api.ValidateOpeningTacticsMessage
 import services.system.api.APIMessage
 
 final case class StartImportedCareerMessage(accountId: String, tactics: Vector[Tactic]) extends APIMessage[Either[CareerError, Boolean]]:
@@ -22,9 +22,9 @@ final case class StartImportedCareerMessage(accountId: String, tactics: Vector[T
     GetAccountMessage(accountId).plan(connection).flatMap {
       case Left(_) => IO.pure(Left(CareerError.Missing("Account not found")))
       case Right(account) =>
-        WorldFrameTable.latest(connection, id).flatMap {
-          case Some(_) => IO.pure(Right(true))
-          case None =>
+        WorldFrameTable.exists(connection, id).flatMap {
+          case true => IO.pure(Right(true))
+          case false =>
             OpeningTable.latestPremierLeague(connection).flatMap {
               case Some(opening) if account.clubId.exists(club => opening.season.teams.contains(TeamId(club))) =>
                 val managed = TeamId(account.clubId.get)
@@ -33,7 +33,8 @@ final case class StartImportedCareerMessage(accountId: String, tactics: Vector[T
                 val setup = opening.setup.copy(coaches = Vector(coach), appointments = Vector(appointment))
                 (for
                   initial <- EitherT(OpeningRules.assemble(connection, opening.copy(setup = setup)))
-                  state <- EitherT(PrepareTacticsMessage(initial, tactics).plan(connection))
+                  prepared <- EitherT(ValidateOpeningTacticsMessage(tactics).plan(connection))
+                  state = initial.copy(tactics = prepared)
                   _ <- EitherT.liftF {
                     val frame = CareerSnapshot(0, Vector(CareerEvent.Created), state)
                     val receipt = WorldUpdate(id, 0, frame.events)

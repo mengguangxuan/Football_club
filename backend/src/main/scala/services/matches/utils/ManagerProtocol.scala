@@ -4,7 +4,7 @@ import io.circe.{Decoder, Json}
 import io.circe.generic.semiauto.deriveDecoder
 import io.circe.syntax.*
 import services.matches.objects.*
-import services.squad.objects.AthleteId
+import services.squad.objects.{AthleteId, Position}
 
 /** Private transport for the native engine. Squad indices stay inside this adapter. */
 private[matches] object ManagerProtocol:
@@ -28,10 +28,20 @@ private[matches] object ManagerProtocol:
 
   def roster(plan: MatchPlan): Vector[AthleteId] = ordered(plan).map(_.get) ++ plan.lineup.substitutes
 
+  private[matches] def role(slot: FormationSlot): String = slot.position match
+    case Position.Goalkeeper => "GK"
+    case Position.CentreBack => "CB"
+    case Position.FullBack => if slot.point.y < 50 then "LB" else "RB"
+    case Position.DefensiveMidfield => "DM"
+    case Position.CentralMidfield => "CM"
+    case Position.AttackingMidfield => "AM"
+    case Position.Winger => if slot.point.y < 50 then "LM" else "RM"
+    case Position.Striker => "CF"
+
   def formation(plan: MatchPlan): Json =
     plan.tactic.formation.slots.map { slot =>
-      Json.obj("x" -> slot.inPossession.x.asJson, "y" -> slot.inPossession.y.asJson,
-        "role" -> GrfMatchEngine.role(slot).asJson)
+      Json.obj("x" -> slot.point.x.asJson, "y" -> slot.point.y.asJson,
+        "role" -> role(slot).asJson)
     }.asJson
 
   def validate(status: Status, previous: ManagerProgress, events: Vector[Event], target: Int): Unit =

@@ -11,7 +11,12 @@ import services.system.api.APIMessage
 final case class GetWorldMessage(worldId: CareerId, revision: Option[Long]) extends APIMessage[Either[CareerError, CareerSnapshot]]:
   override def plan(connection: Connection): IO[Either[CareerError, CareerSnapshot]] =
     val frame = revision.fold(WorldFrameTable.latest(connection, worldId))(WorldFrameTable.atRevision(connection, worldId, _))
-    frame.map(_.toRight(CareerError.Missing("World frame not found")))
+    frame.map(_.toRight(CareerError.Missing("World frame not found"))).recover {
+      case failure: io.circe.DecodingFailure if failure.history.exists {
+        case io.circe.CursorOp.DownField("tactics" | "tactic") => true
+        case _ => false
+      } => Left(CareerError.InvalidState("存档中的战术格式不兼容。请保留原库并用原版本读取，或使用新库开局。"))
+    }
 
 object GetWorldMessage:
   given Encoder[GetWorldMessage] = deriveEncoder

@@ -1,6 +1,8 @@
 # 战术类型精简与 GRF 经理模式接入方案
 
-2026-12-21 · 基线 `8dec9ba` · 实施方案，尚未改动业务代码。依据[原生战术审计](grf-tactics-audit.md)、[比赛服务精简方案](scala-matches-simplification-audit.md)和[后端实施记录](backend-refactor-status.md)。
+2026-12-21 · 基线 `8dec9ba` · 以下为目标方案，进度见下。依据[原生战术审计](grf-tactics-audit.md)、[比赛服务精简方案](scala-matches-simplification-audit.md)和[后端实施记录](backend-refactor-status.md)。
+
+**T1 已实施，停在原生接入之前。** 19 个战术对象收敛至 5 个。独立版本库已接入默认战术、授权保存、指定版本与球队列表查询。为与尚在使用的 HTTP 存档入口区分，新库写命令命名为 SaveRegisteredTacticMessage。旧 SaveTacticMessage 仍随原库使用，未双写。GetRegisteredCoachMessage 单独查任职。T0 现有审计对照仍需扩展，T2、T3 尚未实施。当前比赛只接受默认球队参数，前端仅编辑基准坐标。启动旧存档遇到不兼容战术时 getworld 返回 409。
 
 **第一批验收一场能从开球带入战术、在死球调整、读档后继续执行、终场可回查的比赛。** Scala 管理战术版本、执教权限和本场生效记录。GRF 根据阵型、位置角色及球队指令决定球员行为。先接通防守宽度和进攻纵深，保留引擎原有的比分、时间和控球自适应逻辑。本批只改接入所需的协议、初始化和状态读写，不改 AI 决策算法。
 

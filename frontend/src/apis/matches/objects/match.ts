@@ -2,23 +2,13 @@ import type { Athlete, Appointment, Position } from '../../squad/objects/squad'
 
 export interface PitchPoint { x: number; y: number }
 export interface FormationSlot {
-  id: string; position: Position; inPossession: PitchPoint; outOfPossession: PitchPoint
+  id: string; position: Position; point: PitchPoint
 }
-export type InPossessionRole = 'HoldPosition' | 'OfferSupport' | 'Overlap' | 'RunBehind'
-export type OutOfPossessionRole = 'MaintainShape' | 'Press' | 'Cover'
 export interface Tactic {
   id: string
   version: number
   formation: { slots: FormationSlot[] }
-  instructions: {
-    inPossession: { passing: 'Short' | 'Mixed' | 'Direct'; focus: 'Balanced' | 'Left' | 'Centre' | 'Right' | 'Flanks' }
-    outOfPossession: { block: 'High' | 'Mid' | 'Low'; pressing: 'OnReception' | 'WideReception' | 'HoldShape' }
-    transition: { onRegain: 'Counter' | 'Retain'; onLoss: 'CounterPress' | 'Regroup' }
-    mentality?: 'Cautious' | 'Balanced' | 'Attacking' | null
-    width?: 'Narrow' | 'Standard' | 'Wide' | null
-    adaptToScore?: boolean | null
-  }
-  positions: { slotId: string; inPossession: InPossessionRole; outOfPossession: OutOfPossessionRole }[]
+  instructions: { defenseWidth: number; offenseDepth: number }
 }
 export interface Lineup {
   starters: { slotId: string; athleteId: string }[]

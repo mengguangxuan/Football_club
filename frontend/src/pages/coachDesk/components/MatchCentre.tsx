@@ -126,8 +126,8 @@ function FixtureBoard({ worldId, state, team, fixture, tactic, lineup, busy, run
   }
 
   const markers = frame && details ? replayMarkers(frame, details.plans, matchRoster)
-    : currentPlan ? formationMarkers(currentPlan.tactic, currentPlan.lineup, matchRoster, 'inPossession')
-    : tactic && lineup ? formationMarkers(tactic, lineup, clubRoster, 'inPossession') : []
+    : currentPlan ? formationMarkers(currentPlan.tactic, currentPlan.lineup, matchRoster)
+    : tactic && lineup ? formationMarkers(tactic, lineup, clubRoster) : []
   return <div className="grid items-start gap-5 xl:grid-cols-[1.6fr_1fr]">
     <section className="panel min-w-0">
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 rounded-t-2xl border-b border-line bg-inset px-5 py-5 text-center">
@@ -168,7 +168,7 @@ function FixtureBoard({ worldId, state, team, fixture, tactic, lineup, busy, run
             onChange={event => seek(Number(event.target.value))} />
           <button className="secondary" type="button" onClick={() => seek(null)} disabled={index === frames.length - 1}>最新帧</button>
         </div> : <p className="mt-3 text-sm text-muted">
-          {finished ? '该场只结算了赛果。' : inPlay ? '推进比赛后可查看关键帧。' : '赛前站位 · 有球'}
+          {finished ? '该场只结算了赛果。' : inPlay ? '推进比赛后可查看关键帧。' : '赛前基准站位'}
         </p>}
         {!finished && <div className="mt-5 flex flex-wrap items-center gap-2">
           {inPlay ? <button className="primary" disabled={busy} onClick={() => {

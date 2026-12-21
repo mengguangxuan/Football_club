@@ -33,17 +33,12 @@ private[services] object SmokeData:
     Vector(CoachAppointment(coach, home, start, None, CoachControl.Player)))
   val slots = positions.zipWithIndex.map { (position, index) =>
     val point = PitchPoint(5 + index * 8, 20 + (index % 4) * 20)
-    FormationSlot(s"s$index", position, point, point)
+    FormationSlot(s"s$index", position, point)
   }
-  val tactic = Tactic(tacticId, 1, Formation(slots),
-    TeamInstructions(PossessionInstructions(PassingStyle.Short, ProgressionFocus.Right),
-      DefensiveInstructions(DefensiveBlock.Mid, PressingTrigger.WideReception),
-      TransitionInstructions(OnRegain.Counter, OnLoss.Regroup)),
-    Vector(PositionInstruction("s10", InPossessionRole.Overlap, OutOfPossessionRole.Cover)))
+  val tactic = Tactic(tacticId, 1, Formation(slots), TeamInstructions.default)
   val a = selection(homeRoster)
   val b = selection(awayRoster)
-  val revised = tactic.copy(version = 2, instructions = tactic.instructions.copy(
-    mentality = Some(Mentality.Attacking), width = Some(TeamWidth.Wide), adaptToScore = Some(true)))
+  val revised = tactic.copy(version = 2, instructions = tactic.instructions.copy(defenseWidth = 0.85))
   val substitute = homeRoster.last.id
   val awayBench = awayRoster.last.id
   val awayOff = awayRoster(10).id

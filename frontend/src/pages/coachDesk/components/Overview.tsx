@@ -77,10 +77,10 @@ export function Overview(props: OverviewProps) {
 
     <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
       <section className="panel">
-        <PanelHeader title="赛前战术板" description={tactic ? '有球站位 · 当前首发草案' : undefined}
+        <PanelHeader title="赛前战术板" description={tactic ? '基准站位 · 当前首发草案' : undefined}
           action={<button className="secondary" onClick={() => navigate('tactics')}>编辑战术</button>} />
         <div className="px-5 pb-5">
-          {tactic && lineup ? <Pitch markers={formationMarkers(tactic, lineup, roster, 'inPossession')} /> : <Empty>保存战术后即可查看站位。</Empty>}
+          {tactic && lineup ? <Pitch markers={formationMarkers(tactic, lineup, roster)} /> : <Empty>保存战术后即可查看站位。</Empty>}
         </div>
       </section>
       <section className="panel">

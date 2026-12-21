@@ -102,24 +102,15 @@ Scala 领域层将执教存档的状态和历史称为 `CareerState`、`CareerSn
 
 ## 战术数据
 
-以下是 `SaveTacticMessage` 中 `tactic.instructions` 的示例：
+战术由 id、version、formation 和 instructions 组成。阵型固定 11 个有序槽位。槽位示例为 `{"id":"RB","position":"FullBack","point":{"x":38,"y":86}}`，同一套战术后续版本保持槽 ID 和顺序。坐标范围 0–100。两个 GRF 用户输入均为 0–1 的数值，默认指令如下。
 
 ```json
-{
-  "inPossession": { "passing": "Short", "focus": "Right" },
-  "outOfPossession": { "block": "Mid", "pressing": "WideReception" },
-  "transition": { "onRegain": "Counter", "onLoss": "Regroup" },
-  "mentality": "Balanced",
-  "width": "Standard",
-  "adaptToScore": true
-}
+{"defenseWidth":0.70,"offenseDepth":0.34}
 ```
 
-同一槽位可以分别保存有球和无球职责。例如 `{"slotId":"rb","inPossession":"Overlap","outOfPossession":"Cover"}`。有球与无球各有基准站位。回放记录引擎模拟后的实际坐标，历史回放中的逼抢等事件仍可读取。
+现有 HTTP 入口仍使用原存储，比赛只支持默认参数。战术板编辑基准站位，保存新版本不会改变正在进行的比赛。未接通的自定义参数在选用时会被拒绝。旧双坐标、位置职责和指令枚举不能直接加载。请用独立库新开局，原库留给原版本读取。
 
-攻防心态、阵型宽度和比分调整保存在战术版本里，默认值分别为平衡、标准和关闭。当前 GRF 接口读取阵型和位置角色，球队战术指令的映射待接入。[Google Research Football 代码来源与许可](licenses/google-research-football.md)
-
-旧战术数据读取时会映射为新结构。例如原来的 `Wide` 读取为混合传球与偏重两翼，原来的 `HighPress` 读取为高位阵线与接球时逼抢。旧的单项位置职责也有对应映射。既有比赛回放使用此前已保存的事件和坐标。
+新版本库使用 [PrepareTacticsMessage](../backend/src/main/scala/services/matches/api/PrepareTacticsMessage.scala) 在版本 0 为每队创建默认阵型。[SaveRegisteredTacticMessage](../backend/src/main/scala/services/matches/api/SaveRegisteredTacticMessage.scala) 校验生涯所有者及球队当前玩家任职，通过时间轴提交。GetTacticMessage 和 GetTeamTacticsMessage 接收固定 ReadAt。以上是内部 API，未注册 HTTP。详见[战术方案](grf-tactics-implementation-plan.md)。
 
 ## 导入真实英超开局
 

@@ -20,7 +20,6 @@ matches/api/ChangeMatchPlanMessage.scala CareerChange
 matches/api/ChangeMatchPlanMessage.scala WorldFrameTable.write
 matches/api/ChangeMatchPlanMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
 matches/api/PrepareFixturesMessage.scala CareerState
-matches/api/PrepareTacticsMessage.scala CareerState
 matches/api/ResolveMatchSummaryMessage.scala CareerChange
 matches/api/ResolveMatchSummaryMessage.scala CareerState
 matches/api/ResolveMatchSummaryMessage.scala WorldFrameTable.write
@@ -36,8 +35,6 @@ matches/api/StartMatchMessage.scala WorldFrameTable.write
 matches/api/StartMatchMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
 matches/tables/MatchReplayTable/MatchReplayTable.scala CareerSnapshot
 matches/utils/FixtureRules.scala CareerState
-matches/utils/LineupRules.scala CareerState
-matches/utils/TacticRules.scala CareerState
 squad/api/AppointCoachMessage.scala CareerChange
 squad/api/AppointCoachMessage.scala WorldFrameTable.write
 squad/api/AppointCoachMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable

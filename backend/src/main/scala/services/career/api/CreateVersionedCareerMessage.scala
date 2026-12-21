@@ -9,6 +9,7 @@ import services.career.objects.{Career, CareerError, CareerEvent, CareerSetup}
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.career.tables.CareerTable.CareerTable
 import services.squad.api.RegisterSquadMessage
+import services.matches.api.PrepareTacticsMessage
 import services.system.api.APIMessage
 import services.timeline.api.{AppendEventsMessage, BeginOperationMessage, FinishOperationMessage, ReserveRevisionMessage}
 import services.timeline.objects.{Operation, TimelineCommand}
@@ -36,6 +37,7 @@ final case class CreateVersionedCareerMessage(write: WorldWrite, actor: String, 
             _ <- EitherT.cond[IO](inserted, (), CareerError.Conflict("Career already exists"))
             _ <- EitherT(RegisterAthletesMessage(step, setup.athletes).plan(connection))
             _ <- EitherT(RegisterSquadMessage(step, setup.teams, setup.coaches, setup.squads, setup.appointments).plan(connection))
+            _ <- EitherT(PrepareTacticsMessage(step, setup.teams.map(_.id)).plan(connection))
             _ <- EitherT(AppendEventsMessage(step, Vector(CareerEvent.Created)).plan(connection))
             update <- EitherT(FinishOperationMessage(op).plan(connection))
           yield update).value

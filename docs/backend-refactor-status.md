@@ -2,6 +2,8 @@
 
 截至 2026-12-20，已按[重构方案](backend-service-refactor.md)实现 B0、B1 的核心流程和 B2 的首个完整用例。**没有批准任何跨服务共享 Table 方法。** 现有服务的事务行为已修复。新存储仍在独立库中验证，未切换 HTTP 或前端，未迁移旧存档。
 
+**2026-12-21 战术 T1**　独立库新增 matches 私有 tactic_versions，开局每队有一个默认战术。按读版本查询、同队追加、操作重试、并发竞争、故障回滚与跨存档隔离见 [VersionedTacticTest](../backend/src/test/scala/services/system/VersionedTacticTest.scala)。TacticRules、LineupRules 和 PrepareTacticsMessage 已移除对 CareerState 的依赖。当前边界清单剩 52 项。HTTP、训练和正式比赛尚未切换新库，详见[战术接入方案](grf-tactics-implementation-plan.md)。
+
 ## 已经接入现有后端
 
 - [Database](../backend/src/main/scala/services/system/Database.scala) 的 `runTransaction` 让 `Either` 跨过事务边界。只有成功结果才提交。业务拒绝、异常、取消和提交失败都会回滚。HTTP 和两条导入命令使用相同语义。普通 `run` 在编译期排除直接返回 `Either` 的调用。每个 SQLite 连接启用外键。
@@ -31,6 +33,9 @@ sbt "Test / runMain services.timeline.TimelineTableTest"
 sbt "Test / runMain services.matches.PlayingMatchTest"
 sbt "Test / runMain services.system.TimelineRegression"
 sbt "Test / runMain services.system.VersionedCareerSmoke"
+sbt "Test / runMain services.matches.TacticRulesTest"
+sbt "Test / runMain services.system.VersionedTacticTest"
+sbt "Test / runMain services.system.LegacyTacticFormatTest"
 sbt "Test / runMain services.system.VersionedOpeningCheck target/manager-opening.json"
 sbt "Test / runMain services.system.FootballBackendSmoke"
 sbt "Test / runMain services.system.ManagerMatchSmoke"

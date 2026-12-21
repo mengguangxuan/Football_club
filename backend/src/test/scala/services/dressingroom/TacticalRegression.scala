@@ -3,34 +3,15 @@ package services.dressingroom
 import cats.effect.IO
 import java.sql.Connection
 import services.dressingroom.api.ReviewMatchParticipationMessage
-import io.circe.parser.decode
-import io.circe.syntax.*
 import java.time.Instant
 import services.career.objects.{CareerEvent, CareerState, SeasonId}
 import services.dressingroom.objects.{AthleteActionKind, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipKind, RelationshipPerson}
-import services.matches.objects.{DefensiveBlock, DefensiveInstructions, DetailedMatch, Formation, InPossessionRole, Lineup, LineupAssignment, Match, MatchClock, MatchId, MatchPlan, MatchResult, MatchState, OnLoss, OnRegain, OutOfPossessionRole, PassingStyle, PositionInstruction, PossessionInstructions, PressingTrigger, ProgressionFocus, Tactic, TacticId, TeamInstructions, TransitionInstructions}
+import services.matches.objects.*
 import services.squad.objects.{AthleteId, Coach, CoachAppointment, CoachControl, CoachId, TeamId}
 
 object TacticalRegression:
-  private val expected = TeamInstructions(
-      PossessionInstructions(PassingStyle.Mixed, ProgressionFocus.Flanks),
-      DefensiveInstructions(DefensiveBlock.High, PressingTrigger.OnReception),
-      TransitionInstructions(OnRegain.Counter, OnLoss.Regroup))
-
-  def verifyCodecs(): Unit =
-    val legacy = decode[TeamInstructions](
-      """{"buildUp":"Wide","defence":"HighPress","transition":"Counter"}""")
-    assert(legacy == Right(expected))
-    assert(expected.asJson.as[TeamInstructions] == Right(expected))
-    assert(decode[PositionInstruction]("""{"slotId":"rb","duty":"Cover"}""") ==
-      Right(PositionInstruction("rb", InPossessionRole.OfferSupport, OutOfPossessionRole.Cover)))
-    assert(decode[TeamInstructions](
-      """{"inPossession":null,"buildUp":"Wide","defence":"HighPress","transition":"Counter"}""").isLeft)
-    val oldInstructions = expected.asJson.mapObject(_.remove("mentality").remove("width").remove("adaptToScore"))
-    assert(oldInstructions.as[TeamInstructions] == Right(expected))
-
   def verify(connection: Connection): IO[Unit] =
-    verifyPlayingTimeConcerns(expected, connection)
+    verifyPlayingTimeConcerns(TeamInstructions.default, connection)
 
   private def verifyPlayingTimeConcerns(instructions: TeamInstructions, connection: Connection): IO[Unit] =
     val home = TeamId("home")
@@ -39,7 +20,7 @@ object TacticalRegression:
     val coachId = CoachId("coach")
     val athleteId = AthleteId("bench")
     val appointment = CoachAppointment(coachId, home, at.minusSeconds(86400), None, CoachControl.Player)
-    val tactic = Tactic(TacticId("test"), 1, Formation(Vector.empty), instructions, Vector.empty)
+    val tactic = Tactic(TacticId("test"), 1, Formation(Vector.empty), instructions)
     val plan = MatchPlan(home, Some(appointment), MatchClock(0, 0), tactic, Lineup(Vector.empty, Vector(athleteId)))
     val bench = DetailedMatch(MatchClock(90, 0), MatchResult(0, 0), Vector(plan), Vector.empty,
       Set.empty, 0, 0, Vector.empty, Vector.empty)

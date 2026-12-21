@@ -7,10 +7,11 @@ final case class Tactic(
   id: TacticId,
   version: Int,
   formation: Formation,
-  instructions: TeamInstructions,
-  positions: Vector[PositionInstruction]
+  instructions: TeamInstructions
 )
 
 object Tactic:
   given Encoder[Tactic] = deriveEncoder
-  given Decoder[Tactic] = deriveDecoder
+  given Decoder[Tactic] = deriveDecoder[Tactic]
+    .validate(c => c.keys.exists(_.toSet == Set("id", "version", "formation", "instructions")),
+      "Unsupported Tactic fields. Use the current GRF tactic format.")

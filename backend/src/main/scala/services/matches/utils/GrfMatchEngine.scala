@@ -2,7 +2,6 @@ package services.matches.utils
 
 import services.career.objects.CareerError
 import services.matches.objects.*
-import services.squad.objects.Position
 import cats.effect.IO
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
@@ -60,7 +59,7 @@ private[matches] object GrfMatchEngine:
         slots.map(slot => bySlot(slot.id))
       }
       val request = Request(((seed ^ fixture.id.value.hashCode.toLong) & 0x7fffffffL).toInt, start, end,
-        initialSlots.map(_.map(slot => Slot(slot.inPossession.x, slot.inPossession.y, role(slot)))), snapshot)
+        initialSlots.map(_.map(slot => Slot(slot.point.x, slot.point.y, ManagerProtocol.role(slot)))), snapshot)
       IO.blocking(run(request)).attempt.map {
         case Left(error) =>
           System.err.println(s"GRF match ${fixture.id.value} at minute ${detail.clock.minute}: ${error.getMessage}")
@@ -140,16 +139,6 @@ private[matches] object GrfMatchEngine:
       }
 
   private def clock(second: Int, sequence: Int): MatchClock = MatchClock(second / 60, sequence, Some(second % 60))
-
-  private[matches] def role(slot: FormationSlot): String = slot.position match
-    case Position.Goalkeeper => "GK"
-    case Position.CentreBack => "CB"
-    case Position.FullBack => if slot.inPossession.y < 50 then "LB" else "RB"
-    case Position.DefensiveMidfield => "DM"
-    case Position.CentralMidfield => "CM"
-    case Position.AttackingMidfield => "AM"
-    case Position.Winger => if slot.inPossession.y < 50 then "LM" else "RM"
-    case Position.Striker => "CF"
 
   private def run(request: Request): Response =
     decode[Response](invoke("grf_match.py", request.asJson)).fold(throw _, identity)

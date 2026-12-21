@@ -1,8 +1,8 @@
 package services.matches.utils
 
-import services.career.objects.{CareerError, CareerState}
+import services.career.objects.CareerError
 import services.career.objects.CareerError.*
-import services.matches.objects.{DetailedMatch, Lineup, LineupStatus, MatchClock, MatchId, MatchPlan, MatchSelection, Substitution}
+import services.matches.objects.{DetailedMatch, Lineup, LineupStatus, MatchClock, MatchId, MatchPlan, MatchSelection, Substitution, Tactic, TeamInstructions}
 import services.squad.objects.{AthleteId, Position, TeamId}
 import services.squad.objects.apiTypes.SquadAt
 
@@ -13,13 +13,14 @@ private[matches] object LineupRules:
   private[matches] def players(lineup: Lineup): Vector[AthleteId] =
     lineup.starters.map(_.athleteId) ++ lineup.substitutes
 
-  private[matches] def validatePlan(state: CareerState, team: TeamId, clock: MatchClock, selection: MatchSelection,
+  private[matches] def validatePlan(tactics: Vector[Tactic], team: TeamId, clock: MatchClock, selection: MatchSelection,
     roster: SquadAt, locked: Set[Int] = Set.empty): Either[CareerError, MatchPlan] =
     val lineup = selection.lineup
     val ids = players(lineup)
     for
-      tactic <- state.tactics.find(t => t.id == selection.tacticId && t.version == selection.tacticVersion)
+      tactic <- tactics.find(t => t.id == selection.tacticId && t.version == selection.tacticVersion)
         .toRight(Missing("Tactic version not found"))
+      _ <- requireThat(tactic.instructions == TeamInstructions.default, "当前比赛引擎尚未接入自定义宽度和纵深。")
       slots = lineup.starters.map(_.slotId)
       _ <- requireThat(slots.size == 11 - locked.size && slots.toSet == tactic.formation.slots.zipWithIndex.collect { case (s, i) if !locked(i) => s.id }.toSet, "Assign every formation slot exactly once")
       _ <- requireThat(ids.distinct.size == ids.size && lineup.substitutes.size <= 12, "Invalid or duplicate lineup entries")
@@ -38,11 +39,6 @@ private[matches] object LineupRules:
       _ <- requireThat(detail.manager.isDefined || detail.simulation.isEmpty || next.tactic == previous.tactic,
         "GRF 比赛使用开球时的布阵。新战术可以保存并在下一场使用。")
       _ <- if detail.manager.isEmpty then Right(()) else managerFormation(next)
-      _ <- requireThat(detail.manager.isEmpty || (
-        previous.tactic.instructions == next.tactic.instructions &&
-        previous.tactic.positions == next.tactic.positions &&
-        previous.tactic.formation.slots.map(_.outOfPossession) == next.tactic.formation.slots.map(_.outOfPossession)),
-        "Only GRF formation positions and roles can change during this match")
       _ <- requireThat(players(next.lineup).toSet.subsetOf(detail.participants.map(_.id).toSet), "Select from the registered match squad")
       registered = MatchParticipation.players(id, detail, team)
       eligible = registered.filterNot(_.status == LineupStatus.Withdrawn).map(_.athleteId).toSet

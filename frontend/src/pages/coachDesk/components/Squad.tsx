@@ -57,7 +57,7 @@ export function Squad({ state, roster, tactic, lineup, change }: {
       <PanelHeader title="首发与替补" description={lineup ? '已选 ' + lineup.starters.length + ' 名首发 · ' + lineup.substitutes.length + ' 名替补' : undefined} />
       <div className="px-5 pb-5">
         {tactic && lineup ? <>
-          <Pitch markers={formationMarkers(tactic, lineup, roster, 'inPossession')} />
+          <Pitch markers={formationMarkers(tactic, lineup, roster)} />
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {tactic.formation.slots.map(slot => <label key={slot.id} className="space-y-1">
               <span className="block text-xs text-muted">{slot.id} · {positionLabels[slot.position]}</span>

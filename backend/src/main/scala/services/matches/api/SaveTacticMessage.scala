@@ -24,8 +24,8 @@ final case class SaveTacticMessage(
       parse(stored).flatMap(_.hcursor.get[SaveTacticMessage](name))
         .fold(_ => stored, message => Json.obj(name -> message.asJson).noSpaces)
     WorldFrameTable.write(connection, write, request, normalize) { state =>
-      TacticRules.saveTactic(state, tactic)
-        .map(next => CareerChange(next, Vector(CareerEvent.TacticSaved(tactic.id, tactic.version))))
+      TacticRules.validate(tactic, state.tactics.findLast(_.id == tactic.id))
+        .map(_ => CareerChange(state.copy(tactics = state.tactics :+ tactic), Vector(CareerEvent.TacticSaved(tactic.id, tactic.version))))
     }
 
 object SaveTacticMessage:

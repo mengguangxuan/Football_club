@@ -14,7 +14,7 @@ object FootballUnitTests extends IOApp.Simple:
     val frame = MatchFrame(MatchClock(0, 0, Some(0)), 0, 1,
       BallMotion(PitchPoint(50, 50), None, None, None), Vector(PlayerPosition(player, PitchPoint(12, 34))),
       phase = Some(PlayPhase.OpenPlay), engineStep = Some(0))
-    services.dressingroom.TacticalRegression.verifyCodecs()
+    services.matches.TacticRulesTest.verify()
     services.matches.FixtureRulesRegression.verify()
     services.matches.FieldRegression.verify()
     TimelineRegression.verify(frame, home, player)

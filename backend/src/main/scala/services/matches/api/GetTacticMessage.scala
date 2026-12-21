@@ -1,0 +1,17 @@
+package services.matches.api
+
+import cats.effect.IO
+import java.sql.Connection
+import services.career.objects.CareerError
+import services.matches.objects.{Tactic, TacticId}
+import services.matches.tables.TacticTable.TacticTable
+import services.squad.objects.TeamId
+import services.system.api.APIMessage
+import services.timeline.objects.ReadAt
+
+final case class GetTacticMessage(at: ReadAt, teamId: TeamId, tacticId: TacticId, version: Int)
+    extends APIMessage[Either[CareerError, Tactic]]:
+  def plan(connection: Connection): IO[Either[CareerError, Tactic]] =
+    TacticTable.read(connection, at, tacticId, Some(version)).map(
+      _.collect { case (owner, tactic) if owner == teamId => tactic }
+        .toRight(CareerError.Missing("Unknown tactic version for this team")))
