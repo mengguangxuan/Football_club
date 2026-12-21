@@ -1,9 +1,10 @@
 package services.system
 
+import services.competition.objects.SeasonId
 import java.time.{Instant, LocalDate}
 import services.matches.objects.*
 import services.squad.objects.{Athlete, AthleteAttributes, AthleteCondition, AthleteId, AthleteProfile, BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, Foot, Position, PositionProficiency, SquadMembership, Team, TeamBoard, TeamId}
-import services.career.objects.{CareerId, CareerSetup, SeasonId}
+import services.career.objects.{CareerId, CareerSetup}
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 
 private[services] object SmokeData:
@@ -43,7 +44,7 @@ private[services] object SmokeData:
   val awayBench = awayRoster.last.id
   val awayOff = awayRoster(10).id
 
-  private def roster(team: TeamId): Vector[Athlete] =
+  private[system] def roster(team: TeamId): Vector[Athlete] =
     (0 to 11).map { index =>
       val position = positions(index.min(10))
       Athlete(AthleteId(s"${team.value}-$index"), AthleteProfile(s"Player $index", Some(LocalDate.of(2000, 1, 1)),

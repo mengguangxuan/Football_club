@@ -1,11 +1,12 @@
 package services.matches.api
 
+import services.competition.objects.SeasonId
 import cats.effect.IO
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
-import services.career.objects.{CareerError, CareerEvent, SeasonId}
+import services.career.objects.{CareerError, CareerEvent}
 import services.matches.objects.{Match, MatchId, MatchState}
 import services.squad.objects.TeamId
 import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
@@ -25,7 +26,7 @@ final case class ScheduleMatchMessage(
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldFrameTable.write(connection, write, request) { state =>
       val fixture = Match(matchId, seasonId, home, away, kickoff, MatchState.Scheduled)
-      FixtureRules.validateSchedule(state, fixture).map { _ =>
+      FixtureRules.validateSchedule(state.at, state.seasons, state.matches, fixture).map { _ =>
         val next = state.copy(matches = state.matches :+ fixture)
         CareerChange(next, Vector(CareerEvent.MatchScheduled(matchId)))
       }

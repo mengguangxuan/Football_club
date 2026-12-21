@@ -1,10 +1,11 @@
 package services.system
 
+import services.competition.objects.{CompetitionSeason, PointsRule, SeasonId}
 import cats.effect.IO
 import io.circe.{Decoder, Json}
 import io.circe.syntax.*
 import java.time.Instant
-import services.career.objects.{CareerId, CareerSetup, CareerSnapshot, CompetitionSeason, ImportedOpening, PointsRule, SeasonId}
+import services.career.objects.{CareerId, CareerSetup, CareerSnapshot, ImportedOpening}
 import services.squad.objects.{BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, Team, TeamId}
 import services.accounts.objects.{Account, ClubLeague}
 import services.accounts.objects.apiTypes.{AccountSession, ClubOption}

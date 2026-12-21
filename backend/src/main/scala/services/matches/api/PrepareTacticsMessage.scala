@@ -8,7 +8,7 @@ import services.career.objects.CareerError
 import services.matches.objects.TacticId
 import services.matches.tables.TacticTable.TacticTable
 import services.matches.utils.TacticRules
-import services.squad.api.GetRegisteredCoachMessage
+import services.squad.api.ValidateRegisteredTeamsMessage
 import services.squad.objects.TeamId
 import services.system.api.APIMessage
 import services.timeline.api.ValidateStepMessage
@@ -22,10 +22,10 @@ final case class PrepareTacticsMessage(step: WriteStep, teams: Vector[TeamId])
       _ <- EitherT(ValidateStepMessage(step).plan(connection))
       _ <- EitherT.cond[IO](step.at.revision == 0 && teams.distinct.size == teams.size, (),
         CareerError.InvalidInput("Expected distinct opening teams at revision zero"))
+      _ <- EitherT(ValidateRegisteredTeamsMessage(step.at, teams.toSet).plan(connection))
       ids <- teams.traverse { team =>
         val tactic = TacticRules.opening(team)
         for
-          _ <- EitherT(GetRegisteredCoachMessage(step.at, team, step.at.instant).plan(connection))
           _ <- EitherT.fromEither[IO](TacticRules.validate(tactic, None))
           _ <- EitherT.liftF(TacticTable.append(connection, step, team, None, tactic))
         yield tactic.id

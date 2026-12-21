@@ -1,10 +1,11 @@
 package services.dressingroom
 
+import services.competition.objects.SeasonId
 import cats.effect.IO
 import java.sql.Connection
 import services.dressingroom.api.ReviewMatchParticipationMessage
 import java.time.Instant
-import services.career.objects.{CareerEvent, CareerState, SeasonId}
+import services.career.objects.{CareerEvent, CareerState}
 import services.dressingroom.objects.{AthleteActionKind, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipKind, RelationshipPerson}
 import services.matches.objects.*
 import services.squad.objects.{AthleteId, Coach, CoachAppointment, CoachControl, CoachId, TeamId}

@@ -45,7 +45,7 @@ object FieldRegression:
 
     val empty = DetailedMatch(clock, MatchResult(0, 0), Vector.empty, Vector.empty, Set.empty, 0, 0,
       Vector.empty, Vector.empty, Some(MatchSimulation.Grf))
-    val fixture = Match(MatchId("test"), services.career.objects.SeasonId("test"), home, away,
+    val fixture = Match(MatchId("test"), services.competition.objects.SeasonId("test"), home, away,
       java.time.Instant.EPOCH, MatchState.Playing(empty))
     val corner = PlayPhase.Preparing(RestartKind.Corner)
     def sample(step: Int, x: Double, speed: Double, phase: PlayPhase) =

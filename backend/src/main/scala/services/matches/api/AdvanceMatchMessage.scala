@@ -30,7 +30,7 @@ final case class AdvanceMatchMessage(
     WorldFrameTable.writeChanges(connection, write, request) { state =>
       (for
         snapshot <- EitherT.liftF[IO, CareerError, Option[String]](MatchEngineStateTable.read(connection, write.worldId, matchId))
-        fixture <- EitherT.fromEither[IO](FixtureRules.find(state, matchId))
+        fixture <- EitherT.fromEither[IO](FixtureRules.find(state.matches, matchId))
         detail <- EitherT.fromEither[IO](FixtureRules.current(fixture))
         _ <- EitherT.cond[IO](detail.simulation.contains(MatchSimulation.Grf), (),
           CareerError.InvalidState("这场比赛使用了已停用的本地引擎，已记录的比分和回放仍可查看。"))
@@ -51,7 +51,7 @@ final case class AdvanceMatchMessage(
         finished = recorded.manager.fold(recorded.clock.minute >= 90)(_.phase == ManagerPhase.FullTime)
         next = if finished then MatchState.Finished(recorded.score, Some(recorded)) else MatchState.Playing(recorded)
         settled = fixture.copy(state = next)
-        updated = FixtureRules.replace(prepared, settled)
+        updated = prepared.copy(matches = FixtureRules.replace(prepared.matches, settled))
         after = if finished then applyFatigue(updated, played) else updated
         review <- EitherT.liftF(ReviewMatchParticipationMessage(state, after, settled).plan(connection))
       yield

@@ -25,7 +25,7 @@ final case class StartMatchMessage(
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldFrameTable.writeSteps(connection, write, request) { state =>
       (for
-        fixture <- EitherT.fromEither[IO](FixtureRules.ready(state, matchId))
+        fixture <- EitherT.fromEither[IO](FixtureRules.ready(state.at, state.matches, matchId))
         homeRoster <- EitherT.liftF(GetSquadAtMessage(state, fixture.home, state.at).plan(connection))
         awayRoster <- EitherT.liftF(GetSquadAtMessage(state, fixture.away, state.at).plan(connection))
         clock = MatchClock(0, 0)
@@ -40,7 +40,7 @@ final case class StartMatchMessage(
         val detail = DetailedMatch(clock, MatchResult(0, 0), plans,
           state.athletes.filter(a => registered.contains(a.id)), Set.empty, 0, 0, Vector.empty, Vector.empty,
           simulation = Some(MatchSimulation.Grf), manager = Option.when(manager.contains(true))(ManagerProgress.initial))
-        val next = FixtureRules.replace(state, fixture.copy(state = MatchState.Playing(detail)))
+        val next = state.copy(matches = FixtureRules.replace(state.matches, fixture.copy(state = MatchState.Playing(detail))))
         Vector(CareerChange(next, Vector(CareerEvent.MatchStarted(matchId))))
       ).value
     }

@@ -1,5 +1,6 @@
 package services.system
 
+import services.competition.objects.Standing
 import cats.effect.IO
 import io.circe.Json
 import io.circe.syntax.*
@@ -8,7 +9,7 @@ import services.career.api.*
 import services.matches.api.*
 import SmokeData.*
 import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport}
-import services.career.objects.{CareerSnapshot, CareerTimeline, Standing}
+import services.career.objects.{CareerSnapshot, CareerTimeline}
 
 private[system] object MatchReportSmoke:
   def verify(routes: SmokeRoutes, past: CareerSnapshot, played: GrfMatchSmoke.Played): IO[Unit] =

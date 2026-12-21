@@ -25,7 +25,7 @@ final case class ChangeMatchPlanMessage(
     WorldFrameTable.writeSteps(connection, write, request) { state =>
       GetSquadAtMessage(state, teamId, state.at).plan(connection).map { roster =>
         for
-          fixture <- FixtureRules.find(state, matchId)
+          fixture <- FixtureRules.find(state.matches, matchId)
           detail <- FixtureRules.current(fixture)
           previous <- detail.plans.findLast(_.teamId == teamId)
             .toRight(CareerError.InvalidInput("Team does not play in this match"))
@@ -60,7 +60,7 @@ final case class ChangeMatchPlanMessage(
               detail.copy(clock = clock, plans = detail.plans :+ next,
                 substitutionsHome = if isHome then used + change.incoming.size else detail.substitutionsHome,
                 substitutionsAway = if isHome then detail.substitutionsAway else used + change.incoming.size, events = events)
-          val updated = FixtureRules.replace(state, fixture.copy(state = MatchState.Playing(revised)))
+          val updated = state.copy(matches = FixtureRules.replace(state.matches, fixture.copy(state = MatchState.Playing(revised))))
           Vector(CareerChange(updated, Vector(CareerEvent.MatchChanged(matchId))))
       }
     }

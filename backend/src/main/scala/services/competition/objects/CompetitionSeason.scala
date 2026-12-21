@@ -1,4 +1,4 @@
-package services.career.objects
+package services.competition.objects
 
 import services.squad.objects.TeamId
 import io.circe.{Decoder, Encoder}

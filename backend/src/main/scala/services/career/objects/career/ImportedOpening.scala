@@ -1,5 +1,6 @@
 package services.career.objects
 
+import services.competition.objects.CompetitionSeason
 import services.matches.objects.Match
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}

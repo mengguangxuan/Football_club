@@ -12,7 +12,7 @@ import services.system.api.APIMessage
 
 final case class GetMatchMessage(worldId: CareerId, matchId: MatchId, revision: Option[Long]) extends APIMessage[Either[CareerError, Match]]:
   override def plan(connection: Connection): IO[Either[CareerError, Match]] =
-    GetWorldMessage(worldId, revision).plan(connection).map(_.flatMap(frame => FixtureRules.find(frame.state, matchId)))
+    GetWorldMessage(worldId, revision).plan(connection).map(_.flatMap(frame => FixtureRules.find(frame.state.matches, matchId)))
 
 object GetMatchMessage:
   given Encoder[GetMatchMessage] = deriveEncoder

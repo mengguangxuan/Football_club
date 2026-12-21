@@ -1,5 +1,6 @@
 package services.system
 
+import services.competition.objects.{CompetitionSeason, PointsRule}
 import cats.effect.IO
 import io.circe.Json
 import io.circe.syntax.*
@@ -7,7 +8,7 @@ import services.matches.objects.*
 import services.career.api.*
 import services.matches.api.*
 import SmokeData.*
-import services.career.objects.{CareerEvent, CareerSnapshot, CareerState, CompetitionSeason, PointsRule}
+import services.career.objects.{CareerEvent, CareerSnapshot, CareerState}
 import services.dressingroom.objects.{AthleteAction, AthleteActionKind, CoachConversation, ConversationSpeaker, RelationshipKind, RelationshipPerson}
 import services.training.objects.{FoundationExercise, TrainingContent, TrainingId}
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}

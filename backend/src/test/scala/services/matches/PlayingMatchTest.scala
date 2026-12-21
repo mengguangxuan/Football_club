@@ -19,8 +19,9 @@ object PlayingMatchTest extends IOApp.Simple:
         _ <- InitializeMatchVersionsMessage.plan(c)
         _ <- IO.blocking {
           Using.resource(c.createStatement())(_.executeUpdate("""
-            INSERT INTO match_versions(world_id,match_id,revision,state) VALUES
-              ('a','m',1,'Scheduled'), ('a','m',2,'Playing'), ('a','m',3,'Finished'), ('b','m',1,'Playing')
+            INSERT INTO match_versions(world_id,match_id,revision,state,season_id,home,away,kickoff_sec,kickoff_nano,payload)
+            SELECT column1,column2,column3,column4,'season','home','away',0,0,'{}' FROM (VALUES
+              ('a','m',1,'Scheduled'), ('a','m',2,'Playing'), ('a','m',3,'Finished'), ('b','m',1,'Playing'))
             """))
         }
         before <- playing(1)

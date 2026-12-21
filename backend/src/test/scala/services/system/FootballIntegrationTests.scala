@@ -12,6 +12,7 @@ object FootballIntegrationTests extends IOApp.Simple:
       _ <- services.matches.PlayingMatchTest.run
       _ <- VersionedCareerSmoke.run
       _ <- VersionedTacticTest.run
+      _ <- VersionedSeasonTest.run
       _ <- LegacyTacticFormatTest.run
       _ <- SmokeDatabase.use(_.run(services.dressingroom.TacticalRegression.verify))
       _ <- SmokeDatabase.use(ArchivedAnalysisRegression.run)

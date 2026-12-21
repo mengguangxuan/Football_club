@@ -1,7 +1,8 @@
 package services.career.routes
 
+import services.competition.objects.Standing
 import services.career.api.*
-import services.career.objects.{CareerSnapshot, CareerTimeline, Standing}
+import services.career.objects.{CareerSnapshot, CareerTimeline}
 import services.career.objects.apiTypes.WorldUpdate
 import services.system.api.APIRoute
 

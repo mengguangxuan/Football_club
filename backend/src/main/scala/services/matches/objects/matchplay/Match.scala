@@ -1,6 +1,6 @@
 package services.matches.objects
 
-import services.career.objects.SeasonId
+import services.competition.objects.SeasonId
 import services.squad.objects.TeamId
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}

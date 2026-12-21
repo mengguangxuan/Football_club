@@ -23,7 +23,7 @@ object VersionedCareerSmoke extends IOApp.Simple:
       db.runTransaction(ResolveRevisionMessage(id, revision).plan).map(_.toOption.get)
     for
       _ <- db.initialize(VersionedStore.initialize)
-      invalid = create.copy(setup = setup.copy(squads = setup.squads :+ setup.squads.head))
+      invalid = create.copy(input = setup.copy(squads = setup.squads :+ setup.squads.head))
       rejected <- db.runTransaction(invalid.plan)
       noOwner <- db.runTransaction(GetCareerMessage(world, world.value).plan)
       noTimeline <- db.runTransaction(ResolveRevisionMessage(world).plan)

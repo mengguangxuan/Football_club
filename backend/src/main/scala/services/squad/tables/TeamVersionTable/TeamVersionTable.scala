@@ -38,3 +38,16 @@ private[squad] object TeamVersionTable:
       }
     }
   }
+
+  private val registeredSql = """
+    SELECT COUNT(DISTINCT team_id) FROM team_versions
+    WHERE world_id=? AND revision<=? AND team_id IN (SELECT value FROM json_each(?))
+    """
+  def registered(c: Connection, at: ReadAt, teams: Set[TeamId]): IO[Boolean] = IO.blocking {
+    Using.resource(c.prepareStatement(registeredSql)) { stmt =>
+      stmt.setString(1, at.worldId.value)
+      stmt.setLong(2, at.revision)
+      stmt.setString(3, teams.asJson.noSpaces)
+      Using.resource(stmt.executeQuery())(rows => rows.next() && rows.getInt(1) == teams.size)
+    }
+  }
