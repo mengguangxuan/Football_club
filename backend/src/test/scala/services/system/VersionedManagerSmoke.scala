@@ -40,44 +40,44 @@ object VersionedManagerSmoke extends IOApp.Simple:
     val second = change.copy(lineup = change.lineup.copy(
       starters = change.lineup.starters.updated(9, LineupAssignment("s9", extra.id))))
     def draft(v: WorldUpdate, name: String, selection: MatchSelection) =
-      ChangeRegisteredMatchPlanMessage(write(v, name), actor, fixture, home, selection)
+      ChangeMatchPlanMessage(write(v, name), fixture, home, selection)
     for
       _ <- db.initialize(VersionedStore.initialize)
       created <- ok(CreateVersionedCareerMessage(WorldWrite(world, -1, "open"), actor, opening))
-      early = StartRegisteredMatchMessage(write(created, "early"), actor, fixture, initial, opponent)
-      _ <- reject(early)
+      early = StartMatchMessage(write(created, "early"), fixture, initial, opponent)
+      _ <- reject(early.forActor(actor))
       reached <- ok(AdvanceWorldMessage(write(created, "kickoff"), actor, kickoff))
       start = early.copy(write = write(reached, "start"))
-      _ <- reject(start.copy(actor = "other"))
-      _ <- reject(start.copy(home = initial.copy(tacticId = opponent.tacticId)))
-      _ <- reject(start.copy(home = initial.copy(lineup = initial.lineup.copy(substitutes = Vector(awayBench)))))
-      opened <- ok(start)
-      retry <- ok(start)
+      _ <- reject(start.forActor("other"))
+      _ <- reject(start.copy(home = initial.copy(tacticId = opponent.tacticId)).forActor(actor))
+      _ <- reject(start.copy(home = initial.copy(lineup = initial.lineup.copy(substitutes = Vector(awayBench)))).forActor(actor))
+      opened <- ok(start.forActor(actor))
+      retry <- ok(start.forActor(actor))
       base <- read
       _ <- IO(assert(retry == opened && opened.events == Vector(CareerEvent.MatchStarted(fixture))))
       _ <- reject(TransferRegisteredAthleteMessage(write(opened, "move"), actor, substitute, away))
       _ <- reject(AppointRegisteredCoachMessage(write(opened, "coach"), actor, home, coach, CoachControl.Computer))
       _ <- reject(AdvanceWorldMessage(write(opened, "skip"), actor, kickoff.plusSeconds(1)))
-      _ <- reject(draft(opened, "other-side", opponent).copy(teamId = away))
-      corrected <- ok(draft(opened, "correct", change))
-      restored <- ok(draft(corrected, "restore", initial))
-      firstAdvance = AdvanceRegisteredMatchMessage(write(restored, "ten"), actor, fixture, 10000, recordPlayback = true)
+      _ <- reject(draft(opened, "other-side", opponent).copy(teamId = away).forActor(actor))
+      corrected <- ok(draft(opened, "correct", change).forActor(actor))
+      restored <- ok(draft(corrected, "restore", initial).forActor(actor))
+      firstAdvance = AdvanceMatchMessage(write(restored, "ten"), fixture, Some(10000), recordPlayback = Some(true))
       // Advance once without sampling, roll back, then repeat the same segment with sampling.
       withoutSampling <- db.runTransaction[Match, Unit] { c =>
-        firstAdvance.copy(recordPlayback = false).plan(c).flatMap { result =>
+        firstAdvance.copy(recordPlayback = Some(false)).forActor(actor).plan(c).flatMap { result =>
           require(result.isRight)
           ResolveRevisionMessage(world).plan(c).flatMap { revision =>
             GetMatchMessage(revision.toOption.get, fixture).plan(c).map(game => Left(game.toOption.get))
           }
         }
       }
-      ten <- ok(firstAdvance)
+      ten <- ok(firstAdvance.forActor(actor))
       atTen <- read
       sampled <- ok(GetMatchMessage(atTen, fixture))
       _ <- IO(assert(withoutSampling == Left(sampled)))
-      tenAgain <- ok(firstAdvance)
-      _ <- reject(firstAdvance.copy(recordPlayback = false))
-      twenty <- ok(AdvanceRegisteredMatchMessage(write(ten, "twenty"), actor, fixture, 20000, recordPlayback = true))
+      tenAgain <- ok(firstAdvance.forActor(actor))
+      _ <- reject(firstAdvance.copy(recordPlayback = Some(false)).forActor(actor))
+      twenty <- ok(AdvanceMatchMessage(write(ten, "twenty"), fixture, Some(20000), recordPlayback = Some(true)).forActor(actor))
       firstFrames <- ok(GetMatchPlaybackMessage(world, fixture, restored.revision, ten.revision))
       laterFrames <- ok(GetMatchPlaybackMessage(world, fixture, ten.revision, twenty.revision))
       allFrames <- ok(GetMatchPlaybackMessage(world, fixture, restored.revision, twenty.revision))
@@ -90,35 +90,35 @@ object VersionedManagerSmoke extends IOApp.Simple:
         assert(allFrames.forall(f => f.players.size == 22 && f.ballHeight.isDefined &&
           f.players.map(_.athleteId).toSet == (initial.lineup.starters ++ opponent.lineup.starters).map(_.athleteId).toSet))
       }
-      preview <- ok(draft(twenty, "preview", change))
-      cancelled <- ok(draft(preview, "cancel", initial))
-      requested <- ok(draft(cancelled, "request", first))
-      stopped <- ok(AdvanceRegisteredMatchMessage(write(requested, "stop"), actor, fixture))
+      preview <- ok(draft(twenty, "preview", change).forActor(actor))
+      cancelled <- ok(draft(preview, "cancel", initial).forActor(actor))
+      requested <- ok(draft(cancelled, "request", first).forActor(actor))
+      stopped <- ok(AdvanceMatchMessage(write(requested, "stop"), fixture).forActor(actor))
       stoppedAt <- read
       restart <- ok(GetMatchMessage(stoppedAt, fixture))
       waiting = restart.state.asInstanceOf[MatchState.Playing].detail
       _ <- IO(assert(waiting.phase == ManagerPhase.FirstHalf && waiting.substitutionsHome == 0 &&
         waiting.pending.size == 1 && waiting.windowId.isDefined))
-      half <- ok(AdvanceRegisteredMatchMessage(write(stopped, "half"), actor, fixture, confirmWindow = waiting.windowId))
+      half <- ok(AdvanceMatchMessage(write(stopped, "half"), fixture, confirmWindow = waiting.windowId).forActor(actor))
       halfAt <- read
       paused <- ok(GetMatchMessage(halfAt, fixture))
       detail = paused.state.asInstanceOf[MatchState.Playing].detail
       window = detail.windowId.get
       _ <- IO(assert(detail.phase == ManagerPhase.HalfTime && detail.pending.isEmpty && detail.substitutionsHome == 1))
-      _ <- reject(draft(half, "reentry", initial))
-      pending <- ok(draft(half, "replace", second))
-      finish = AdvanceRegisteredMatchMessage(write(pending, "finish"), actor, fixture, confirmWindow = Some(window))
-      _ <- reject(finish.copy(confirmWindow = Some(window + 1)))
-      failed <- db.runTransaction(c => finish.plan(c).map(_.flatMap { _ =>
+      _ <- reject(draft(half, "reentry", initial).forActor(actor))
+      pending <- ok(draft(half, "replace", second).forActor(actor))
+      finish = AdvanceMatchMessage(write(pending, "finish"), fixture, confirmWindow = Some(window))
+      _ <- reject(finish.copy(confirmWindow = Some(window + 1)).forActor(actor))
+      failed <- db.runTransaction(c => finish.forActor(actor).plan(c).map(_.flatMap { _ =>
         Left(CareerError.InvalidState("Injected failure after settlement")): Either[CareerError, Unit]
       }))
       before <- read
       _ <- IO(assert(failed.left.exists(_ == CareerError.InvalidState("Injected failure after settlement")) &&
         before.revision == pending.revision, failed))
       _ <- reject(GetMatchReportMessage(before, fixture))
-      saved <- ok(finish)
-      again <- ok(finish)
-      _ <- reject(finish.copy(write = write(saved, "again")))
+      saved <- ok(finish.forActor(actor))
+      again <- ok(finish.forActor(actor))
+      _ <- reject(finish.copy(write = write(saved, "again")).forActor(actor))
       current <- read
       game <- ok(GetMatchMessage(current, fixture))
       full = game.state.asInstanceOf[MatchState.Finished].detail.get

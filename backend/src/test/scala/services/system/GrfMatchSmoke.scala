@@ -4,7 +4,7 @@ import cats.effect.IO
 import scala.util.Using
 import services.matches.objects.*
 import services.career.api.GetWorldMessage
-import services.career.objects.CareerSnapshot
+import services.career.objects.{CareerError, CareerSnapshot}
 import services.career.objects.apiTypes.WorldUpdate
 import services.matches.api.*
 import SmokeData.*
@@ -21,7 +21,16 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
     for
       _ <- reject("startmatch", StartMatchMessage(write(reached, "invalid-start"), fixture,
         a.copy(lineup = a.lineup.copy(starters = a.lineup.starters.updated(1, a.lineup.starters.head))), b), 400)
-      opened <- send[StartMatchMessage, WorldUpdate]("startmatch", StartMatchMessage(write(reached, "start"), fixture, a, b))
+      startMatch = StartMatchMessage(write(reached, "start"), fixture, a, b)
+      rollback = CareerError.InvalidState("Injected rollback after match start")
+      aborted <- database.runTransaction[CareerError, Unit](c => startMatch.plan(c).map(_.flatMap(_ => Left(rollback))))
+      unchanged <- database.runTransaction(GetMatchMessage(world, fixture, None).plan)
+      frame <- database.runTransaction(GetWorldMessage(world, None).plan)
+      _ <- IO(assert(aborted == Left(rollback) && unchanged.exists(_.state == MatchState.Scheduled) &&
+        frame.exists(_.revision == reached.revision)))
+      opened <- send[StartMatchMessage, WorldUpdate]("startmatch", startMatch)
+      replay <- send[StartMatchMessage, WorldUpdate]("startmatch", startMatch)
+      _ <- IO(assert(replay == opened && opened.revision == reached.revision + 1))
       ready <- correctStarters(opened)
       half <- firstHalf(ready)
       (played, firstSnapshot, window) = half

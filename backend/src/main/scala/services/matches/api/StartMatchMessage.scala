@@ -5,45 +5,42 @@ import cats.effect.IO
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
-import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent}
-import services.matches.objects.{MatchClock, MatchId, MatchSelection}
-import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
-import services.squad.api.GetSquadAtMessage
-import services.matches.utils.{FixtureRules, LineupRules}
-import services.career.tables.WorldFrameTable.WorldFrameTable
-import services.system.api.APIMessage
-import services.matches.tables.MatchVersionTable.MatchVersionTable
-import services.timeline.objects.ReadAt
+import services.career.objects.apiTypes.WorldWrite
+import services.matches.objects.*
+import services.timeline.objects.TimelineCommand
+import MatchWrite.{Change, Check, Context}
+import services.matches.utils.LineupRules
+import services.squad.objects.{CoachControl, TeamId}
 
 final case class StartMatchMessage(
   write: WorldWrite,
   matchId: MatchId,
   home: MatchSelection,
   away: MatchSelection
-) extends APIMessage[Either[CareerError, WorldUpdate]]:
-  override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
-    val request = Json.obj(getClass.getSimpleName -> this.asJson)
-    WorldFrameTable.writeChanges(connection, write, request) { state =>
-      val at = ReadAt(write.worldId, write.expectedRevision, state.at)
-      (for
-        fixture <- EitherT(GetMatchMessage(at, matchId).plan(connection))
-        playing <- EitherT.liftF(MatchVersionTable.hasPlaying(connection, at))
-        _ <- EitherT.fromEither[IO](FixtureRules.checkKickoff(at.instant, fixture, playing))
-        homeRoster <- EitherT.liftF(GetSquadAtMessage(state.squads, state.appointments, state.athletes, fixture.home, state.at).plan(connection))
-        awayRoster <- EitherT.liftF(GetSquadAtMessage(state.squads, state.appointments, state.athletes, fixture.away, state.at).plan(connection))
-        clock = MatchClock(0, 0)
-        homePlan <- EitherT.fromEither[IO](LineupRules.validatePlan(state.tactics, fixture.home, clock, home, homeRoster))
-        awayPlan <- EitherT.fromEither[IO](LineupRules.validatePlan(state.tactics, fixture.away, clock, away, awayRoster))
-        plans = Vector(homePlan, awayPlan)
-        registered <- EitherT.fromEither[IO](LineupRules.registration(plans))
-      yield
-        val opened = LineupRules.start(fixture, plans, state.athletes.filter(a => registered(a.id)))
-        Vector(CareerChange(state, Vector(CareerEvent.MatchStarted(matchId)))) -> opened
-      ).value
-    } { (revision, fixture) =>
-      MatchVersionTable.append(connection, write.worldId, revision, Vector(fixture))
-    }
+) extends MatchWrite:
+  private[matches] def command = TimelineCommand.StartMatch
+  private[matches] def payload = this.asJson
+  private[matches] def operationKey = Json.obj("match" -> matchId.asJson, "home" -> home.asJson, "away" -> away.asJson)
+
+  private[matches] def play(ctx: Context): Check[Change] =
+    def select(team: TeamId, selection: MatchSelection): Check[MatchPlan] =
+      for
+        squad <- ctx.squad(team)
+        tactics <- ctx.tactics(team, selection)
+        plan <- EitherT.fromEither[IO](LineupRules.validatePlan(tactics, team, MatchClock(0, 0), selection, squad))
+      yield plan
+
+    for
+      _ <- ctx.kickoff
+      left <- select(ctx.fixture.home, home)
+      right <- select(ctx.fixture.away, away)
+      plans = Vector(left, right)
+      _ <- EitherT.cond[IO](!ctx.requiresManager || plans.exists(_.coach.exists(_.control == CoachControl.Player)), (),
+        CareerError.InvalidState("The player does not manage either team"))
+      ids <- EitherT.fromEither[IO](LineupRules.registration(plans))
+      participants <- ctx.athletes(ids)
+    yield Change(LineupRules.start(ctx.fixture, plans, participants), CareerEvent.MatchStarted(matchId))
 
 object StartMatchMessage:
   given Encoder[StartMatchMessage] = deriveEncoder

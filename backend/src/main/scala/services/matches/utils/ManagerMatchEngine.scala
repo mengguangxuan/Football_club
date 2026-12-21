@@ -15,7 +15,7 @@ import services.athlete.objects.AthleteId
 import ManagerProtocol.*
 
 private[matches] object ManagerMatchEngine:
-  final case class Result(fixture: Match, appearances: Vector[Player], snapshot: Option[String], frames: Vector[MatchFrame],
+  final case class Result(fixture: Match, snapshot: Option[String], frames: Vector[MatchFrame],
       report: Option[(Json, Long => MatchReport)]):
     def finished: Boolean = fixture.state.isInstanceOf[MatchState.Finished]
     def event: CareerEvent = if finished then CareerEvent.MatchFinished(fixture.id) else CareerEvent.MatchChanged(fixture.id)
@@ -153,7 +153,7 @@ private[matches] object ManagerMatchEngine:
         json -> ((revision: Long) => MatchReport(1, 1, response.build, revision, result.score, half, coverage, analysis, totals))
       }
       val state = if finished then MatchState.Finished(result.score, Some(result)) else MatchState.Playing(result)
-      Result(fixture.copy(state = state), result.appearances, nextSnapshot, frames, report)
+      Result(fixture.copy(state = state), nextSnapshot, frames, report)
     }.attempt.map(_.left.map { error =>
       System.err.println(s"GRF manager ${fixture.id.value}: $error at ${error.getStackTrace.take(3).mkString(", ")}")
       CareerError.InvalidState("GRF 未确认本次推进，比赛进度已保留。")
