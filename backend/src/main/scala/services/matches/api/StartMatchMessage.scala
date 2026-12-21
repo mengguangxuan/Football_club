@@ -28,7 +28,7 @@ final case class StartMatchMessage(
       for
         squad <- ctx.squad(team)
         tactic <- ctx.tactic(team, selection)
-        plan <- EitherT.fromEither[IO](LineupRules.validatePlan(tactic, team, MatchClock(0, 0), selection.lineup, squad))
+        plan <- EitherT.fromEither[IO](LineupRules.validatePlan(tactic, team, selection.lineup, squad))
       yield plan
 
     for

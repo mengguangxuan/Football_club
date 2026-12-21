@@ -22,7 +22,7 @@ object TacticalRegression:
     val athleteId = AthleteId("bench")
     val appointment = CoachAppointment(coachId, home, at.minusSeconds(86400), None, CoachControl.Player)
     val tactic = Tactic(TacticId("test"), 1, Formation(Vector.empty), instructions)
-    val plan = MatchPlan(home, Some(appointment), MatchClock(0, 0), tactic, Lineup(Vector.empty, Vector(athleteId)))
+    val plan = MatchPlan(home, Some(appointment), tactic, Lineup(Vector.empty, Vector(athleteId)))
     def unused(id: MatchId) = Player(id, home, athleteId, false, 0, LineupStatus.Substitute)
     val bench = DetailedMatch(MatchClock(5400000, 0), ManagerPhase.FullTime, MatchResult(0, 0), Vector(plan),
       Vector.empty, Vector.empty, Vector.empty)

@@ -133,7 +133,7 @@ object VersionedManagerSmoke extends IOApp.Simple:
         assert(saved == again && saved.events == Vector(CareerEvent.MatchFinished(fixture)))
         assert(original.state.asInstanceOf[MatchState.Playing].detail.phase == ManagerPhase.PreMatch)
         assert(full.participants.toSet == registered.toSet && past.toSet == registered.toSet)
-        assert(full.substitutions(home) == 2 && full.plans.size == 4)
+        assert(full.substitutions(home) == 2 && full.events.count(_.fact.isInstanceOf[MatchPlan]) == 2)
         assert(players.find(_.athleteId == extra.id).exists(p => p.enteredMs.contains(waiting.clock.matchTimeMs)
           && p.playedMs == 5400000 - waiting.clock.matchTimeMs && p.fitness.isDefined && p.cards.isDefined))
         assert(players.find(_.athleteId == substitute).exists(p => p.enteredMs.contains(2700000) && p.playedMs == 2700000))

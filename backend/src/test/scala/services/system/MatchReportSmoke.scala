@@ -51,7 +51,7 @@ private[system] object MatchReportSmoke:
           case MatchState.Finished(score, Some(detail)) =>
             assert(detail.clock.minute == 90)
             assert(score == report.score)
-            assert(detail.plans(2).tactic == tactic)
+            assert(detail.currentPlan(home).exists(_.tactic == tactic))
             assert(detail.substitutions(home) == 1 && detail.substitutions(away) == 0)
             assert(detail.appearances.map(_.athleteId).toSet == byPlayer.keySet)
             assert(detail.events.count(_.fact == HalfTime) == 1)
@@ -63,7 +63,7 @@ private[system] object MatchReportSmoke:
         assert(history.entries.find(_.revision == firstSnapshot.revision).exists(_.instant == firstSnapshot.instant))
         val detail = historical.state.asInstanceOf[MatchState.Playing].detail
         val fields = detail.asJson.asObject.get.keys.toSet
-        assert(fields.intersect(Set("manager", "frames", "dismissed", "appearances", "physicsTick", "nextEvent", "build")).isEmpty)
+        assert(fields.intersect(Set("plans", "manager", "frames", "dismissed", "appearances", "physicsTick", "nextEvent", "build")).isEmpty)
         assert(detail.clock.asJson.asObject.get.keys.toSet == Set("matchTimeMs", "sequence"))
         assert(detail.clock.matchTimeMs == 2700000 && detail.phase == ManagerPhase.HalfTime)
         assert(detail.asJson.as[DetailedMatch] == Right(detail))

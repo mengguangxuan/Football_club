@@ -4,11 +4,11 @@ import io.circe.{Decoder, DecodingFailure, Encoder, HCursor, Json}
 import io.circe.syntax.*
 
 type TimelineFact =
-  Foul | CardShown | Goal | PlanApplied | Substitution | HalfTime.type | FullTime.type
+  Foul | CardShown | Goal | MatchPlan | Substitution | HalfTime.type | FullTime.type
 
 object TimelineFact:
   given Encoder[TimelineFact] = Encoder.instance {
-    case value: PlanApplied => Json.obj("PlanApplied" -> value.asJson)
+    case value: MatchPlan => Json.obj("MatchPlan" -> value.asJson)
     case value: Substitution => Json.obj("Substitution" -> value.asJson)
     case HalfTime => Json.obj("HalfTime" -> Json.obj())
     case value: Goal => Json.obj("Goal" -> value.asJson)
@@ -26,7 +26,7 @@ object TimelineFact:
   private def decodeFact(tag: String, cursor: HCursor): Decoder.Result[TimelineFact] =
     val source = cursor.downField(tag)
     tag match
-      case "PlanApplied" => source.as[PlanApplied]
+      case "MatchPlan" => source.as[MatchPlan]
       case "Substitution" => source.as[Substitution]
       case "HalfTime" => source.as[io.circe.JsonObject].map(_ => HalfTime)
       case "Goal" => source.as[Goal]

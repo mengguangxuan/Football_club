@@ -11,7 +11,7 @@ final case class DetailedMatch(
   clock: MatchClock,
   phase: ManagerPhase,
   score: MatchResult,
-  plans: Vector[MatchPlan],
+  openingPlans: Vector[MatchPlan],
   participants: Vector[Athlete],
   players: Vector[Player],
   events: Vector[Timed[TimelineFact]],
@@ -19,6 +19,11 @@ final case class DetailedMatch(
   restart: Option[RestartKind] = None,
   pending: Vector[MatchPlan] = Vector.empty
 ):
+  def currentPlan(team: TeamId): Option[MatchPlan] =
+    events.reverseIterator.collectFirst {
+      case Timed(_, plan: MatchPlan) if plan.teamId == team => plan
+    }.orElse(openingPlans.find(_.teamId == team))
+
   def substitutions(team: TeamId): Int =
     players.count(p => p.teamId == team && !p.started && p.enteredMs.isDefined)
 
@@ -32,7 +37,7 @@ object DetailedMatch:
   given Encoder[DetailedMatch] = deriveEncoder
   private val read = deriveDecoder[DetailedMatch]
   given Decoder[DetailedMatch] = Decoder.instance { cursor =>
-    if cursor.keys.exists(_.exists(Set("manager", "frames", "appearances", "simulation"))) then
+    if cursor.keys.exists(_.exists(Set("plans", "manager", "frames", "appearances", "simulation"))) then
       Left(io.circe.DecodingFailure(incompatible, cursor.history))
     else read(cursor)
   }

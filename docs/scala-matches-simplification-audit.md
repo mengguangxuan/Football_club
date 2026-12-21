@@ -2,6 +2,8 @@
 
 审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](grf-refactor-implementation-plan.md)。下文清单描述审计基线及目标。
 
+**2026-12-21 战术历史**　以 `569c6e5` 为起点。开场方案固定 GRF 名单顺序，后续生效方案直接记录为带时钟的 MatchPlan 事件。删除 PlanApplied、planIndex 和 MatchPlan.effectiveAt。草稿没有生效时钟。更新第 3.1 节和下方类型表。matches 主代码 78 → 77 个文件，objects 38 → 37 个文件。详见[实施记录](backend-refactor-status.md)。
+
 **2026-12-21 比赛事实与报告**　以 `430ad4e` 为起点。删除重复保存的主客队换人次数、犯规坐标、原生报告列、MatchWrite.Change 和延迟写入回调。TimelineFact 的编解码与联合类型放在一起。保留独立的进球、换人、判罚和阶段事实。GRF 事件在协议边界解码为带字段名的私有记录，射门用于核验报告。matches 主代码从 79 个文件降至 78 个，objects 从 39 个降至 38 个，api 仍为 23 个。文件数包含编解码文件，不能直接当作领域类型数。旧库限制见[后端说明](scala-backend.md)。
 
 **2026-12-21 退役旧写入路径**　以 `958debb` 为起点。HTTP 与内部调用共用时间轴。删除 SaveRegisteredTacticMessage、ValidateOpeningTacticsMessage、InstallOpeningFixturesMessage。战术保存统一为 SaveTacticMessage，开局排期由 PrepareFixturesMessage 校验步骤后写入。MatchWrite 只负责单场操作，移除两套上下文和身份分支。matches 主代码从 82 个文件降至 79 个，其中 api 23 个，objects 39 个。详见[实施记录](backend-refactor-status.md)。
@@ -97,14 +99,13 @@ final case class DetailedMatch(
   clock: MatchClock,
   phase: ManagerPhase,
   score: MatchResult,
-  plans: Vector[MatchPlan],
+  openingPlans: Vector[MatchPlan],
   participants: Vector[Athlete],
   players: Vector[Player],
-  substitutionsHome: Int,
-  substitutionsAway: Int,
+  events: Vector[Timed[TimelineFact]],
   windowId: Option[Int],
-  pending: Vector[MatchPlan],
-  events: Vector[Timed[TimelineFact]]
+  restart: Option[RestartKind],
+  pending: Vector[MatchPlan]
 )
 ```
 
@@ -167,9 +168,9 @@ final case class MatchFrame(
 | `Lineup` | 保留 | 首发槽和替补名单，是教练提交的方案。 |
 | `LineupAssignment` | 保留 | 槽位与球员 ID 的关联。锁槽时相应位置为空。 |
 | `LineupStatus` | 精简修正 | OnField、Substitute、Withdrawn，新增明确的 Dismissed。不得把罚下当普通换下。 |
-| `MatchPlan` | 保留 | 队、当时教练、战术版本、阵容及真正生效的时钟。草稿不算正式计划。 |
+| `MatchPlan` | 保留 | 队、教练任期、战术版本和阵容。生效时钟由 Timed 记录。 |
 | `MatchSelection` | 保留 | 提交的战术 ID、版本及名单。它的输入语义与已生效 MatchPlan 不同。 |
-| `PlanApplied` | 保留 | 经理关键事实，只在原生确认后保存。同一版本多个生效计划可按事件次序区分。 |
+| `PlanApplied` | 已删除 | 确认后直接写入 `Timed[MatchPlan]`，同毫秒用事件序号区分。 |
 | `Player` | 精简修正 | 本场球员身份、实际入退场区间和状态。playedSeconds 改为精确毫秒派生值。 |
 | `Substitution` | 保留 | 同一次确认的出场及退场集合，不随草稿扣名额，也不凭换位猜换人。 |
 
@@ -232,7 +233,7 @@ final case class MatchFrame(
 | `HalfTime` | 保留 | 时间线正式中场边界。与阶段状态共用一个原生来源。 |
 | `MatchClock` | 精简 | 用原生比赛毫秒及顺序；分钟、秒派生。球员行动仍可引用。 |
 | `Timed` | 保留 | 时间线事实与时刻的类型组合，物理步仅按诊断和必要关联保留。 |
-| `TimelineFact` | 精简 | 列 Goal、CardShown、Foul、PlanApplied、Substitution、HalfTime、FullTime 等正式经理事件；按原生新增事件逐步扩充。 |
+| `TimelineFact` | 精简 | 列 Goal、CardShown、Foul、MatchPlan、Substitution、HalfTime、FullTime 等正式经理事件；按原生新增事件逐步扩充。 |
 | `TimelineFactCodec` | 精简 | 同步联合类型编解码，删除 legacy、球接触与旧判罚分支。未知协议事件按明确错误处理。 |
 
 ### 教练战术（19）

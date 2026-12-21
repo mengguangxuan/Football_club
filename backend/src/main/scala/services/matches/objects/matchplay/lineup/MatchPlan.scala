@@ -7,7 +7,6 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 final case class MatchPlan(
   teamId: TeamId,
   coach: Option[CoachAppointment],
-  effectiveAt: MatchClock,
   tactic: Tactic,
   lineup: Lineup
 )

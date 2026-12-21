@@ -18,7 +18,7 @@ object PlayingMatchTest extends IOApp.Simple:
       def at(r: Long) = ReadAt(world, r, kickoff)
       val other = CareerId("other")
       val coach = setup.appointments.head
-      val plan = MatchPlan(home, Some(coach), MatchClock(0, 0), tactic, a.lineup)
+      val plan = MatchPlan(home, Some(coach), tactic, a.lineup)
       val player = Player(fixture, home, substitute, false, 0, LineupStatus.Substitute)
       val detail = DetailedMatch(MatchClock(0, 0), ManagerPhase.PreMatch, MatchResult(0, 0),
         Vector(plan), Vector.empty, Vector(player, player.copy(teamId = away)), Vector.empty)

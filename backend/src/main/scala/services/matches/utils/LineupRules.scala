@@ -14,7 +14,7 @@ private[matches] object LineupRules:
   private[matches] def players(lineup: Lineup): Vector[AthleteId] =
     lineup.starters.map(_.athleteId) ++ lineup.substitutes
 
-  private[matches] def validatePlan(tactic: Tactic, team: TeamId, clock: MatchClock, lineup: Lineup,
+  private[matches] def validatePlan(tactic: Tactic, team: TeamId, lineup: Lineup,
     roster: SquadAt, locked: Set[Int] = Set.empty): Either[CareerError, MatchPlan] =
     val ids = players(lineup)
     val slots = lineup.starters.map(_.slotId)
@@ -22,7 +22,7 @@ private[matches] object LineupRules:
       _ <- requireThat(slots.size == 11 - locked.size && slots.toSet == tactic.formation.slots.zipWithIndex.collect { case (s, i) if !locked(i) => s.id }.toSet, "Assign every formation slot exactly once")
       _ <- requireThat(ids.distinct.size == ids.size && lineup.substitutes.size <= 12, "Invalid or duplicate lineup entries")
       _ <- requireThat(ids.forall(roster.available.contains), "Lineup contains an unavailable athlete")
-      plan = MatchPlan(team, roster.coach, clock, tactic, lineup)
+      plan = MatchPlan(team, roster.coach, tactic, lineup)
       _ <- managerFormation(plan)
     yield plan
 
@@ -46,10 +46,13 @@ private[matches] object LineupRules:
       lineup: Lineup, roster: SquadAt): Either[CareerError, Match] =
     val correcting = detail.phase == ManagerPhase.PreMatch
     val dismissed = detail.dismissed
-    val locked = previous.lineup.starters.filter(s => dismissed(s.athleteId))
-        .map(s => previous.tactic.formation.slots.indexWhere(_.id == s.slotId)).toSet
+    // A slot stays vacant after the first revision that omits a dismissed player.
+    val occupied = previous.lineup.starters.filterNot(s => dismissed(s.athleteId)).map(_.slotId).toSet
+    val locked = previous.tactic.formation.slots.zipWithIndex.collect {
+      case (slot, index) if !occupied(slot.id) => index
+    }.toSet
     for
-      next <- validatePlan(tactic, previous.teamId, detail.clock, lineup, roster, locked)
+      next <- validatePlan(tactic, previous.teamId, lineup, roster, locked)
       used = detail.substitutions(previous.teamId)
       _ <- substitutions(detail, previous, next, correcting, used)
     yield
@@ -84,10 +87,13 @@ private[matches] object LineupRules:
     val selected = players(next.lineup).toSet
     val bench = next.lineup.substitutes ++ players(previous.lineup).filterNot(selected)
     val corrected = next.copy(lineup = next.lineup.copy(substitutes = bench))
-    val plans = detail.plans.updated(detail.plans.indexWhere(_.teamId == next.teamId), corrected)
-    detail.copy(plans = plans, players = registeredPlayers(id, plans))
+    val plans = detail.openingPlans.updated(detail.openingPlans.indexWhere(_.teamId == next.teamId), corrected)
+    detail.copy(openingPlans = plans, players = registeredPlayers(id, plans))
 
   private def draft(detail: DetailedMatch, previous: MatchPlan, next: MatchPlan): DetailedMatch =
     val others = detail.pending.filterNot(_.teamId == next.teamId)
-    val pending = if next.lineup == previous.lineup && next.tactic == previous.tactic then others else others :+ next
+    val unchanged = next.tactic == previous.tactic &&
+      next.lineup.starters.toSet == previous.lineup.starters.toSet &&
+      next.lineup.substitutes.toSet == previous.lineup.substitutes.toSet
+    val pending = if unchanged then others else others :+ next
     detail.copy(pending = pending)

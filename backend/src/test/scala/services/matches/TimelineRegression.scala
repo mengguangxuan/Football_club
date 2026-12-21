@@ -16,13 +16,14 @@ object TimelineRegression:
     assert(frame.asJson.asObject.get.keys.toSet == Set("clock", "ball", "ballHeight", "players"))
     val facts: Vector[TimelineFact] = Vector(
       Foul(team, athlete, None), CardShown(athlete, CardColor.Yellow),
-      Goal(team, Some(GoalCredit.OwnGoalBy(athlete))), PlanApplied(team, 0),
+      Goal(team, Some(GoalCredit.OwnGoalBy(athlete))), MatchPlan(team, None, services.system.SmokeData.tactic, Lineup(Vector.empty, Vector.empty)),
       Substitution(team, Vector(athlete), Vector.empty), HalfTime, FullTime)
     facts.foreach { fact =>
       assert(fact.asJson.asObject.exists(_.keys.toList == List(fact.productPrefix)))
     }
     val timeline = facts.map(fact => Timed(clock, fact))
     assert(timeline.asJson.as[Vector[Timed[TimelineFact]]] == Right(timeline))
+    assert(Json.obj("PlanApplied" -> Json.obj()).as[TimelineFact].isLeft)
     assert(Json.obj("Carry" -> Json.obj()).as[TimelineFact].isLeft)
     assert(Json.obj("Unknown" -> Json.obj()).as[TimelineFact].isLeft)
     assert(Json.obj("Shot" -> Json.Null).as[TimelineFact].isLeft)

@@ -27,7 +27,7 @@ final case class ChangeMatchPlanMessage(
   private[matches] def play(ctx: Context): Check[Match] =
     for
       detail <- EitherT.fromEither[IO](FixtureRules.current(ctx.fixture))
-      previous <- EitherT.fromOption[IO](detail.plans.findLast(_.teamId == teamId),
+      previous <- EitherT.fromOption[IO](detail.currentPlan(teamId),
         CareerError.InvalidInput("Team does not play in this match"))
       roster <- ctx.matchSquad(teamId, detail)
       _ <- EitherT.cond[IO](roster.coach == previous.coach && roster.coach.exists(_.control == CoachControl.Player), (),

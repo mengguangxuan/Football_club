@@ -10,7 +10,7 @@ import services.system.SmokeData.*
 
 object ManagerProtocolTest:
   def main(args: Array[String]): Unit =
-    val plan = MatchPlan(home, None, MatchClock(0, 0), tactic, a.lineup.copy(starters = a.lineup.starters.reverse))
+    val plan = MatchPlan(home, None, tactic, a.lineup.copy(starters = a.lineup.starters.reverse))
     assert(LineupRules.registration(Vector(plan, plan.copy(teamId = away))).isLeft)
     assert(LineupRules.registration(Vector(plan)).contains(homeRoster.map(_.id).toSet))
     assert(roster(plan) == homeRoster.map(_.id))
@@ -41,6 +41,25 @@ object ManagerProtocolTest:
     assert(!before.asJson.asObject.get.keys.exists(_.startsWith("substitutions")))
     assert(before.dismissed == Set(substitute) && before.appearances.size == 2)
     assert(decode[DetailedMatch](before.asJson.noSpaces).contains(before))
+    assert(!plan.asJson.asObject.get.contains("effectiveAt"))
+    assert(before.asJson.mapObject(_.add("plans", Vector(plan).asJson)).as[DetailedMatch].isLeft)
+    val fixtureData = Match(fixture, season, home, away, kickoff, MatchState.Scheduled)
+    val opening = LineupRules.start(fixtureData, Vector(plan), homeRoster).state.asInstanceOf[MatchState.Playing].detail
+    val playing = opening.copy(phase = ManagerPhase.FirstHalf)
+    val registered = homeRoster.map(_.id).toSet
+    val rosterAt = services.squad.objects.apiTypes.SquadAt(None, registered, registered)
+    val reordered = LineupRules.change(fixtureData, playing, plan, tactic, a.lineup, rosterAt).toOption.get
+    assert(reordered.state == MatchState.Playing(playing))
+    val ten = a.lineup.copy(starters = a.lineup.starters.dropRight(1))
+    val red = playing.copy(players = playing.players.map(p =>
+      if p.athleteId == homeRoster(10).id then p.copy(status = LineupStatus.Dismissed) else p))
+    val reducedPlan = plan.copy(lineup = ten)
+    assert(LineupRules.change(fixtureData, red, plan, tactic, ten, rosterAt).isRight)
+    val confirmed = red.copy(events = Vector(Timed(MatchClock(100, 1), reducedPlan)))
+    assert(confirmed.currentPlan(home).contains(reducedPlan) && confirmed.currentPlan(away).isEmpty)
+    assert(LineupRules.change(fixtureData, confirmed, reducedPlan, revised, ten, rosterAt).isRight)
+    val refill = ten.copy(starters = ten.starters :+ LineupAssignment("s10", substitute), substitutes = Vector.empty)
+    assert(LineupRules.change(fixtureData, confirmed, reducedPlan, revised, refill, rosterAt).isLeft)
     val finalDetail = before.copy(phase = ManagerPhase.FullTime)
     val invalid: MatchState = MatchState.Finished(MatchResult(1, 0), Some(finalDetail))
     assert(invalid.asJson.as[MatchState].isLeft)

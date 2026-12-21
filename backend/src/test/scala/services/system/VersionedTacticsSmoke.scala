@@ -36,12 +36,12 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       playing <- ok(AdvanceMatchMessage(write(opened, "play"), world.value, fixture, Some(20000)))
       saved <- ok(SaveTacticMessage(write(playing, "second"), actor, home, second))
       unchanged <- current
-      _ <- IO(assert(unchanged.plans.head.tactic == first && unchanged.pending.isEmpty))
+      _ <- IO(assert(unchanged.currentPlan(home).exists(_.tactic == first) && unchanged.pending.isEmpty))
       draft <- ok(ChangeMatchPlanMessage(write(saved, "draft"), world.value, fixture, home, a.copy(tacticVersion = 2)))
       stopped <- ok(AdvanceMatchMessage(write(draft, "pause"), world.value, fixture))
       waiting <- current
       _ <- IO(assert(waiting.phase == ManagerPhase.FirstHalf && waiting.windowId.isDefined &&
-        waiting.plans.size == 2 && waiting.pending.map(_.tactic) == Vector(second)))
+        waiting.currentPlan(home).exists(_.tactic == first) && waiting.pending.map(_.tactic) == Vector(second)))
       confirm = AdvanceMatchMessage(write(stopped, "confirm"), world.value, fixture,
         targetMs = Some(waiting.clock.matchTimeMs + 20000), confirmWindow = waiting.windowId, recordPlayback = Some(true))
       rollback <- db.runTransaction(c => confirm.plan(c).map(_.flatMap(_ =>
@@ -55,12 +55,12 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       frames <- ok(GetMatchPlaybackMessage(world, fixture, stopped.revision, confirmed.revision))
       _ <- IO(assert(frames.head.clock.matchTimeMs == waiting.clock.matchTimeMs))
       applied <- current
-      effective = applied.plans.last.effectiveAt
+      effective = applied.events.collectFirst { case Timed(clock, _: MatchPlan) => clock }.get
       _ <- IO {
         assert(confirmed == again && applied.pending.isEmpty && applied.substitutions(home) == 0)
-        assert(applied.plans.last.tactic == second && effective == waiting.clock)
+        assert(applied.currentPlan(home).exists(_.tactic == second) && effective == waiting.clock.copy(sequence = waiting.clock.sequence + 1))
         assert(applied.clock.matchTimeMs > waiting.clock.matchTimeMs)
-        assert(applied.events.count(_.fact.isInstanceOf[PlanApplied]) == 1)
+        assert(applied.events.count(_.fact.isInstanceOf[MatchPlan]) == 1)
         assert(!applied.events.exists(_.fact.isInstanceOf[Substitution]))
       }
       half <- ok(AdvanceMatchMessage(write(confirmed, "half"), world.value, fixture))
@@ -72,7 +72,7 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       latest <- ok(ResolveRevisionMessage(world))
       report <- ok(GetMatchReportMessage(latest, fixture))
       _ <- IO {
-        assert(full.plans.filter(_.teamId == home).map(_.tactic) == Vector(first, second))
+        assert(full.openingPlans.exists(p => p.teamId == home && p.tactic == first) && full.currentPlan(home).exists(_.tactic == second))
         assert(full.phase == ManagerPhase.FullTime && full.substitutions(home) == 0)
         assert(report.players.size == 22 && full.players.count(_.enteredMs.isDefined) == 22)
         println(s"GRF tactics confirmed at ${waiting.clock.matchTimeMs} ms, no substitutions, historical plans retained")

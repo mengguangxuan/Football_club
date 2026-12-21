@@ -68,12 +68,15 @@ object ManagerMatchSmoke extends IOApp.Simple:
         assert(duplicate == atHalf && half.phase == ManagerPhase.HalfTime)
         assert(half.events.last.fact == HalfTime)
         assert(half.players.size == 24 && half.substitutions(away) == 0)
-        assert(half.plans.last.effectiveAt == restart.clock && half.plans.last.teamId == home)
+        assert(half.events.exists {
+          case Timed(clock, plan: MatchPlan) => clock.matchTimeMs == restart.clock.matchTimeMs && plan.teamId == home
+          case _ => false
+        })
       }
       _ <- reject("getmatchreport", GetMatchReportMessage(world, fixture), 409)
       pending <- draft(atHalf, "draft", a.copy(lineup = changedLineup))
       waiting <- current
-      _ <- IO(assert(waiting.pending.size == 1 && waiting.substitutions(home) == 0 && waiting.plans.size == 3))
+      _ <- IO(assert(waiting.pending.size == 1 && waiting.substitutions(home) == 0 && waiting.events.count(_.fact.isInstanceOf[MatchPlan]) == 1))
       resume = AdvanceMatchMessage(write(pending, "resume"), world.value, fixture, Some(3000000), confirmWindow = Some(window))
       _ <- reject("advancematch", resume.copy(confirmWindow = Some(window + 1)), 400)
       resumed <- advance(resume)

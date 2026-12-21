@@ -33,10 +33,10 @@ trait MatchWrite extends TimelineWrite:
         case MatchState.Scheduled => throw new IllegalStateException("Match command left the fixture scheduled")
       _ <- EitherT.liftF(MatchVersionTable.append(c, at.worldId, step.at.revision, Vector(updated)))
       reactions <- updated.state match
-        case MatchState.Finished(_, Some(_)) =>
+        case MatchState.Finished(_, Some(detail)) =>
           for
             _ <- EitherT(ApplyMatchFatigueMessage(step, matchId).plan(c))
-            events <- EitherT(ReviewMatchParticipationMessage(step, updated).plan(c))
+            events <- EitherT(ReviewMatchParticipationMessage(step, detail.openingPlans.flatMap(_.coach)).plan(c))
           yield events
         case _ => EitherT.rightT[IO, CareerError](Vector.empty[CareerEvent])
     yield event +: reactions

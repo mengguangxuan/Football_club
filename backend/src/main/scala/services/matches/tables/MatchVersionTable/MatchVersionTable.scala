@@ -84,8 +84,9 @@ private[matches] object MatchVersionTable:
   private val recentSql = """
     SELECT m.match_id, json_extract(m.payload,'$.state.Finished.detail.players'),
       (SELECT json_extract(plan.value,'$.coach')
-       FROM json_each(m.payload,'$.state.Finished.detail.plans') plan
-       WHERE json_extract(plan.value,'$.teamId')=? LIMIT 1)
+       FROM json_each(m.payload,'$.state.Finished.detail.openingPlans') plan
+       WHERE json_extract(plan.value,'$.teamId')=? LIMIT 1),
+      json_type(m.payload,'$.state.Finished.detail.openingPlans')
     """ + visibleSql + """
     AND state='Finished' AND (home=? OR away=?) ORDER BY kickoff_sec DESC, kickoff_nano DESC, match_id LIMIT ?
     """
@@ -101,9 +102,12 @@ private[matches] object MatchVersionTable:
       stmt.setInt(6, if coach.isEmpty then 1 else -1)
       Using.resource(stmt.executeQuery()) { rows =>
         val recent = Vector.newBuilder[(MatchId, Vector[Player])]
-        def sameAppointment = coach.forall { active =>
-          Option(rows.getString(3)).exists(raw => decode[CoachAppointment](raw).fold(throw _, identity) == active)
-        }
+        def sameAppointment: Boolean =
+          if rows.getString(4) != "array" then
+            throw io.circe.DecodingFailure(services.matches.objects.DetailedMatch.incompatible, Nil)
+          coach.forall { active =>
+            Option(rows.getString(3)).exists(raw => decode[CoachAppointment](raw).fold(throw _, identity) == active)
+          }
         while rows.next() && rows.getString(2) != null && sameAppointment do
           val players = decode[Vector[Player]](rows.getString(2)).fold(throw _, identity)
           recent += MatchId(rows.getString(1)) -> players.filter(_.teamId == team)

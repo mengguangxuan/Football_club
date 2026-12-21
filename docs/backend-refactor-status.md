@@ -1,5 +1,13 @@
 # 后端服务边界重构实施记录
 
+## 2026-12-21 战术历史与更衣室结算
+
+以 `569c6e5` 为起点。赛前修正更新 openingPlans 和报名名单。首次推进后，GRF 继续使用开场顺序映射球员索引，Python 用同一份开场输入校验快照身份。原生续跑游标还要计入射门等未公开的事件，不能用公开时间线长度替代。
+
+- DetailedMatch.currentPlan 读取该队最后一次确认的 MatchPlan，无变更时返回开场方案。草稿只保存在 pending。改阵与换人可发生在同一毫秒，各有事件序号。删除按下标关联两套历史记录的 PlanApplied。
+- ManagerMatchEngine 分开核验球员、事件和报告。连续改阵保留红牌锁定的空位。名单数组重新排序且人员、槽位、战术相同时不产生新草稿。
+- ReviewMatchParticipationMessage 只接收时间轴步骤与参赛教练任期，通过 GetRecentMatchPlayersMessage 读取出场历史。更衣室不再拆解 Match 的状态和战术记录。
+
 ## 2026-12-21 比赛推进、出场和终场报告
 
 以 `430ad4e` 为起点。AdvanceMatchMessage 在同一事务内直接处理续跑状态、坐标和正式报告。MatchWrite 根据比赛状态变化生成时间轴事件，追加比赛版本，调用 athlete 和 dressingroom 的结算消息。移除保存回调。GRF 仍由 C++ 判定规则及采集统计，Scala 按事件序号、时钟、球员索引、阵容变化和进球归属核验回执。新库只保存一份正式报告。

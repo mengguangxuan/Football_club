@@ -93,8 +93,8 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
         assert(registered.forall(p => p.playedSeconds == 0 && !p.started))
         assert(registered.exists(p => p.athleteId == homeRoster(10).id && p.status == LineupStatus.Substitute))
         assert(registered.exists(p => p.athleteId == substitute && p.status == LineupStatus.OnField("s10")))
-        assert(detail.events.isEmpty && detail.plans.size == 2 && detail.appearances.isEmpty)
-        assert(detail.substitutions(home) == 0 && detail.plans.head.lineup.substitutes == Vector(homeRoster(10).id))
+        assert(detail.events.isEmpty && detail.openingPlans.size == 2 && detail.appearances.isEmpty)
+        assert(detail.substitutions(home) == 0 && detail.openingPlans.head.lineup.substitutes == Vector(homeRoster(10).id))
       }
       restored <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
         ChangeMatchPlanMessage(write(corrected, "restore-start"), world.value, fixture, home, a))
