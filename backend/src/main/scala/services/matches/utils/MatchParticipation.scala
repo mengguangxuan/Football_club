@@ -31,6 +31,6 @@ private[matches] object MatchParticipation:
           case Some(slot) => LineupStatus.OnField(slot)
           case None if latest.substitutes.contains(athlete) => LineupStatus.Substitute
           case None => LineupStatus.Withdrawn
-        Player(id, team, athlete, starters.contains(athlete), totals.getOrElse(athlete, 0), status)
+        Player(id, team, athlete, starters.contains(athlete), totals.getOrElse(athlete, 0) * 1000, status)
       }
     }

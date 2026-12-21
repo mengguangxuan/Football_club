@@ -74,12 +74,16 @@ private[matches] object ManagerMatchEngine:
           val slot = side.slots.indexOf(p.squadIndex)
           val entered = p.entered >= 0
           val end = if p.left < 0 then status.matchTimeMs else p.left
+          require(p.entered >= -1 && p.left >= -1 && (entered || p.left == -1) && (!p.dismissed || entered))
+          require(p.fitness.isFinite && p.cards >= 0)
           require(p.playedMs == (if entered then end - p.entered else 0) && p.playedMs >= 0 && end <= status.matchTimeMs)
           require(entered == p.goals.isDefined && entered == p.shots.isDefined)
           require((slot >= 0) == (entered && !p.dismissed && (p.left < 0 || (finished && end == status.matchTimeMs))))
           val state = if slot >= 0 then LineupStatus.OnField(plan.tactic.formation.slots(slot).id)
+            else if p.dismissed then LineupStatus.Dismissed
             else if entered then LineupStatus.Withdrawn else LineupStatus.Substitute
-          Player(fixture.id, teams(i), ids(p.squadIndex), p.squadIndex < 11, p.playedMs / 1000, state)
+          Player(fixture.id, teams(i), ids(p.squadIndex), p.squadIndex < 11, p.playedMs, state,
+            Option.when(entered)(p.entered), Option.when(p.left >= 0)(p.left), Some(p.fitness), Some(p.cards))
         }
       }
       val dismissed = status.teams.zip(squads).flatMap { (side, ids) =>

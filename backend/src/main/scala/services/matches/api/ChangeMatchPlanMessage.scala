@@ -40,18 +40,9 @@ final case class ChangeMatchPlanMessage(
           change <- LineupRules.substitutions(matchId, detail, previous, next, correcting, used)
         yield
           val revised =
-            if correcting then
-              // Older clients may omit original starters when correcting the bench.
-              val selected = LineupRules.players(next.lineup).toSet
-              val bench = next.lineup.substitutes ++ LineupRules.players(previous.lineup).filterNot(selected.contains)
-              val corrected = next.copy(lineup = next.lineup.copy(substitutes = bench))
-              detail.copy(plans = detail.plans.updated(detail.plans.indexWhere(_.teamId == teamId), corrected),
-                appearances = Set.empty)
+            if correcting then LineupRules.correct(detail, previous, next)
             else if detail.manager.isDefined then
-              val progress = detail.manager.get
-              val others = progress.pending.filterNot(_.teamId == teamId)
-              val pending = if next.lineup == previous.lineup && next.tactic == previous.tactic then others else others :+ next
-              detail.copy(manager = Some(progress.copy(pending = pending)))
+              detail.copy(manager = detail.manager.map(LineupRules.draft(_, previous, next)))
             else
               val instructions = Timed(clock, PlanApplied(teamId, detail.plans.size))
               val events =

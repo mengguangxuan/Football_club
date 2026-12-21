@@ -3,29 +3,16 @@ package services.system
 import cats.syntax.all.*
 import cats.effect.{IO, IOApp}
 import services.career.api.{CreateVersionedCareerMessage, GetCareerMessage}
-import services.career.objects.{CareerError, CareerId, ImportedOpening}
+import services.career.objects.{CareerError, CareerId}
 import services.career.objects.apiTypes.WorldWrite
 import services.competition.api.{GetSeasonMessage, GetStandingsMessage}
-import services.competition.objects.{CompetitionSeason, PointsRule, Standing}
 import services.matches.api.{GetNextKickoffMessage, GetSeasonResultsMessage, GetTeamFixturesMessage, ResolveRegisteredMatchSummaryMessage}
-import services.matches.objects.{Match, MatchId, MatchState}
-import services.squad.objects.{SquadMembership, Team, TeamId}
+import services.matches.objects.MatchState
 import services.timeline.api.{AdvanceWorldMessage, ResolveRevisionMessage}
 import SmokeData.*
+import SeasonData.*
 
 object VersionedSeasonTest extends IOApp.Simple:
-  private val clubs = Vector.tabulate(20)(i => Team(TeamId(s"club$i"), s"Club $i"))
-  private val players = clubs.map(t => t.id -> roster(t.id))
-  private val league = setup.copy(teams = clubs, coaches = Vector.empty, appointments = Vector.empty,
-    athletes = players.flatMap(_._2),
-    squads = players.flatMap((team, squad) => squad.map(a => SquadMembership(a.id, team, start, None))))
-  private val rows = clubs.map(t => Standing(t.id, 37, 0, 37, 0, 0, 0, 37))
-  private val competition = CompetitionSeason(season, "League", start, kickoff.plusSeconds(3600),
-    clubs.map(_.id).toSet, PointsRule(3, 1, 0), Some(rows))
-  private val games = Vector.tabulate(10)(i =>
-    Match(MatchId(s"game$i"), season, clubs(i).id, clubs(i + 10).id, kickoff, MatchState.Scheduled))
-  private val opening = ImportedOpening("test", league, competition, games)
-
   def run: IO[Unit] = SmokeDatabase.empty { db =>
     val create = CreateVersionedCareerMessage(WorldWrite(world, -1, "create"), world.value, opening)
     val advance = AdvanceWorldMessage(WorldWrite(world, 0, "advance"), world.value, kickoff)

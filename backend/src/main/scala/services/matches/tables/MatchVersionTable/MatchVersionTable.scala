@@ -118,3 +118,15 @@ private[matches] object MatchVersionTable:
   private def readMatches(rows: java.sql.ResultSet): Vector[Match] =
     Iterator.continually(rows.next()).takeWhile(identity).map(_ =>
       decode[Match](rows.getString(1)).fold(throw _, identity)).toVector
+
+  private val settledSql = """
+    SELECT payload FROM match_versions WHERE world_id=? AND match_id=? AND revision=? AND state='Finished'
+    """
+  def settledAt(c: Connection, at: ReadAt, id: MatchId): IO[Option[Match]] = IO.blocking {
+    Using.resource(c.prepareStatement(settledSql)) { stmt =>
+      stmt.setString(1, at.worldId.value)
+      stmt.setString(2, id.value)
+      stmt.setLong(3, at.revision)
+      Using.resource(stmt.executeQuery())(rows => readMatches(rows).headOption)
+    }
+  }

@@ -7,6 +7,7 @@ enum LineupStatus:
   case OnField(slotId: String)
   case Substitute
   case Withdrawn
+  case Dismissed
 
 object LineupStatus:
   given Encoder[LineupStatus] = deriveEncoder

@@ -10,7 +10,7 @@ import services.athlete.objects.{AthleteId, Position}
 private[matches] object ManagerProtocol:
   type Event = (String, Int, Int, Int, Int, Int, Int)
   final case class Appearance(squadIndex: Int, entered: Int, left: Int, dismissed: Boolean,
-    playedMs: Int, goals: Option[Int], shots: Option[Int])
+    playedMs: Int, fitness: Double, cards: Int, goals: Option[Int], shots: Option[Int])
   final case class Side(slots: Vector[Int], used: Int, shots: Int, ownGoalsFor: Int,
     uncreditedGoals: Int, players: Vector[Appearance])
   final case class Status(phase: ManagerPhase, reason: String, windowId: Int, matchTimeMs: Int,

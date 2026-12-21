@@ -2,7 +2,7 @@ package services.matches.utils
 
 import services.career.objects.CareerError
 import services.career.objects.CareerError.*
-import services.matches.objects.{DetailedMatch, Lineup, LineupStatus, MatchClock, MatchId, MatchPlan, MatchSelection, Substitution, Tactic, TeamInstructions}
+import services.matches.objects.{DetailedMatch, ManagerProgress, Lineup, LineupStatus, MatchClock, MatchId, MatchPlan, MatchSelection, Substitution, Tactic, TeamInstructions}
 import services.athlete.objects.{AthleteId, Position}
 import services.squad.objects.TeamId
 import services.squad.objects.apiTypes.SquadAt
@@ -42,13 +42,26 @@ private[matches] object LineupRules:
       _ <- if detail.manager.isEmpty then Right(()) else managerFormation(next)
       _ <- requireThat(players(next.lineup).toSet.subsetOf(detail.participants.map(_.id).toSet), "Select from the registered match squad")
       registered = MatchParticipation.players(id, detail, team)
-      eligible = registered.filterNot(_.status == LineupStatus.Withdrawn).map(_.athleteId).toSet
+      eligible = registered.filterNot(p => p.status == LineupStatus.Withdrawn || p.status == LineupStatus.Dismissed).map(_.athleteId).toSet
       _ <- requireThat(players(next.lineup).toSet.subsetOf(eligible), "Departed players may not return")
       oldStarters = previous.lineup.starters.map(_.athleteId).filter(eligible)
       newStarters = next.lineup.starters.map(_.athleteId)
       outgoing = oldStarters.filterNot(newStarters.contains)
       incoming = newStarters.filterNot(oldStarters.contains)
       _ <- requireThat(correcting || !next.lineup.substitutes.exists(outgoing.contains), "Substituted players may not return to the bench")
-      _ <- requireThat(incoming.forall(player => registered.exists(p => p.athleteId == player && p.status == LineupStatus.Substitute && p.playedSeconds == 0)), "Substituted players may not return")
+      _ <- requireThat(incoming.forall(player => registered.exists(p => p.athleteId == player && p.status == LineupStatus.Substitute && p.enteredMs.isEmpty && p.playedMs == 0)), "Substituted players may not return")
       _ <- requireThat(correcting || used + incoming.size <= 5, "Substitution limit exceeded")
     yield Substitution(team, outgoing, incoming)
+
+  /** A pre-match correction keeps every registered player, including omitted bench entries. */
+  def correct(detail: DetailedMatch, previous: MatchPlan, next: MatchPlan): DetailedMatch =
+    val selected = players(next.lineup).toSet
+    val bench = next.lineup.substitutes ++ players(previous.lineup).filterNot(selected)
+    val corrected = next.copy(lineup = next.lineup.copy(substitutes = bench))
+    detail.copy(plans = detail.plans.updated(detail.plans.indexWhere(_.teamId == next.teamId), corrected),
+      appearances = Set.empty)
+
+  def draft(progress: ManagerProgress, previous: MatchPlan, next: MatchPlan): ManagerProgress =
+    val others = progress.pending.filterNot(_.teamId == next.teamId)
+    val pending = if next.lineup == previous.lineup && next.tactic == previous.tactic then others else others :+ next
+    progress.copy(pending = pending)

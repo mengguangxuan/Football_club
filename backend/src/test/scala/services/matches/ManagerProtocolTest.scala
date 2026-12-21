@@ -14,6 +14,14 @@ object ManagerProtocolTest:
     assert(roster(plan) == homeRoster.map(_.id))
     assert(LineupRules.managerFormation(plan).isRight)
     assert(LineupRules.managerFormation(plan.copy(lineup = a.lineup.copy(starters = a.lineup.starters.tail))).isLeft)
+    val player = Player(fixture, home, substitute, false, 1234, LineupStatus.Dismissed,
+      Some(10001), Some(11235), Some(0.8), Some(2))
+    assert(player.playedSeconds == 1 && player.asJson.as[Player].contains(player))
+    val legacy = player.asJson.mapObject(_.remove("playedMs").remove("enteredMs").remove("leftMs")
+      .remove("fitness").remove("cards")).as[Player]
+    assert(legacy.exists(p => p.playedMs == 1000 && p.enteredMs.isEmpty && p.fitness.isEmpty))
+    val zero = player.copy(playedMs = 0, leftMs = player.enteredMs)
+    assert(zero.asJson.as[Player].exists(p => p.enteredMs.isDefined && p.playedMs == 0))
     val before = ManagerProgress.initial
     assert(decode[ManagerProgress](before.asJson.noSpaces).contains(before))
     assert(decode[ManagerPhase]("\"extra\"").isLeft)

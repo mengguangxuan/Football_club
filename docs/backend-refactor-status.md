@@ -1,10 +1,12 @@
 # 后端服务边界重构实施记录
 
-截至 2026-12-21，已按[重构方案](backend-service-refactor.md)实现 B0、B1 的核心流程、B2 的球员、球队、转会与换帅和 B3 的赛季开局与简略结算。**没有批准任何跨服务共享 Table 方法。** 现有服务的事务行为已修复。新存储仍在独立库中验证，未切换 HTTP 或前端，未迁移旧存档。
+截至 2026-12-21，已按[重构方案](backend-service-refactor.md)实现 B0、B1 的核心流程、B2 的球员、球队、转会与换帅和 B3 的赛季开局、简略结算与 GRF 无回放详赛。**没有批准任何跨服务共享 Table 方法。** 现有服务的事务行为已修复。新存储仍在独立库中验证，未切换 HTTP 或前端，未迁移旧存档。
+
+**2026-12-21 B3 经理模式详赛**　独立库已能从开球推进到原生 FullTime，使用原有 Python 适配器和 C++ 经理模式构建。Scala 按队内编号绑定报名身份，保留出场毫秒、入退场时刻、罚下、原生体能和牌数。快照、正式报告与单场版本分开存储。旧库的 HTTP 接口仍照常运行。内部开赛命令接收可信调用方准备的双方阵容，尚未接入电脑选人和自定义宽度、纵深。
 
 **2026-12-21 B2 类型归属与换帅**　[球员类型](../backend/src/main/scala/services/athlete/objects/athlete) 的 9 个定义及 GRF 能力编解码测试迁入 athlete。球员资料、位置、能力、体能、伤停由 athlete 维护，球队、管理层、教练、任职和球员归属由 squad 维护。新旧开局共用球员与阵容校验规则。SquadRules 和 GetSquadAtMessage 已移除 CareerState 参数，边界清单从 49 项降到 47 项。旧查询仍需传入归属、任职和球员集合，新库只用读版本、球队 ID 和生效时间查询。
 
-**2026-12-21 B3 赛季与简略结算**　独立库已支持导入赛季、按球队读取赛程、推进到开球、简略结算和按版本计算积分。比赛侧的赛程准备、赛程规则和简略比分计算已去掉对 CareerState 的依赖，边界清单从 52 项降到 49 项。详赛和默认 HTTP 入口仍使用旧库。
+**2026-12-21 B3 赛季与简略结算**　独立库已支持导入赛季、按球队读取赛程、推进到开球、简略结算和按版本计算积分。比赛侧的赛程准备、赛程规则和简略比分计算已去掉对 CareerState 的依赖，边界清单从 52 项降到 49 项。当时详赛和默认 HTTP 入口仍使用旧库。
 
 **2026-12-21 战术 T1**　独立库新增 matches 私有 tactic_versions，开局每队有一个默认战术。按读版本查询、同队追加、操作重试、并发竞争、故障回滚与跨存档隔离见 [VersionedTacticTest](../backend/src/test/scala/services/system/VersionedTacticTest.scala)。TacticRules、LineupRules 和 PrepareTacticsMessage 已移除对 CareerState 的依赖。HTTP、训练和正式比赛尚未切换新库，详见[战术接入方案](grf-tactics-implementation-plan.md)。
 
@@ -26,10 +28,13 @@
 6. [matches](../backend/src/main/scala/services/matches/api) 按比赛和提交版本追加单场 JSON，查询时先确定每场最后可见版本。赛程查询使用左闭右开区间，积分查询只提取终场比分。简略结算按开球时的可用阵容和能力计算，写入 Finished、事件和回执，不生成出场或详细报告。
 7. [timeline.AdvanceWorldMessage](../backend/src/main/scala/services/timeline/api/AdvanceWorldMessage.scala) 允许到达最早未结算开球时刻。同期开球的场次全部处理后才能越过该时刻。当前只处理比赛阻塞，训练与球员行动留待 B4。
 8. [AppointRegisteredCoachMessage](../backend/src/main/scala/services/squad/api/AppointRegisteredCoachMessage.scala) 验证存档归属、比赛状态、球队和教练的当前及未来任职。同一瞬间替换刚开始的任期时追加撤销版本，其他情况下关闭旧任期。相同教练和控制方式的重复任命会被拒绝，原操作重试仍返回原回执。通过 [VersionedCoachTest](../backend/src/test/scala/services/system/VersionedCoachTest.scala) 验证历史查询、回滚、战术权限和伤停截止时刻。
+9. [StartRegisteredMatchMessage](../backend/src/main/scala/services/matches/api/StartRegisteredMatchMessage.scala) 在同一读版本核对比赛、任职、可用阵容和球队战术，冻结报名球员。[ChangeRegisteredMatchPlanMessage](../backend/src/main/scala/services/matches/api/ChangeRegisteredMatchPlanMessage.scala) 只允许调整玩家执教的球队。赛前修正保留全体报名，开球后草稿在 GRF 确认窗口后生效。
+10. [AdvanceRegisteredMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceRegisteredMatchMessage.scala) 将单场版本、续跑快照或终场报告、体能变化和时间轴回执放在同一事务。[ApplyMatchFatigueMessage](../backend/src/main/scala/services/athlete/api/ApplyMatchFatigueMessage.scala) 仅接收写入步骤和比赛 ID，回查当次结算的实际出场，按首发 12、替补登场 7、未登场 0 扣减生涯体能。按球员和比赛登记来源防重。场上体能由 GRF 单独管理。
+11. [VersionedManagerSmoke](../backend/src/test/scala/services/system/VersionedManagerSmoke.scala) 用独立临时库和真实 GRF 子进程验证赛前修正、草稿撤销、普通死球、中场、过期窗口、终场后注入失败再重试、历史版本、积分、换人及转会限制。测试库不建回放表。
 
 ## 复测
 
-从 `backend/` 使用 JDK 21 和 sbt。最后两条涉及完整比赛的命令需按 [GRF 实施记录](grf-manager-status.md) 配置 WSL 和经理模式引擎。开局核对命令还需要已生成的 `target/manager-opening.json`，会读取完整开局。其他单项测试无需该文件。
+从 `backend/` 使用 JDK 21 和 sbt。最后三条涉及完整比赛的命令需按 [GRF 实施记录](grf-manager-status.md) 配置 WSL 和经理模式引擎。开局核对命令还需要已生成的 `target/manager-opening.json`，会读取完整开局。其他单项测试无需该文件。
 
 ```powershell
 sbt compile
@@ -48,6 +53,7 @@ sbt "Test / runMain services.system.VersionedTacticTest"
 sbt "Test / runMain services.system.LegacyTacticFormatTest"
 sbt "Test / runMain services.system.VersionedSeasonTest"
 sbt "Test / runMain services.system.VersionedOpeningCheck target/manager-opening.json"
+sbt "Test / runMain services.system.VersionedManagerSmoke"
 sbt "Test / runMain services.system.FootballBackendSmoke"
 sbt "Test / runMain services.system.ManagerMatchSmoke"
 Set-Location ../frontend
@@ -58,5 +64,5 @@ npm run build
 
 ## 下一批工作
 
-- B3 继续迁移 GRF 详赛、阵容调整、续跑快照、独立报告和赛后体能，联验比赛期间禁转会。新库目前只支持开局批量建赛程，追加赛季和单场排期仍待迁移。旧版独立测试库的四列 match_versions 没有升级脚本，本轮验证使用新建临时库。
+- B3 继续按战术方案 T2/T3 验证原生指令、确认与恢复，补齐电脑阵容来源、统计契约及坐标回放。新库目前只支持开局批量建赛程，追加赛季和单场排期仍待迁移。旧版独立测试库的四列 match_versions 没有升级脚本，本轮验证使用新建临时库。
 - B4 接入训练、球员行动和关系变化，补齐业务日历调度。B5 完成工作台查询替换、权限与旧档提示后再切换默认入口。禁止向同一场比赛双写两种存档。
