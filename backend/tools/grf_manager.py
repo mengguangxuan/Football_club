@@ -12,6 +12,7 @@ from gfootball_engine import e_PlayerRole, e_Team
 
 LEVEL = "gfootball.scenarios.manager_match"
 VERSION = 1
+PROTOCOL = 2
 BUILD = Path(gfootball_engine.__file__).with_name("manager-build-id").read_text().strip()
 
 
@@ -36,6 +37,8 @@ def position(slot):
 
 
 def create(start, traces):
+    if start.get("protocol") != PROTOCOL:
+        raise ValueError("incompatible manager protocol")
     key = identity(start)
     scenario = types.ModuleType(LEVEL)
 
@@ -50,7 +53,8 @@ def create(start, traces):
             for slot in team["formation"]:
                 builder.AddPlayer(**position(slot))
         settings.set_squads(start["teams"][0]["squad"], start["teams"][1]["squad"],
-                            key, start.get("statistics", True))
+                            key, start.get("statistics", True),
+                            start["teams"][0]["tactics"], start["teams"][1]["tactics"])
 
     scenario.build_scenario = configure
     sys.modules[LEVEL] = scenario
@@ -90,15 +94,19 @@ def advance(request, traces):
         if saved:
             game.set_state(base64.b64decode(saved["state"], validate=True))
         state = native.manager_status(False)
+        if state.get("protocol") != PROTOCOL:
+            raise ValueError("incompatible GRF manager build")
         frames = []
         interval = request.get("sampleMs", 0)
         if type(interval) is not int or (interval != 0 and interval < 1000):
             raise ValueError("invalid sampling interval")
         if interval and not saved:
             frames.append(frame(native, state))
+        confirmed = None
         if "windowId" in request:
             changes = [change_request(change) for change in request["changes"]]
             state = native.resume_manager(request["windowId"], changes)
+            confirmed = state["confirmedMs"]
             if interval:
                 frames.append(frame(native, state))
         elif request.get("changes"):
@@ -124,7 +132,7 @@ def advance(request, traces):
         elif start.get("statistics", True):
             report = native.manager_report()
         return dict(status=state, events=events, frames=frames, snapshot=snapshot,
-                    report=report, build=BUILD)
+                    report=report, build=BUILD, confirmedMs=confirmed)
     finally:
         game.close()
 

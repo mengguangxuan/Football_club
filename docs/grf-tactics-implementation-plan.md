@@ -2,7 +2,11 @@
 
 2026-12-21 · 基线 `8dec9ba` · 以下为目标方案，进度见下。依据[原生战术审计](grf-tactics-audit.md)、[比赛服务精简方案](scala-matches-simplification-audit.md)和[后端实施记录](backend-refactor-status.md)。
 
-**T1 已实施，停在原生接入之前。** 19 个战术对象收敛至 5 个。独立版本库已接入默认战术、授权保存、指定版本与球队列表查询。为与尚在使用的 HTTP 存档入口区分，新库写命令命名为 SaveRegisteredTacticMessage。旧 SaveTacticMessage 仍随原库使用，未双写。GetRegisteredCoachMessage 单独查任职。T0 现有审计对照仍需扩展，T2、T3 尚未实施。当前比赛只接受默认球队参数，前端仅编辑基准坐标。启动旧存档遇到不兼容战术时 getworld 返回 409。
+**2026-12-21 T1 至 T3 已在独立库贯通。** 19 个战术类型收敛至 5 个。登记、查询、开赛和调整通过版本化 API 完成。经理模式使用协议 2，旧非经理入口仅接受默认指令。恢复必须匹配构建、原生快照格式与开场指纹。默认 HTTP 仍在旧库。构建与环境变量见[经理模式实施记录](grf-manager-status.md)。
+
+- [原生测试](../backend/tools/test_grf_manager.py) 在预备阶段检查两队不同的输入，核对 0 和 1、错误字段、越界、重复提交、恢复、换边与客队中场调整。同一死球快照分别空确认、重发相同槽位、重发原指令，后续 180000 毫秒内的状态、事件和 5000 毫秒采样坐标一致。
+- 固定种子 42，在比赛 1800 毫秒、主队控球时读取 C++ 球队 AI 针对十名外场球员的目标坐标。防守宽度从 0 到 1 时，客队目标横向跨度从 26.12 增至 35.41。进攻纵深从 0 到 1 时，主队目标纵向跨度从 11.78 增至 13.65。此对照只说明这组固定输入下的站位响应。诊断字段仅在原生测试请求中读取，不进入正式统计或回放。
+- [VersionedTacticsSmoke](../backend/src/test/scala/services/system/VersionedTacticsSmoke.scala) 开场主队使用 0.62、0.43，客队使用默认值。在 258480 毫秒的死球确认第 2 版，防守宽度改为 0.85。确认后注入失败再重试，只记一次生效，无换人。终场后保存第 3 版，仍能查到本场的第 1、2 版。以下示例时间和参数用于说明设计。
 
 **第一批验收一场能从开球带入战术、在死球调整、读档后继续执行、终场可回查的比赛。** Scala 管理战术版本、执教权限和本场生效记录。GRF 根据阵型、位置角色及球队指令决定球员行为。先接通防守宽度和进攻纵深，保留引擎原有的比分、时间和控球自适应逻辑。本批只改接入所需的协议、初始化和状态读写，不改 AI 决策算法。
 
@@ -57,7 +61,7 @@ object TeamInstructions:
 4. 开局由 [CreateVersionedCareerMessage](../backend/src/main/scala/services/career/api/CreateVersionedCareerMessage.scala) 在球队建立后调用 PrepareTacticsMessage。用同一个版本 0 的 WriteStep，内部消息不另开事务、不另发回执。默认阵型与参数由后端给出，每队有稳定且互不冲突的初始 ID。旧 StartImportedCareerMessage 接收的前端战术不能直接作为新库默认配置。
 5. 训练按所选版本调用 GetTacticMessage 核对槽 ID，保存训练时的引用。比赛服务保存本场冻结方案和版本。timeline 记录提交顺序，比赛内部用原生毫秒和事件顺序。所有跨服务操作通过公开消息的 plan(connection)，不传 CareerState、CareerChange 或全局补丁，不读其他服务表。
 
-**与 B3 的关系。** 版本库目前没有正式比赛写入路径。可先独立验证战术存取和真实 GRF 协议。端到端接入要与 B3 的赛季、赛程、MatchVersionTable 及比赛 API 一起验收。单场版本、快照、报告和坐标回放沿用[比赛存储方案](scala-matches-simplification-audit.md#33-存储只拆有独立生命周期的数据)。不为战术另建一条整场写入通道，也不向旧世界快照双写。
+**与 B3 的关系。** 当前版本库已有正式比赛写入路径。端到端接入要与 B3 的赛季、赛程、MatchVersionTable 及比赛 API 一起验收。单场版本、快照、报告和坐标回放沿用[比赛存储方案](scala-matches-simplification-audit.md#33-存储只拆有独立生命周期的数据)。不为战术另建一条整场写入通道，也不向旧世界快照双写。
 
 ## 3. 开球、调整和恢复共用一个协议
 
@@ -93,7 +97,7 @@ object TeamInstructions:
 
 **处理原值重发。** [审计实验](grf-tactics-audit.md#四同一快照对照)中两组死球样本重发默认值产生额外轨迹差异。[ApplyTactics](../backend/tools/grf/manager.cpp#L43) 会立即刷新 AI。发送端只发变更字段，原生端对相同规范化值跳过重复刷新。还要检查 [Resume](../backend/tools/grf/manager.cpp#L244) 对 c.supplied 无条件调用 ApplyLineup 的行为，避免纯参数调整顺带重置动态站位。中场恢复、罚下锁槽和真实换人仍须执行。用同快照分别隔离空确认、相同槽位、原值重发、纯换人和纯指令五种操作。
 
-[LineupRules](../backend/src/main/scala/services/matches/utils/LineupRules.scala#L38) 移除旧指令必须完全相等的限制，替换为新字段和名单校验。C++ 先验证双方，再执行调整。建议在经理回执中返回两队实际采用的用户参数和确认窗口的比赛毫秒，供 Scala 与目标方案对账。区分确认时刻和继续推进后的停止时刻。只在确认成功后写入正式 MatchPlan、PlanApplied；仅真实进出场产生 Substitution。纯战术变更不得改变出场区间或名额。
+[LineupRules](../backend/src/main/scala/services/matches/utils/LineupRules.scala#L38) 移除旧指令必须完全相等的限制，替换为新字段和名单校验。C++ 先验证双方，再执行调整。经理回执已返回两队实际采用的用户参数和确认窗口的比赛毫秒，供 Scala 与目标方案对账。区分确认时刻和继续推进后的停止时刻。只在确认成功后写入正式 MatchPlan、PlanApplied；仅真实进出场产生 Substitution。纯战术变更不得改变出场区间或名额。
 
 非法或过期确认保留原窗口和快照。推进途中发生红牌导致草稿失效时保留实际判罚和新窗口，提示重选。原生失败、回执不一致或数据库写入失败时不提交本次变化。重试使用相同操作 ID，已成功则直接返回原回执。
 

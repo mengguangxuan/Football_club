@@ -1,5 +1,7 @@
 # GRF 经理模式实施记录
 
+2026-12-21　经理模式协议升至 2，快照字节布局仍为 1。需要重新构建。旧构建和旧快照留在原目录，用原程序继续。新构建支持开场分别设置两队的防守宽度和进攻纵深，在死球与中场按差异调整。Scala 校验 C++ 回执中的实际参数与确认毫秒。详见[战术接入方案](grf-tactics-implementation-plan.md)。
+
 2026-12-20　[实施计划](grf-refactor-implementation-plan.md)的第一场无回放比赛已从开球跑到终场。普通死球与中场各换一人，24 人出场。终场后移除两张回放表，仍可读取详细赛果和个人进球、射门、出场时间。
 
 ## 当前入口
@@ -24,24 +26,26 @@
 
 ```bash
 unset PYTHONPATH
-GRF_DEPENDENCY_PYTHON="$HOME/touchline-grf/venv/bin/python" bash tools/build_grf_linux.sh "$HOME/touchline-grf-manager"
+GRF_DEPENDENCY_PYTHON="$HOME/touchline-grf/venv/bin/python" bash tools/build_grf_linux.sh "$HOME/touchline-grf-tactics"
 cd tools
-py="$HOME/touchline-grf-manager/venv/bin/python"
-"$py" -B -m unittest -fv test_grf_match $(printf 'test_grf_manager.ManagerTest.test_%s ' attributes invalid snapshot_guard restart interval restore switches full_match)
+py="$HOME/touchline-grf-tactics/venv/bin/python"
+"$py" -B -m unittest -fv test_grf_manager test_grf_match
 ```
 
-构建先运行 [C++ 规则测试](../backend/tools/grf/tests/rules.cpp)。原生接入测试共 12 项，含原流程 4 项。对照组覆盖重启和中场后的跨进程续跑、连续模拟、不同采样频率、统计与回放开关。此轮 WSL 构建标识为 `14e39068e4ee2817025732e9f1feaee9cefddf8ce08397ba3a69379633e6c6e3`，会随工具链或源文件改变。
+构建先运行 [C++ 规则测试](../backend/tools/grf/tests/rules.cpp)。原生接入测试共 16 项，含原流程 4 项。对照组覆盖重启和中场后的跨进程续跑、连续模拟、不同采样频率、统计与回放开关。此轮 WSL 构建标识为 `f9b59de02a2103c4ba168b2390f20a0171f60721b82fb47db13b15f7f8106bae`，会随工具链或源文件改变。
 
 回到 Windows 的 `backend/`，将用户名换成本机 WSL 用户。各项测试可独立运行。未安装 sbt 命令时可用[交接文档](handoff.md)中的启动器替换。
 
 ```powershell
 $env:FOOTBALL_GRF_WSL_DISTRO = 'Ubuntu-24.04'
-$env:FOOTBALL_GRF_PYTHON = '/home/<WSL 用户>/touchline-grf-manager/venv/bin/python'
+$env:FOOTBALL_GRF_PYTHON = '/home/<WSL 用户>/touchline-grf-tactics/venv/bin/python'
 $env:FOOTBALL_DB_PATH = 'target/grf-test-career.sqlite3'
 sbt compile
 sbt "Test / runMain services.athlete.AttributeRegression"
 sbt "Test / runMain services.matches.ManagerProtocolTest"
 sbt "Test / runMain services.matches.ManagerReportTableTest"
+sbt "Test / runMain services.system.VersionedTacticsSmoke"
+sbt "Test / runMain services.system.VersionedManagerSmoke"
 sbt "Test / runMain services.system.ManagerMatchSmoke"
 sbt "Test / runMain services.system.FootballBackendSmoke"
 Set-Location ../frontend
@@ -55,6 +59,6 @@ npm run build
 
 ## 后续工作
 
-1. P0–P6 仍有边界用例待补，包括门将罚下后重排、压哨判罚、传球飞行中与掌握有利期间的精确续跑对照、旧档提示和性能基线。原生接口可调防守宽度和进攻纵深。Scala 当前只接入有球阵型与位置角色，拒绝不支持的临场指令修改。
+1. P0–P6 仍有边界用例待补，包括门将罚下后重排、压哨判罚、传球飞行中与掌握有利期间的精确续跑对照、旧档提示和性能基线。旧非经理入口仍限制使用默认球队指令。
 2. P7 接入只含显示身份、时间和坐标的回放，按世界版本分段。比赛中心按阶段、草稿和窗口操作，补齐未采指标提示、导出与浏览器联调，再切换默认入口。当前 Scala 经理模式关闭回放。
 3. P8 继续按[实施计划](grf-refactor-implementation-plan.md)补齐传球、助攻、射正、空间和战术指标。当前报告支持比分、半场比分、乌龙送分、未归属进球、球员进球、射门和出场时间。不能从回放推测未采集的指标。

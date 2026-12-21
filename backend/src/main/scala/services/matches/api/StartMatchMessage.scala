@@ -29,8 +29,8 @@ final case class StartMatchMessage(
         homeRoster <- EitherT.liftF(GetSquadAtMessage(state.squads, state.appointments, state.athletes, fixture.home, state.at).plan(connection))
         awayRoster <- EitherT.liftF(GetSquadAtMessage(state.squads, state.appointments, state.athletes, fixture.away, state.at).plan(connection))
         clock = MatchClock(0, 0)
-        homePlan <- EitherT.fromEither[IO](LineupRules.validatePlan(state.tactics, fixture.home, clock, home, homeRoster))
-        awayPlan <- EitherT.fromEither[IO](LineupRules.validatePlan(state.tactics, fixture.away, clock, away, awayRoster))
+        homePlan <- EitherT.fromEither[IO](LineupRules.validatePlan(state.tactics, fixture.home, clock, home, homeRoster, manager = manager.contains(true)))
+        awayPlan <- EitherT.fromEither[IO](LineupRules.validatePlan(state.tactics, fixture.away, clock, away, awayRoster, manager = manager.contains(true)))
         _ <- EitherT.fromEither[IO](if manager.contains(true) then
           LineupRules.managerFormation(homePlan).flatMap(_ => LineupRules.managerFormation(awayPlan))
           else Right(()))

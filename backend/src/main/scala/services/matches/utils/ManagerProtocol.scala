@@ -8,15 +8,16 @@ import services.athlete.objects.{AthleteId, Position}
 
 /** Private transport for the native engine. Squad indices stay inside this adapter. */
 private[matches] object ManagerProtocol:
+  val protocolVersion = 2
   type Event = (String, Int, Int, Int, Int, Int, Int)
   final case class Appearance(squadIndex: Int, entered: Int, left: Int, dismissed: Boolean,
     playedMs: Int, fitness: Double, cards: Int, goals: Option[Int], shots: Option[Int])
   final case class Side(slots: Vector[Int], used: Int, shots: Int, ownGoalsFor: Int,
-    uncreditedGoals: Int, players: Vector[Appearance])
+    uncreditedGoals: Int, players: Vector[Appearance], tactics: TeamInstructions)
   final case class Status(phase: ManagerPhase, reason: String, windowId: Int, matchTimeMs: Int,
-    physicsTick: Int, score: Vector[Int], halfTime: Vector[Int], teams: Vector[Side])
+    physicsTick: Int, score: Vector[Int], halfTime: Vector[Int], teams: Vector[Side], protocol: Int)
   final case class Response(status: Status, build: String, events: Vector[Event], snapshot: Option[Json],
-    report: Option[Json])
+    report: Option[Json], confirmedMs: Option[Int])
   given Decoder[Appearance] = deriveDecoder
   given Decoder[Side] = deriveDecoder
   given Decoder[Status] = deriveDecoder
@@ -44,7 +45,33 @@ private[matches] object ManagerProtocol:
         "role" -> role(slot).asJson)
     }.asJson
 
+  /** Compare the values actually transmitted, ignoring Scala slot names and version numbers. */
+  def change(side: Int, ids: Vector[AthleteId], previous: MatchPlan, next: MatchPlan): Option[Json] =
+    val lineup = ordered(next)
+    val slots = lineup.map {
+      case None => -1
+      case Some(id) =>
+        val index = ids.indexOf(id)
+        require(index >= 0, "Unregistered player")
+        index
+    }
+    val shape = formation(next)
+    val formationChanged = shape != formation(previous)
+    val instructionsChanged = previous.tactic.instructions != next.tactic.instructions
+    Option.when(formationChanged || instructionsChanged || lineup != ordered(previous)) {
+      Json.obj("side" -> side.asJson, "slots" -> slots.asJson,
+        "formation" -> Option.when(formationChanged)(shape).asJson,
+        "tactics" -> Option.when(instructionsChanged)(next.tactic.instructions).asJson
+      ).dropNullValues
+    }
+
+  def verifyInstructions(actual: TeamInstructions, expected: TeamInstructions): Unit =
+    // GRF stores its user properties as single precision, serialized as decimal strings.
+    require(math.abs(actual.defenseWidth - expected.defenseWidth) <= 1e-6 &&
+      math.abs(actual.offenseDepth - expected.offenseDepth) <= 1e-6, "GRF tactic acknowledgement mismatch")
+
   def validate(status: Status, previous: ManagerProgress, events: Vector[Event], target: Int): Unit =
+    require(status.protocol == protocolVersion, "Incompatible GRF manager protocol")
     val ms = status.matchTimeMs
     require(ms >= previous.matchTimeMs && ms <= 5400000 && ms <= target + 1800)
     require(status.physicsTick >= previous.physicsTick && status.teams.size == 2)

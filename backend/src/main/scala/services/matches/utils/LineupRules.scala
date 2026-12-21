@@ -15,13 +15,13 @@ private[matches] object LineupRules:
     lineup.starters.map(_.athleteId) ++ lineup.substitutes
 
   private[matches] def validatePlan(tactics: Vector[Tactic], team: TeamId, clock: MatchClock, selection: MatchSelection,
-    roster: SquadAt, locked: Set[Int] = Set.empty): Either[CareerError, MatchPlan] =
+    roster: SquadAt, locked: Set[Int] = Set.empty, manager: Boolean = false): Either[CareerError, MatchPlan] =
     val lineup = selection.lineup
     val ids = players(lineup)
     for
       tactic <- tactics.find(t => t.id == selection.tacticId && t.version == selection.tacticVersion)
         .toRight(Missing("Tactic version not found"))
-      _ <- requireThat(tactic.instructions == TeamInstructions.default, "当前比赛引擎尚未接入自定义宽度和纵深。")
+      _ <- requireThat(manager || tactic.instructions == TeamInstructions.default, "自定义宽度和纵深需要 GRF 经理模式。")
       slots = lineup.starters.map(_.slotId)
       _ <- requireThat(slots.size == 11 - locked.size && slots.toSet == tactic.formation.slots.zipWithIndex.collect { case (s, i) if !locked(i) => s.id }.toSet, "Assign every formation slot exactly once")
       _ <- requireThat(ids.distinct.size == ids.size && lineup.substitutes.size <= 12, "Invalid or duplicate lineup entries")

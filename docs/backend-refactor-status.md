@@ -2,7 +2,9 @@
 
 截至 2026-12-21，已按[重构方案](backend-service-refactor.md)实现 B0、B1 的核心流程、B2 的球员、球队、转会与换帅和 B3 的赛季开局、简略结算与 GRF 无回放详赛。**没有批准任何跨服务共享 Table 方法。** 现有服务的事务行为已修复。新存储仍在独立库中验证，未切换 HTTP 或前端，未迁移旧存档。
 
-**2026-12-21 B3 经理模式详赛**　独立库已能从开球推进到原生 FullTime，使用原有 Python 适配器和 C++ 经理模式构建。Scala 按队内编号绑定报名身份，保留出场毫秒、入退场时刻、罚下、原生体能和牌数。快照、正式报告与单场版本分开存储。旧库的 HTTP 接口仍照常运行。内部开赛命令接收可信调用方准备的双方阵容，尚未接入电脑选人和自定义宽度、纵深。
+**2026-12-21 B3 战术 T2/T3**　[经理协议](../backend/src/main/scala/services/matches/utils/ManagerProtocol.scala) 使用协议 2。开场按双方冻结版本传入参数，调整只传变化的阵型或指令和必要槽位。C++ 在创建球队 AI 前初始化指令，确认时返回生效毫秒，Scala 核对回执并记录方案。重发原值不再刷新 AI，单独调整指令保留动态站位。升级与验证见[经理模式实施记录](grf-manager-status.md)。
+
+**2026-12-21 B3 经理模式详赛**　独立库已能从开球推进到原生 FullTime，使用原有 Python 适配器和 C++ 经理模式构建。Scala 按队内编号绑定报名身份，保留出场毫秒、入退场时刻、罚下、原生体能和牌数。快照、正式报告与单场版本分开存储。旧库的 HTTP 接口仍照常运行。内部开赛命令接收可信调用方准备的双方阵容，尚未接入电脑选人。
 
 **2026-12-21 B2 类型归属与换帅**　[球员类型](../backend/src/main/scala/services/athlete/objects/athlete) 的 9 个定义及 GRF 能力编解码测试迁入 athlete。球员资料、位置、能力、体能、伤停由 athlete 维护，球队、管理层、教练、任职和球员归属由 squad 维护。新旧开局共用球员与阵容校验规则。SquadRules 和 GetSquadAtMessage 已移除 CareerState 参数，边界清单从 49 项降到 47 项。旧查询仍需传入归属、任职和球员集合，新库只用读版本、球队 ID 和生效时间查询。
 
@@ -34,7 +36,7 @@
 
 ## 复测
 
-从 `backend/` 使用 JDK 21 和 sbt。最后三条涉及完整比赛的命令需按 [GRF 实施记录](grf-manager-status.md) 配置 WSL 和经理模式引擎。开局核对命令还需要已生成的 `target/manager-opening.json`，会读取完整开局。其他单项测试无需该文件。
+从 `backend/` 使用 JDK 21 和 sbt。最后四条涉及完整比赛的命令需按 [GRF 实施记录](grf-manager-status.md) 配置 WSL 和经理模式引擎。开局核对命令还需要已生成的 `target/manager-opening.json`，会读取完整开局。其他单项测试无需该文件。
 
 ```powershell
 sbt compile
@@ -53,6 +55,7 @@ sbt "Test / runMain services.system.VersionedTacticTest"
 sbt "Test / runMain services.system.LegacyTacticFormatTest"
 sbt "Test / runMain services.system.VersionedSeasonTest"
 sbt "Test / runMain services.system.VersionedOpeningCheck target/manager-opening.json"
+sbt "Test / runMain services.system.VersionedTacticsSmoke"
 sbt "Test / runMain services.system.VersionedManagerSmoke"
 sbt "Test / runMain services.system.FootballBackendSmoke"
 sbt "Test / runMain services.system.ManagerMatchSmoke"
@@ -64,5 +67,5 @@ npm run build
 
 ## 下一批工作
 
-- B3 继续按战术方案 T2/T3 验证原生指令、确认与恢复，补齐电脑阵容来源、统计契约及坐标回放。新库目前只支持开局批量建赛程，追加赛季和单场排期仍待迁移。旧版独立测试库的四列 match_versions 没有升级脚本，本轮验证使用新建临时库。
+- B3 继续补齐电脑阵容来源、统计契约及坐标回放。新库目前只支持开局批量建赛程，追加赛季和单场排期仍待迁移。旧版独立测试库的四列 match_versions 没有升级脚本，本轮验证使用新建临时库。
 - B4 接入训练、球员行动和关系变化，补齐业务日历调度。B5 完成工作台查询替换、权限与旧档提示后再切换默认入口。禁止向同一场比赛双写两种存档。

@@ -27,18 +27,18 @@ private[matches] object ManagerMatchEngine:
       val initial = teams.map(team => detail.plans.find(_.teamId == team).get)
       val squads = initial.map(roster)
       val frozen = detail.participants.map(a => a.id -> a.attributes).toMap
-      val start = Json.obj("world" -> world.value.asJson, "match" -> fixture.id.value.asJson,
+      val start = Json.obj("protocol" -> protocolVersion.asJson, "world" -> world.value.asJson, "match" -> fixture.id.value.asJson,
         "seed" -> ((seed ^ fixture.id.value.hashCode.toLong) & 0x7fffffffL).toInt.asJson,
         "teams" -> initial.zip(squads).map { (plan, ids) =>
           Json.obj("team" -> plan.teamId.asJson, "roster" -> ids.asJson, "formation" -> formation(plan),
-            "squad" -> ids.map(frozen).asJson)
+            "tactics" -> plan.tactic.instructions.asJson, "squad" -> ids.map(frozen).asJson)
         }.asJson, "statistics" -> true.asJson)
       val snapshot = saved.map(s => parse(new String(Base64.getDecoder.decode(s), UTF_8)).fold(throw _, identity))
       val applied = before.pending.filter(_ => confirm.isDefined).map(_.copy(effectiveAt = detail.clock))
-      val changes = applied.map { plan =>
+      val changes = applied.flatMap { plan =>
         val side = teams.indexOf(plan.teamId)
-        val slots = ordered(plan).map(_.fold(-1)(id => squads(side).indexOf(id)))
-        Json.obj("side" -> side.asJson, "slots" -> slots.asJson, "formation" -> formation(plan))
+        val previous = detail.plans.findLast(_.teamId == plan.teamId).get
+        change(side, squads(side), previous, plan)
       }
       val request = Json.obj("start" -> start, "snapshot" -> snapshot.asJson, "targetMs" -> target.asJson,
         "stopAtRestart" -> (stop || (confirm.isEmpty && before.pending.nonEmpty)).asJson,
@@ -46,6 +46,7 @@ private[matches] object ManagerMatchEngine:
       val response = decode[Response](GrfMatchEngine.invoke("grf_manager.py", request)).fold(throw _, identity)
       val status = response.status
       validate(status, before, response.events, target)
+      require(response.confirmedMs == confirm.map(_ => before.matchTimeMs), "GRF window time mismatch")
       val finished = status.phase == ManagerPhase.FullTime
       require(response.build.nonEmpty && before.build.forall(_ == response.build))
       require(response.snapshot.isDefined != finished && response.report.isDefined == finished)
@@ -56,6 +57,7 @@ private[matches] object ManagerMatchEngine:
       val plans = detail.plans ++ applied
       val players = status.teams.zipWithIndex.flatMap { (side, i) =>
         val plan = plans.findLast(_.teamId == teams(i)).get
+        verifyInstructions(side.tactics, plan.tactic.instructions)
         val ids = squads(i)
         val prior = if i == 0 then detail.substitutionsHome else detail.substitutionsAway
         val substitutions = response.events.filter(e => e._2 == i && e._1 == "In")
@@ -139,7 +141,7 @@ private[matches] object ManagerMatchEngine:
       CareerError.InvalidState("GRF 未确认本次推进，比赛进度已保留。")
     })
 
-  private def clock(ms: Int, sequence: Int) = MatchClock(ms / 60000, sequence, Some(ms / 1000 % 60))
+  private def clock(ms: Int, sequence: Int) = MatchClock(ms / 60000, sequence, Some(ms / 1000 % 60), Some(ms % 1000))
 
   private def timeline(events: Vector[Event], fixture: Match, detail: DetailedMatch,
       squads: Vector[Vector[AthleteId]], applied: Vector[MatchPlan]): Vector[Timed[TimelineFact]] =

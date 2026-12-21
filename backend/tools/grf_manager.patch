@@ -35,7 +35,7 @@ index be55622..f33622f 100644
 +    manager::require(!scenario_config.ManagerMode(), "use advance_manager");
      ContextHolder c(this);
      PyThreadState* _save = NULL;
-@@ -60,4 +63,48 @@ class GameEnv_Python : public GameEnv {
+@@ -60,4 +63,51 @@ class GameEnv_Python : public GameEnv {
    }
 
 +  bp::dict manager_status(bool diagnostic) {
@@ -60,9 +60,12 @@ index be55622..f33622f 100644
 +  bp::dict resume_manager(int window, bp::list changes) {
 +    ContextHolder c(this);
 +    Match* m = GetGameTask()->GetMatch();
++    const int confirmed = m->GetMatchTime_ms();
 +    manager::Resume(m, window, changes);
 +    ManagerTick();
-+    return manager::Status(m);
++    auto result = manager::Status(m);
++    result["confirmedMs"] = confirmed;
++    return result;
 +  }
 +
 +  bp::dict manager_report() {
@@ -213,10 +216,11 @@ diff --git a/third_party/gfootball_engine/src/main.hpp b/third_party/gfootball_e
 index ebc951f..af0aab9 100755
 --- a/third_party/gfootball_engine/src/main.hpp
 +++ b/third_party/gfootball_engine/src/main.hpp
-@@ -103,4 +103,8 @@ class GameConfig {
+@@ -103,4 +103,9 @@ class GameConfig {
  struct ScenarioConfig {
   public:
 +  std::vector<std::vector<float>> squads[2];
++  float defenseWidth[2]{}, offenseDepth[2]{};
 +  bool ManagerMode() const { return !squads[0].empty(); }
 +  bool collectStats = true;
 +  std::string rosterKey;
@@ -412,7 +416,16 @@ diff --git a/third_party/gfootball_engine/src/onthepitch/team.cpp b/third_party/
 index a954fac..4a50a28 100755
 --- a/third_party/gfootball_engine/src/onthepitch/team.cpp
 +++ b/third_party/gfootball_engine/src/onthepitch/team.cpp
-@@ -61,8 +61,6 @@ void Team::Exit() {
+@@ -36,3 +36,8 @@
+   match->GetDynamicNode()->AddNode(teamNode);
+
++  if (GetScenarioConfig().ManagerMode()) {
++    const auto& cfg = GetScenarioConfig();
++    ApplyTactics(cfg.defenseWidth[id], cfg.offenseDepth[id], false);
++  }
++
+   teamController = new TeamAIController(this);
+@@ -61,8 +66,6 @@ void Team::Exit() {
 
    humanGamers.clear();
 -  for (unsigned int i = 0; i < players.size(); i++) {
@@ -502,7 +515,7 @@ index 1e615bd..6b22e19 100755
 +    void ApplyLineup(const manager::Lineup& next, int count, bool interval);
 +    void ProcessLineup(EnvState* state);
 +    void RefreshSelection();
-+    void ApplyTactics(float width, float depth);
++    void ApplyTactics(float width, float depth, bool refresh = true);
 
      void InitPlayers(boost::intrusive_ptr<Node> fullbodyNode,
 @@ -149,5 +158,7 @@ class Team {

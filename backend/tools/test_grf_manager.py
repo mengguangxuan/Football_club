@@ -24,8 +24,8 @@ def fixture(seed=42, bench=2):
     for side, n in enumerate((11 + bench, 11)):
         squad = [{key: round(.55 + side * .04 + i * .01 + k * .002, 3)
                   for k, key in reversed(list(enumerate(keys)))} for i in range(n)]
-        teams.append(dict(formation=formation, squad=squad))
-    return dict(seed=seed, match="test", teams=teams)
+        teams.append(dict(formation=formation, squad=squad, tactics=dict(defenseWidth=.70, offenseDepth=.34)))
+    return dict(protocol=worker.PROTOCOL, seed=seed, match="test", teams=teams)
 
 
 class ManagerTest(unittest.TestCase):
@@ -62,6 +62,97 @@ class ManagerTest(unittest.TestCase):
                 self.game(start)
         with self.assertRaises(ValueError):
             json.loads('{"x":1,"x":2}', object_pairs_hook=worker.unique_object)
+
+    def assert_tactics(self, status, side, width, depth):
+        actual = status["teams"][side]["tactics"]
+        self.assertAlmostEqual(actual["defenseWidth"], width, delta=1e-6)
+        self.assertAlmostEqual(actual["offenseDepth"], depth, delta=1e-6)
+
+    def test_opening_tactics(self):
+        start = fixture()
+        start["teams"][0]["tactics"] = dict(defenseWidth=0, offenseDepth=.83)
+        start["teams"][1]["tactics"] = dict(defenseWidth=.1234567, offenseDepth=1)
+        native = self.game(start)._env
+        status = native.manager_status(False)
+        self.assertEqual(status["physicsTick"], 0)
+        self.assert_tactics(status, 0, 0, .83)
+        self.assert_tactics(status, 1, .1234567, 1)
+        for bad in (True, -1e-10, 1.00000001, "0.75"):
+            start["teams"][1]["tactics"]["offenseDepth"] = bad
+            with self.assertRaises((ValueError, RuntimeError, TypeError)):
+                self.game(start)
+        for bad in (dict(defenseWidth=.5), dict(defenseWidth=.5, offenseDepth=.3, extra=.1)):
+            start["teams"][1]["tactics"] = bad
+            with self.assertRaises((ValueError, RuntimeError, TypeError)):
+                self.game(start)
+
+    def test_target_spans(self):
+        # Seed 42 starts in open play with the home side in possession at 1800 ms.
+        # The diagnostic reads AI targets, excluding keepers and dead balls.
+        def span(side, axis, width, depth):
+            start = fixture(42)
+            start["teams"][side]["tactics"] = dict(defenseWidth=width, offenseDepth=depth)
+            native = self.game(start)._env
+            native.advance_manager(1800, False)
+            state = native.manager_status(True)
+            self.assertEqual(native.get_info().ball_owned_team, 0)
+            points = [p["target"] for p in state["teams"][side]["players"] if "target" in p]
+            self.assertEqual(len(points), 10)
+            values = [point[axis] for point in points]
+            self.assertLess(max(map(abs, values)), (52.5, 34)[axis])
+            return max(values) - min(values)
+
+        self.assertGreater(span(1, 1, 1, .34), span(1, 1, 0, .34))
+        self.assertGreater(span(0, 0, .70, 1), span(0, 0, .70, 0))
+
+    def test_tactic_delta(self):
+        start = fixture()
+        pause = worker.advance(dict(start=start, targetMs=5400000, stopAtRestart=True), self.path)
+        status = pause["status"]
+        self.assertEqual(status["reason"], "Restart")
+        slots = list(range(11))
+        unchanged = dict(side=0, slots=slots, tactics=start["teams"][0]["tactics"])
+        def resume(changes):
+            return worker.advance(dict(start=start, snapshot=pause["snapshot"], changes=changes,
+                targetMs=status["matchTimeMs"] + 180000, windowId=status["windowId"], sampleMs=5000), self.path)
+        empty = resume([])
+        for change in (dict(side=0, slots=slots), unchanged):
+            result = resume([change])
+            for field in ("status", "frames", "events"):
+                self.assertEqual(result[field], empty[field])
+        sub = resume([dict(side=0, slots=slots[:-1] + [11])])
+        self.assertEqual(sub["status"]["teams"][0]["used"], 1)
+        self.assert_tactics(sub["status"], 0, .70, .34)
+        for width, depth in ((0, .34), (.70, 1)):
+            changed = resume([dict(side=0, slots=slots, tactics=dict(defenseWidth=width, offenseDepth=depth))])
+            self.assertEqual(changed["confirmedMs"], status["matchTimeMs"])
+            self.assertEqual(changed["status"]["teams"][0]["used"], 0)
+            self.assert_tactics(changed["status"], 0, width, depth)
+            self.assert_tactics(changed["status"], 1, .70, .34)
+            self.assertNotEqual(changed["frames"], empty["frames"])
+        with self.assertRaises((ValueError, RuntimeError)):
+            resume([dict(side=0, slots=slots, tactics=dict(defenseWidth=1, offenseDepth=.34)),
+                    dict(side=1, slots=slots, tactics=dict(defenseWidth=.3, offenseDepth=1.00000001))])
+        start["teams"][0]["tactics"]["defenseWidth"] = .2
+        with self.assertRaises(ValueError):
+            resume([])
+
+    def test_away_tactics(self):
+        start = fixture()
+        start["teams"][0]["tactics"] = dict(defenseWidth=.8, offenseDepth=.6)
+        start["teams"][1]["tactics"] = dict(defenseWidth=.3, offenseDepth=.9)
+        half = self.run_worker(dict(start=start, targetMs=5400000))
+        self.assert_tactics(half["status"], 0, .8, .6)
+        self.assert_tactics(half["status"], 1, .3, .9)
+        changes = [dict(side=1, slots=list(range(11)), tactics=dict(defenseWidth=.3, offenseDepth=.2))]
+        second = self.run_worker(dict(start=start, targetMs=3100000, snapshot=half["snapshot"],
+                                      windowId=half["status"]["windowId"], changes=changes))
+        self.assertEqual(second["confirmedMs"], 2700000)
+        restored = self.run_worker(dict(start=start, targetMs=3200000, snapshot=second["snapshot"]))
+        for state in (second, restored):
+            self.assert_tactics(state["status"], 0, .8, .6)
+            self.assert_tactics(state["status"], 1, .3, .2)
+            self.assertEqual(state["status"]["teams"][1]["used"], 0)
 
     def test_interval(self):
         native = self.game(fixture())._env
