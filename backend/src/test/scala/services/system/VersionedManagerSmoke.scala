@@ -97,14 +97,14 @@ object VersionedManagerSmoke extends IOApp.Simple:
       stoppedAt <- read
       restart <- ok(GetMatchMessage(stoppedAt, fixture))
       waiting = restart.state.asInstanceOf[MatchState.Playing].detail
-      _ <- IO(assert(waiting.phase == ManagerPhase.FirstHalf && waiting.substitutionsHome == 0 &&
+      _ <- IO(assert(waiting.phase == ManagerPhase.FirstHalf && waiting.substitutions(home) == 0 &&
         waiting.pending.size == 1 && waiting.windowId.isDefined))
       half <- ok(AdvanceMatchMessage(write(stopped, "half"), world.value, fixture, confirmWindow = waiting.windowId))
       halfAt <- read
       paused <- ok(GetMatchMessage(halfAt, fixture))
       detail = paused.state.asInstanceOf[MatchState.Playing].detail
       window = detail.windowId.get
-      _ <- IO(assert(detail.phase == ManagerPhase.HalfTime && detail.pending.isEmpty && detail.substitutionsHome == 1))
+      _ <- IO(assert(detail.phase == ManagerPhase.HalfTime && detail.pending.isEmpty && detail.substitutions(home) == 1))
       _ <- reject(draft(half, "reentry", initial))
       pending <- ok(draft(half, "replace", second))
       finish = AdvanceMatchMessage(write(pending, "finish"), world.value, fixture, confirmWindow = Some(window))
@@ -133,7 +133,7 @@ object VersionedManagerSmoke extends IOApp.Simple:
         assert(saved == again && saved.events == Vector(CareerEvent.MatchFinished(fixture)))
         assert(original.state.asInstanceOf[MatchState.Playing].detail.phase == ManagerPhase.PreMatch)
         assert(full.participants.toSet == registered.toSet && past.toSet == registered.toSet)
-        assert(full.substitutionsHome == 2 && full.plans.size == 4)
+        assert(full.substitutions(home) == 2 && full.plans.size == 4)
         assert(players.find(_.athleteId == extra.id).exists(p => p.enteredMs.contains(waiting.clock.matchTimeMs)
           && p.playedMs == 5400000 - waiting.clock.matchTimeMs && p.fitness.isDefined && p.cards.isDefined))
         assert(players.find(_.athleteId == substitute).exists(p => p.enteredMs.contains(2700000) && p.playedMs == 2700000))

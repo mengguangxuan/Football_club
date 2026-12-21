@@ -14,7 +14,17 @@ private[matches] object ManagerProtocol:
     given Decoder[Continuation] = deriveDecoder
     given Encoder[Continuation] = deriveEncoder
 
-  type Event = (String, Int, Int, Int, Int, Int, Int)
+  enum EventKind:
+    case In, Out, Goal, OwnGoal, Shot, Foul, Yellow, Red, HalfTime, FullTime
+
+  final case class Event(kind: EventKind, side: Int, actor: Int, other: Int, ms: Int, tick: Int, sequence: Int):
+    def boundary: Boolean = kind == EventKind.HalfTime || kind == EventKind.FullTime
+    def goal: Boolean = kind == EventKind.Goal || kind == EventKind.OwnGoal
+
+  given Decoder[EventKind] = Decoder.decodeString.emap(name =>
+    EventKind.values.find(_.toString == name).toRight("Unknown GRF event " + name))
+  given Decoder[Event] = Decoder[(EventKind, Int, Int, Int, Int, Int, Int)].map(Event.apply.tupled)
+
   final case class Appearance(squadIndex: Int, entered: Int, left: Int, dismissed: Boolean,
     playedMs: Int, fitness: Double, cards: Int, goals: Option[Int], shots: Option[Int])
   final case class Side(slots: Vector[Int], used: Int, shots: Int, ownGoalsFor: Int,
@@ -127,13 +137,26 @@ private[matches] object ManagerProtocol:
       case ManagerPhase.HalfTime => require(ms == 2700000 && status.score == status.halfTime)
       case ManagerPhase.FullTime => require(ms == 5400000 && previous.phase.ordinal >= ManagerPhase.HalfTime.ordinal)
     val boundary = status.phase == ManagerPhase.HalfTime || status.phase == ManagerPhase.FullTime
-    val phases = events.filter(e => e._1 == "HalfTime" || e._1 == "FullTime")
+    val phases = events.filter(_.boundary)
     if boundary then
       require(status.reason == status.phase.wire && phases.size == 1 && phases.head == events.last)
-      require(events.last._1 == status.reason && events.last._5 == ms && events.last._6 == status.physicsTick)
+      require(events.last.kind.toString == status.reason && events.last.ms == ms && events.last.tick == status.physicsTick)
     else
       require(phases.isEmpty && (status.reason == "Restart" || (status.reason == "TargetReached" && ms >= target)))
-    events.zipWithIndex.foreach { case ((_, _, _, _, time, tick, sequence), i) =>
-      require(sequence == nextEvent + i && time >= previous.clock.matchTimeMs && time <= ms)
-      require(tick >= priorTick && tick <= status.physicsTick)
+    validateEvents(events, status, previous.clock.matchTimeMs, priorTick, nextEvent)
+
+  def validateEvents(events: Vector[Event], status: Status, fromMs: Int, priorTick: Int, nextEvent: Int): Unit =
+    var lastMs = fromMs
+    var lastTick = priorTick
+    events.zipWithIndex.foreach { (event, i) =>
+      require(event.sequence == nextEvent + i && event.ms >= lastMs && event.ms <= status.matchTimeMs)
+      require(event.tick >= lastTick && event.tick <= status.physicsTick)
+      lastMs = event.ms
+      lastTick = event.tick
+      if event.boundary then require(event.side == -1 && event.actor == -1 && event.other == -1)
+      else
+        require(status.teams.indices.contains(event.side))
+        val actorSide = if event.kind == EventKind.OwnGoal then 1 - event.side else event.side
+        require((event.goal && event.actor == -1) || status.teams(actorSide).players.indices.contains(event.actor))
+        require(event.other == -1 || status.teams(1 - event.side).players.indices.contains(event.other))
     }

@@ -2,6 +2,8 @@
 
 审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](grf-refactor-implementation-plan.md)。下文清单描述审计基线及目标。
 
+**2026-12-21 比赛事实与报告**　以 `430ad4e` 为起点。删除重复保存的主客队换人次数、犯规坐标、原生报告列、MatchWrite.Change 和延迟写入回调。TimelineFact 的编解码与联合类型放在一起。保留独立的进球、换人、判罚和阶段事实。GRF 事件在协议边界解码为带字段名的私有记录，射门用于核验报告。matches 主代码从 79 个文件降至 78 个，objects 从 39 个降至 38 个，api 仍为 23 个。文件数包含编解码文件，不能直接当作领域类型数。旧库限制见[后端说明](scala-backend.md)。
+
 **2026-12-21 退役旧写入路径**　以 `958debb` 为起点。HTTP 与内部调用共用时间轴。删除 SaveRegisteredTacticMessage、ValidateOpeningTacticsMessage、InstallOpeningFixturesMessage。战术保存统一为 SaveTacticMessage，开局排期由 PrepareFixturesMessage 校验步骤后写入。MatchWrite 只负责单场操作，移除两套上下文和身份分支。matches 主代码从 82 个文件降至 79 个，其中 api 23 个，objects 39 个。详见[实施记录](backend-refactor-status.md)。
 
 **2026-12-21 比赛写消息收敛**　以 `7c1b478` 为起点。删除独立库专用的开赛、改阵、推进和简略结算四条消息。HTTP 与独立库共用四条比赛消息、同一份 GRF 推进及持久化逻辑。matches 主代码从 85 个文件降至 82 个，objects 保持 39 个。两种事务的权限和赛后处理差异见[实施记录](backend-refactor-status.md)。

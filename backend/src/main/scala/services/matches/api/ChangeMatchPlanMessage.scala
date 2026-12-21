@@ -5,11 +5,11 @@ import cats.effect.IO
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
-import services.career.objects.{CareerError, CareerEvent}
+import services.career.objects.CareerError
 import services.career.objects.apiTypes.WorldWrite
 import services.matches.objects.*
 import services.timeline.objects.TimelineCommand
-import MatchWrite.{Change, Check, Context}
+import MatchWrite.{Check, Context}
 import services.matches.utils.{FixtureRules, LineupRules}
 import services.squad.objects.{CoachControl, TeamId}
 
@@ -24,7 +24,7 @@ final case class ChangeMatchPlanMessage(
   protected def operationKey = Json.obj("match" -> matchId.asJson,
     "team" -> teamId.asJson, "selection" -> selection.asJson)
 
-  private[matches] def play(ctx: Context): Check[Change] =
+  private[matches] def play(ctx: Context): Check[Match] =
     for
       detail <- EitherT.fromEither[IO](FixtureRules.current(ctx.fixture))
       previous <- EitherT.fromOption[IO](detail.plans.findLast(_.teamId == teamId),
@@ -34,7 +34,7 @@ final case class ChangeMatchPlanMessage(
         CareerError.InvalidState("The player does not manage this team"))
       tactic <- ctx.tactic(teamId, selection)
       revised <- EitherT.fromEither[IO](LineupRules.change(ctx.fixture, detail, previous, tactic, selection.lineup, roster))
-    yield Change(revised, CareerEvent.MatchChanged(matchId))
+    yield revised
 
 object ChangeMatchPlanMessage:
   given Encoder[ChangeMatchPlanMessage] = deriveEncoder

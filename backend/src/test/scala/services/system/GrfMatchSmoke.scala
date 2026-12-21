@@ -1,6 +1,7 @@
 package services.system
 
 import cats.effect.IO
+import io.circe.syntax.*
 import scala.util.Using
 import services.matches.objects.*
 import services.career.objects.CareerError
@@ -38,6 +39,9 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       finished <- send[AdvanceMatchMessage, WorldUpdate]("advancematch",
         AdvanceMatchMessage(write(changed, "second-half"), world.value, fixture, confirmWindow = Some(window)))
       result <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
+      initial <- read[Vector[Player]]("getmatchplayers", "matchId" -> fixture.asJson, "teamId" -> home.asJson,
+        "revision" -> opened.revision.asJson)
+      _ <- IO(assert(initial.nonEmpty && initial.forall(_.teamId == home) && initial.forall(_.playedMs == 0)))
       closedEngineState <- hasEngineState
       _ <- IO(assert(!closedEngineState, "A finished match needs no continuation state"))
     yield Played(finished, result, firstSnapshot)
@@ -90,7 +94,7 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
         assert(registered.exists(p => p.athleteId == homeRoster(10).id && p.status == LineupStatus.Substitute))
         assert(registered.exists(p => p.athleteId == substitute && p.status == LineupStatus.OnField("s10")))
         assert(detail.events.isEmpty && detail.plans.size == 2 && detail.appearances.isEmpty)
-        assert(detail.substitutionsHome == 0 && detail.plans.head.lineup.substitutes == Vector(homeRoster(10).id))
+        assert(detail.substitutions(home) == 0 && detail.plans.head.lineup.substitutes == Vector(homeRoster(10).id))
       }
       restored <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
         ChangeMatchPlanMessage(write(corrected, "restore-start"), world.value, fixture, home, a))
@@ -108,7 +112,7 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
         val on = atBreakPlayers.find(_.athleteId == substitute).get
         assert(off.started && off.status == LineupStatus.OnField("s10") && off.playedSeconds == 2700)
         assert(!on.started && on.status == LineupStatus.Substitute && on.playedSeconds == 0)
-        assert(!atBreak.appearances.exists(_.athleteId == substitute) && atBreak.substitutionsHome == 0 && atBreak.pending.size == 1)
+        assert(!atBreak.appearances.exists(_.athleteId == substitute) && atBreak.substitutions(home) == 0 && atBreak.pending.size == 1)
       }
     yield ()
 

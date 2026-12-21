@@ -47,7 +47,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       temporary <- draft(check, "preview", a.copy(lineup = changedLineup))
       cancelled <- draft(temporary, "cancel", a)
       noChange <- current
-      _ <- IO(assert(noChange.pending.isEmpty && noChange.substitutionsHome == 0))
+      _ <- IO(assert(noChange.pending.isEmpty && noChange.substitutions(home) == 0))
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(cancelled, "away-request"), world.value, fixture, away, b), 409)
       revised <- send[SaveTacticMessage, WorldUpdate]("savetactic",
         SaveTacticMessage(write(cancelled, "adjust"), world.value, home, SmokeData.revised))
@@ -57,7 +57,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO {
         assert(restart.phase == ManagerPhase.FirstHalf && restart.windowId.nonEmpty)
         assert(restart.restart.nonEmpty)
-        assert(restart.substitutionsAway == 0 && restart.pending.size == 1)
+        assert(restart.substitutions(away) == 0 && restart.pending.size == 1)
       }
       first = AdvanceMatchMessage(write(stopped, "half"), world.value, fixture, confirmWindow = restart.windowId)
       atHalf <- advance(first)
@@ -67,20 +67,20 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO {
         assert(duplicate == atHalf && half.phase == ManagerPhase.HalfTime)
         assert(half.events.last.fact == HalfTime)
-        assert(half.players.size == 24 && half.substitutionsAway == 0)
+        assert(half.players.size == 24 && half.substitutions(away) == 0)
         assert(half.plans.last.effectiveAt == restart.clock && half.plans.last.teamId == home)
       }
       _ <- reject("getmatchreport", GetMatchReportMessage(world, fixture), 409)
       pending <- draft(atHalf, "draft", a.copy(lineup = changedLineup))
       waiting <- current
-      _ <- IO(assert(waiting.pending.size == 1 && waiting.substitutionsHome == 0 && waiting.plans.size == 3))
+      _ <- IO(assert(waiting.pending.size == 1 && waiting.substitutions(home) == 0 && waiting.plans.size == 3))
       resume = AdvanceMatchMessage(write(pending, "resume"), world.value, fixture, Some(3000000), confirmWindow = Some(window))
       _ <- reject("advancematch", resume.copy(confirmWindow = Some(window + 1)), 400)
       resumed <- advance(resume)
       active <- current
       _ <- IO {
         assert(active.restart.isEmpty)
-        assert(active.substitutionsHome == 1 && active.pending.isEmpty)
+        assert(active.substitutions(home) == 1 && active.pending.isEmpty)
         assert(active.players.find(_.athleteId == substitute).exists(_.status == LineupStatus.OnField("s10")))
         assert(active.events.count(_.fact.isInstanceOf[Substitution]) == 1)
       }

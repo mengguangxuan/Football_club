@@ -5,11 +5,11 @@ import cats.effect.IO
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
-import services.career.objects.{CareerError, CareerEvent}
+import services.career.objects.CareerError
 import services.career.objects.apiTypes.WorldWrite
 import services.matches.objects.*
 import services.timeline.objects.TimelineCommand
-import MatchWrite.{Change, Check, Context}
+import MatchWrite.{Check, Context}
 import services.matches.utils.LineupRules
 import services.squad.objects.{CoachControl, TeamId}
 
@@ -23,7 +23,7 @@ final case class StartMatchMessage(
   protected def command = TimelineCommand.StartMatch
   protected def operationKey = Json.obj("match" -> matchId.asJson, "home" -> home.asJson, "away" -> away.asJson)
 
-  private[matches] def play(ctx: Context): Check[Change] =
+  private[matches] def play(ctx: Context): Check[Match] =
     def select(team: TeamId, selection: MatchSelection): Check[MatchPlan] =
       for
         squad <- ctx.squad(team)
@@ -40,7 +40,7 @@ final case class StartMatchMessage(
         CareerError.InvalidState("The player does not manage either team"))
       ids <- EitherT.fromEither[IO](LineupRules.registration(plans))
       participants <- ctx.athletes(ids)
-    yield Change(LineupRules.start(ctx.fixture, plans, participants), CareerEvent.MatchStarted(matchId))
+    yield LineupRules.start(ctx.fixture, plans, participants)
 
 object StartMatchMessage:
   given Encoder[StartMatchMessage] = deriveEncoder

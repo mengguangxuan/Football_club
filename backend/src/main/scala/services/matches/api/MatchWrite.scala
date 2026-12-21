@@ -14,34 +14,38 @@ import services.squad.api.{GetRegisteredCoachMessage, GetRegisteredSquadMessage}
 import services.squad.objects.TeamId
 import services.squad.objects.apiTypes.SquadAt
 import services.timeline.api.TimelineWrite
-import services.timeline.objects.{ReadAt, WriteStep}
+import services.timeline.objects.WriteStep
 
 trait MatchWrite extends TimelineWrite:
   import MatchWrite.*
   def matchId: MatchId
-  private[matches] def play(ctx: Context): Check[Change]
+  private[matches] def play(ctx: Context): Check[Match]
 
   final protected def execute(c: Connection, step: WriteStep, seed: Long): Check[Vector[CareerEvent]] =
     val at = step.base
     for
       fixture <- EitherT(GetMatchMessage(at, matchId).plan(c))
-      change <- play(Context(c, at, seed, fixture))
-      _ <- EitherT.liftF(MatchVersionTable.append(c, at.worldId, step.at.revision, Vector(change.fixture)))
-      _ <- EitherT.liftF(change.save(step.at.revision))
-      reactions <- change.fixture.state match
+      updated <- play(Context(c, step, seed, fixture))
+      event = updated.state match
+        case MatchState.Finished(_, _) => CareerEvent.MatchFinished(matchId)
+        case MatchState.Playing(_) if fixture.state == MatchState.Scheduled => CareerEvent.MatchStarted(matchId)
+        case MatchState.Playing(_) => CareerEvent.MatchChanged(matchId)
+        case MatchState.Scheduled => throw new IllegalStateException("Match command left the fixture scheduled")
+      _ <- EitherT.liftF(MatchVersionTable.append(c, at.worldId, step.at.revision, Vector(updated)))
+      reactions <- updated.state match
         case MatchState.Finished(_, Some(_)) =>
           for
             _ <- EitherT(ApplyMatchFatigueMessage(step, matchId).plan(c))
-            events <- EitherT(ReviewMatchParticipationMessage(step, change.fixture).plan(c))
+            events <- EitherT(ReviewMatchParticipationMessage(step, updated).plan(c))
           yield events
         case _ => EitherT.rightT[IO, CareerError](Vector.empty[CareerEvent])
-    yield change.event +: reactions
+    yield event +: reactions
 
 private[matches] object MatchWrite:
   type Check[A] = EitherT[IO, CareerError, A]
-  final case class Change(fixture: Match, event: CareerEvent, save: Long => IO[Unit] = _ => IO.unit)
 
-  final case class Context(c: Connection, at: ReadAt, seed: Long, fixture: Match):
+  final case class Context(c: Connection, step: WriteStep, seed: Long, fixture: Match):
+    private val at = step.base
     def kickoff: Check[Unit] =
       EitherT(MatchVersionTable.hasPlaying(c, at).map(FixtureRules.checkKickoff(at.instant, fixture, _)))
 

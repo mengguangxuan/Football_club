@@ -19,6 +19,7 @@ object MatchRoutes:
     APIRoute[ResolveMatchSummaryMessage, WorldUpdate],
     atRevision(APIRoute[GetTeamFixturesMessage, Vector[Match]]),
     atRevision(APIRoute[GetMatchMessage, Match]),
+    atRevision(APIRoute[GetMatchPlayersMessage, Vector[Player]]),
     APIRoute[GetMatchPlaybackMessage, Vector[MatchFrame]],
     atRevision(APIRoute[GetMatchReportMessage, MatchReport])
   )

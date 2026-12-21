@@ -52,7 +52,7 @@ private[system] object MatchReportSmoke:
             assert(detail.clock.minute == 90)
             assert(score == report.score)
             assert(detail.plans(2).tactic == tactic)
-            assert(detail.substitutionsHome == 1 && detail.substitutionsAway == 0)
+            assert(detail.substitutions(home) == 1 && detail.substitutions(away) == 0)
             assert(detail.appearances.map(_.athleteId).toSet == byPlayer.keySet)
             assert(detail.events.count(_.fact == HalfTime) == 1)
             assert(detail.events.last.fact == FullTime)

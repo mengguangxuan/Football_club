@@ -21,7 +21,7 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 服务默认监听 `127.0.0.1:8080`。可以用 `sbt "run 8081"` 改端口，用环境变量 `FOOTBALL_DB_PATH` 指定 SQLite 文件。默认使用 `data/football.sqlite3`。账号各自持有一个单人生涯存档。俱乐部目录在启动时从 `club-catalog.json` 导入 SQLite，包含五大联赛各四家俱乐部。
 
-**旧库提示**　启动时检测到 `football_world_frames` 中存在存档会停止启动并提示更换数据库。原库保留给旧版本读取。请将 `FOOTBALL_DB_PATH` 指向新文件，重新导入开局数据并注册。没有自动迁移。原先单独用于开发的版本库也建议使用新文件。
+**旧库提示**　启动时检测到 `football_world_frames` 中存在存档会停止启动并提示更换数据库。若旧报告表包含 `native_report` 列且已有数据，也会停止启动。空表自动移除该列。原库保留给旧版本读取。请将 `FOOTBALL_DB_PATH` 指向新文件，重新导入开局数据并注册。没有自动迁移。原先单独用于开发的版本库也建议使用新文件。
 
 ## 服务边界
 
@@ -80,11 +80,14 @@ sbt run
 | 球队战术、指定战术版本 | `GetTeamTacticsMessage`、`GetTacticMessage` |
 | 单场比赛和坐标回放 | `GetMatchMessage`、`GetMatchPlaybackMessage` |
 | 查询球队赛程和赛果 | `GetTeamFixturesMessage` |
+| 单场指定球队名单 | `GetMatchPlayersMessage` |
 | 单场赛后报告 | `GetMatchReportMessage` |
 
 旧的 `getworld`、`getworldattime` 和 `getworldhistory` 已移除。需要组合多项数据时先调用 `POST /api/resolverevision`，传入 `worldId`，可选 `revision` 或 `time` 其中一个。返回 `worldId`、`revision` 和 `instant`。分页查询 `getrevisionpage` 传入 `worldId`、`after`（首次为 -1）、`limit`（1–100）。后续页使用返回的 `nextAfter` 和固定的 `throughRevision`。
 
 球队、教练、赛季、训练、谈话、关系、战术、阵容、球员、积分、赛程、单场和报告查询均使用顶层 `worldId` 和可选 `revision`。省略版本时读取最新提交，指定不存在的版本返回 404。服务端解析时间和版本。按球队查询使用 `teamId`，查球员使用 `ids` 数组，查单个赛季用 `id`，查积分用 `seasonId`。球队赛程 `getteamfixtures` 还需 `from` 和 `until`，开球时间区间左闭右开。单场 `getmatch` 使用 `matchId`。
+
+`POST /api/getmatchplayers` 传入 `worldId`、`matchId`、`teamId` 和可选的 `revision`，返回当时的本队名单，含未上场替补。无详细名单返回 409，非参赛队返回 400。换人次数由本队非首发且有 `enteredMs` 的记录数确定。详赛 JSON 不再包含 `substitutionsHome`、`substitutionsAway`。犯规必须指定犯规者，受害者可缺省，移除坐标。
 
 赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。射正标记为 `notCollected`。未完赛、简略赛果、缺失报告和不兼容的旧报告返回 409。删除回放不影响正式报告查询。
 

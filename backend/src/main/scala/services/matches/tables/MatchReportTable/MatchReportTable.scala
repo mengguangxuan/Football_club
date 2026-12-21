@@ -1,7 +1,6 @@
 package services.matches.tables.MatchReportTable
 
 import cats.effect.IO
-import io.circe.Json
 import io.circe.parser.decode
 import io.circe.syntax.*
 import java.sql.Connection
@@ -12,20 +11,19 @@ import services.matches.objects.apiTypes.MatchReport
 
 private[matches] object MatchReportTable:
   private val insertSql = """
-    INSERT INTO football_match_reports(world_id, match_id, revision, build, rules_version, native_report, report)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO football_match_reports(world_id, match_id, revision, build, rules_version, report)
+    VALUES (?, ?, ?, ?, ?, ?)
     """
   private val readSql = "SELECT report, revision, build, rules_version FROM football_match_reports WHERE world_id = ? AND match_id = ? AND revision <= ?"
 
-  def insert(connection: Connection, world: CareerId, fixture: MatchId, native: Json, report: MatchReport): IO[Unit] = IO.blocking {
+  def insert(connection: Connection, world: CareerId, fixture: MatchId, report: MatchReport): IO[Unit] = IO.blocking {
     Using.resource(connection.prepareStatement(insertSql)) { statement =>
       statement.setString(1, world.value)
       statement.setString(2, fixture.value)
       statement.setLong(3, report.revision)
       statement.setString(4, report.build)
       statement.setInt(5, report.rulesVersion)
-      statement.setString(6, native.noSpaces)
-      statement.setString(7, report.asJson.noSpaces)
+      statement.setString(6, report.asJson.noSpaces)
       require(statement.executeUpdate() == 1)
     }
   }

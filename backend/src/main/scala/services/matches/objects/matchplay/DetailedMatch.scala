@@ -1,6 +1,7 @@
 package services.matches.objects
 
-import services.matches.objects.TimelineFactCodec.given
+import services.matches.objects.TimelineFact.given
+import services.squad.objects.TeamId
 
 import services.athlete.objects.{Athlete, AthleteId}
 import io.circe.{Decoder, Encoder}
@@ -13,13 +14,14 @@ final case class DetailedMatch(
   plans: Vector[MatchPlan],
   participants: Vector[Athlete],
   players: Vector[Player],
-  substitutionsHome: Int,
-  substitutionsAway: Int,
   events: Vector[Timed[TimelineFact]],
   windowId: Option[Int] = None,
   restart: Option[RestartKind] = None,
   pending: Vector[MatchPlan] = Vector.empty
 ):
+  def substitutions(team: TeamId): Int =
+    players.count(p => p.teamId == team && !p.started && p.enteredMs.isDefined)
+
   def appearances: Vector[Player] = players.filter(_.enteredMs.isDefined)
   def dismissed: Set[AthleteId] = players.collect {
     case p if p.status == LineupStatus.Dismissed => p.athleteId

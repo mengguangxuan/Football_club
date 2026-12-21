@@ -1,7 +1,7 @@
 package services.matches
 
 import cats.effect.{IO, IOApp, Resource}
-import io.circe.Json
+import scala.util.Using
 import java.sql.DriverManager
 import services.career.objects.CareerId
 import services.matches.objects.{MatchId, MatchResult}
@@ -14,7 +14,6 @@ object ManagerReportTableTest extends IOApp.Simple:
     val fixture = MatchId("same-fixture")
     val first = CareerId("first")
     val second = CareerId("second")
-    val native = Json.obj("rulesVersion" -> Json.fromInt(1))
     val one = MatchReport(1, 1, "test", 7, MatchResult(0, 0), MatchResult(0, 0),
       MatchReport.coverageV1, Vector.empty, Vector.empty)
     val two = one.copy(build = "other")
@@ -22,9 +21,23 @@ object ManagerReportTableTest extends IOApp.Simple:
       Class.forName("org.sqlite.JDBC")
       DriverManager.getConnection("jdbc:sqlite::memory:")
     }).use { db =>
-      def insert(id: CareerId, report: MatchReport) = MatchReportTable.insert(db, id, fixture, native, report)
+      def insert(id: CareerId, report: MatchReport) = MatchReportTable.insert(db, id, fixture, report)
+      def legacyColumn = IO.blocking {
+        Using.resource(db.createStatement())(_.executeUpdate(
+          "ALTER TABLE football_match_reports ADD COLUMN native_report TEXT NOT NULL DEFAULT '{}'"))
+      }
       for
         _ <- MatchReportTableInitializer.initialize(db)
+        _ <- legacyColumn
+        _ <- MatchReportTableInitializer.initialize(db)
+        _ <- MatchReportTableInitializer.initialize(db)
+        _ <- IO.blocking {
+          Using.resource(db.createStatement()) { q =>
+            Using.resource(q.executeQuery("SELECT 1 FROM pragma_table_info('football_match_reports') WHERE name='native_report'")) { rows =>
+              assert(!rows.next())
+            }
+          }
+        }
         _ <- insert(first, one)
         absent <- MatchReportTable.read(db, second, fixture)
         _ <- IO(assert(absent == Right(None)))
@@ -38,5 +51,15 @@ object ManagerReportTableTest extends IOApp.Simple:
         _ <- insert(CareerId("future"), one.copy(schemaVersion = 2))
         unsupported <- MatchReportTable.read(db, CareerId("future"), fixture)
         _ <- IO(assert(unsupported.isLeft))
+        _ <- legacyColumn
+        refused <- MatchReportTableInitializer.initialize(db).attempt
+        _ <- IO.blocking {
+          assert(refused.left.exists(_.getMessage.contains("FOOTBALL_DB_PATH")))
+          Using.resource(db.createStatement()) { q =>
+            Using.resource(q.executeQuery("SELECT COUNT(native_report) FROM football_match_reports")) { rows =>
+              assert(rows.next() && rows.getInt(1) == 3)
+            }
+          }
+        }
       yield ()
     }

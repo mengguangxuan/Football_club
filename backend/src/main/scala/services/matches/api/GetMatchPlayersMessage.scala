@@ -1,6 +1,8 @@
 package services.matches.api
 
 import cats.effect.IO
+import io.circe.Decoder
+import io.circe.generic.semiauto.deriveDecoder
 import java.sql.Connection
 import services.career.objects.CareerError
 import services.matches.objects.{MatchId, MatchState, Player}
@@ -18,3 +20,6 @@ final case class GetMatchPlayersMessage(at: ReadAt, matchId: MatchId, teamId: Te
         case MatchState.Finished(_, Some(detail)) => Right(detail.players.filter(_.teamId == teamId))
         case _ => Left(CareerError.InvalidState("No detailed lineup"))
     })
+
+object GetMatchPlayersMessage:
+  given Decoder[GetMatchPlayersMessage] = deriveDecoder

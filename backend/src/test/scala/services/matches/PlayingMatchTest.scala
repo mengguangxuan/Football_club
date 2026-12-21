@@ -21,7 +21,7 @@ object PlayingMatchTest extends IOApp.Simple:
       val plan = MatchPlan(home, Some(coach), MatchClock(0, 0), tactic, a.lineup)
       val player = Player(fixture, home, substitute, false, 0, LineupStatus.Substitute)
       val detail = DetailedMatch(MatchClock(0, 0), ManagerPhase.PreMatch, MatchResult(0, 0),
-        Vector(plan), Vector.empty, Vector(player), 0, 0, Vector.empty)
+        Vector(plan), Vector.empty, Vector(player, player.copy(teamId = away)), Vector.empty)
       val scheduled = Match(fixture, season, home, away, kickoff, MatchState.Scheduled)
       val active = scheduled.copy(state = MatchState.Playing(detail))
       val full = detail.copy(clock = MatchClock(5400000, 1), phase = ManagerPhase.FullTime)
@@ -37,6 +37,11 @@ object PlayingMatchTest extends IOApp.Simple:
         _ <- MatchVersionTable.append(c, world, 3, Vector(finished))
         _ <- MatchVersionTable.append(c, world, 4, Vector(summary))
         _ <- MatchVersionTable.append(c, other, 1, Vector(active))
+        latest = MatchId("latest")
+        _ <- MatchVersionTable.append(c, world, 5, Vector(finished.copy(id = latest, kickoff = kickoff.plusSeconds(2))))
+        streak <- recent(5)
+        last <- GetRecentMatchPlayersMessage(at(5), home, None).plan(c)
+        isolatedHistory <- GetRecentMatchPlayersMessage(at(5).copy(worldId = other), home, None).plan(c)
         before <- HasPlayingMatchMessage(at(1)).plan(c)
         during <- HasPlayingMatchMessage(at(2)).plan(c)
         after <- HasPlayingMatchMessage(at(3)).plan(c)
@@ -51,6 +56,7 @@ object PlayingMatchTest extends IOApp.Simple:
           assert(!before && during && !after && isolated.contains(active))
           assert(roster.contains(Vector(player)) && missing.isLeft)
           assert(earlier.isEmpty && played == Vector(fixture -> Vector(player)))
+          assert(streak == Vector(latest -> Vector(player)) && last == streak && isolatedHistory.isEmpty)
           assert(interrupted.isEmpty && different.isEmpty)
         }
       yield ()

@@ -32,7 +32,7 @@ private[matches] object LineupRules:
 
   def start(fixture: Match, plans: Vector[MatchPlan], participants: Vector[Athlete]): Match =
     val detail = DetailedMatch(MatchClock(0, 0), ManagerPhase.PreMatch, MatchResult(0, 0), plans,
-      participants, registeredPlayers(fixture.id, plans), 0, 0, Vector.empty)
+      participants, registeredPlayers(fixture.id, plans), Vector.empty)
     fixture.copy(state = MatchState.Playing(detail))
 
   private def registeredPlayers(id: MatchId, plans: Vector[MatchPlan]): Vector[Player] =
@@ -50,7 +50,7 @@ private[matches] object LineupRules:
         .map(s => previous.tactic.formation.slots.indexWhere(_.id == s.slotId)).toSet
     for
       next <- validatePlan(tactic, previous.teamId, detail.clock, lineup, roster, locked)
-      used = if previous.teamId == fixture.home then detail.substitutionsHome else detail.substitutionsAway
+      used = detail.substitutions(previous.teamId)
       _ <- substitutions(detail, previous, next, correcting, used)
     yield
       val revised = if correcting then correct(fixture.id, detail, previous, next)

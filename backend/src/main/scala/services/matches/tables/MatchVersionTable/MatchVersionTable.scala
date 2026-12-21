@@ -7,9 +7,9 @@ import io.circe.parser.decode
 import io.circe.syntax.*
 import java.time.Instant
 import services.competition.objects.SeasonId
-import services.matches.objects.{Match, MatchId, MatchResult}
+import services.matches.objects.{Match, MatchId, MatchResult, Player}
 import services.matches.objects.apiTypes.SeasonResult
-import services.squad.objects.TeamId
+import services.squad.objects.{CoachAppointment, TeamId}
 import services.timeline.objects.ReadAt
 import services.career.objects.CareerId
 
@@ -81,18 +81,34 @@ private[matches] object MatchVersionTable:
     }
   }
 
-  private val recentSql = "SELECT payload " + visibleSql + """
+  private val recentSql = """
+    SELECT m.match_id, json_extract(m.payload,'$.state.Finished.detail.players'),
+      (SELECT json_extract(plan.value,'$.coach')
+       FROM json_each(m.payload,'$.state.Finished.detail.plans') plan
+       WHERE json_extract(plan.value,'$.teamId')=? LIMIT 1)
+    """ + visibleSql + """
     AND state='Finished' AND (home=? OR away=?) ORDER BY kickoff_sec DESC, kickoff_nano DESC, match_id LIMIT ?
     """
 
-  def recent(c: Connection, at: ReadAt, team: TeamId, limit: Int): IO[Vector[Match]] = IO.blocking {
+  def recentPlayers(c: Connection, at: ReadAt, team: TeamId,
+      coach: Option[CoachAppointment]): IO[Vector[(MatchId, Vector[Player])]] = IO.blocking {
     Using.resource(c.prepareStatement(recentSql)) { stmt =>
-      stmt.setString(1, at.worldId.value)
-      stmt.setLong(2, at.revision)
-      stmt.setString(3, team.value)
+      stmt.setString(1, team.value)
+      stmt.setString(2, at.worldId.value)
+      stmt.setLong(3, at.revision)
       stmt.setString(4, team.value)
-      stmt.setInt(5, limit)
-      Using.resource(stmt.executeQuery())(readMatches)
+      stmt.setString(5, team.value)
+      stmt.setInt(6, if coach.isEmpty then 1 else -1)
+      Using.resource(stmt.executeQuery()) { rows =>
+        val recent = Vector.newBuilder[(MatchId, Vector[Player])]
+        def sameAppointment = coach.forall { active =>
+          Option(rows.getString(3)).exists(raw => decode[CoachAppointment](raw).fold(throw _, identity) == active)
+        }
+        while rows.next() && rows.getString(2) != null && sameAppointment do
+          val players = decode[Vector[Player]](rows.getString(2)).fold(throw _, identity)
+          recent += MatchId(rows.getString(1)) -> players.filter(_.teamId == team)
+        recent.result()
+      }
     }
   }
 

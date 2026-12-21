@@ -8,7 +8,7 @@ import java.nio.file.{Files, Path}
 import java.util.concurrent.TimeUnit
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
-import services.career.objects.{CareerError, CareerEvent, CareerId}
+import services.career.objects.{CareerError, CareerId}
 import services.matches.objects.*
 import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport, StatCoverage, TeamAnalysis}
 import services.athlete.objects.AthleteId
@@ -16,11 +16,9 @@ import ManagerProtocol.*
 
 private[matches] object ManagerMatchEngine:
   final case class Result(fixture: Match, snapshot: Option[String], frames: Vector[MatchFrame],
-      report: Option[(Json, Long => MatchReport)]):
-    def finished: Boolean = fixture.state.isInstanceOf[MatchState.Finished]
-    def event: CareerEvent = if finished then CareerEvent.MatchFinished(fixture.id) else CareerEvent.MatchChanged(fixture.id)
+      report: Option[MatchReport])
 
-  def advance(world: CareerId, seed: Long, fixture: Match, detail: DetailedMatch, saved: Option[String],
+  def advance(world: CareerId, revision: Long, seed: Long, fixture: Match, detail: DetailedMatch, saved: Option[String],
       target: Int, stop: Boolean, confirm: Option[Int], recordPlayback: Boolean): IO[Either[CareerError, Result]] =
     if confirm != detail.windowId || target <= detail.clock.matchTimeMs || target > 5400000 then
       IO.pure(Left(CareerError.InvalidInput("请检查推进时间及当前换人窗口。")))
@@ -71,8 +69,8 @@ private[matches] object ManagerMatchEngine:
         val plan = plans.findLast(_.teamId == teams(i)).get
         verifyInstructions(side.tactics, plan.tactic.instructions)
         val ids = squads(i)
-        val prior = if i == 0 then detail.substitutionsHome else detail.substitutionsAway
-        val substitutions = response.events.filter(e => e._2 == i && e._1 == "In")
+        val prior = detail.substitutions(teams(i))
+        val substitutions = response.events.filter(e => e.side == i && e.kind == EventKind.In)
         require(side.used == prior + substitutions.size && side.used <= 5)
         require(side.players.map(_.squadIndex) == ids.indices.toVector)
         require(side.slots.size == 11 && side.slots.count(_ == -1) == side.players.count(_.dismissed))
@@ -81,7 +79,7 @@ private[matches] object ManagerMatchEngine:
           id == actual || (actual == -1 && id >= 0 && side.players(id).dismissed)
         })
         val scored = if i == 0 then detail.score.homeGoals else detail.score.awayGoals
-        require(status.score(i) == scored + response.events.count(e => e._2 == i && (e._1 == "Goal" || e._1 == "OwnGoal")))
+        require(status.score(i) == scored + response.events.count(e => e.side == i && e.goal))
         require(status.score(i) == side.players.flatMap(_.goals).sum + side.ownGoalsFor + side.uncreditedGoals)
         require(side.shots == side.players.flatMap(_.shots).sum)
         side.players.map { p =>
@@ -111,17 +109,23 @@ private[matches] object ManagerMatchEngine:
         phase = status.phase, score = MatchResult(status.score.head, status.score.last), plans = plans,
         players = players, windowId = Option.when(status.windowId > 0)(status.windowId),
         pending = waiting, restart = restartKind(status.restart),
-        substitutionsHome = status.teams.head.used, substitutionsAway = status.teams.last.used,
         events = detail.events ++ facts)
+      teams.zip(status.teams).foreach { (team, side) =>
+        require(result.substitutions(team) == side.used, "GRF substitution count disagrees with confirmed entries")
+      }
       val report = response.report.map { json =>
         val cursor = json.hcursor
         require(cursor.get[Int]("schemaVersion").contains(1) && cursor.get[Int]("rulesVersion").contains(1))
         require(cursor.get[Vector[Int]]("score").contains(status.score) && cursor.get[Vector[Int]]("halfTime").contains(status.halfTime))
         val all = cursor.get[Vector[Event]]("events").fold(throw _, identity)
         require(all.size == eventEnd && all.drop(nextEvent) == response.events)
-        val shots = all.filter(_._1 == "Shot")
+        validateEvents(all, status, 0, 0, 0)
+        val goals = all.filter(_.goal)
+        val scoredBy = goals.filter(e => e.kind == EventKind.Goal && e.actor >= 0)
+          .groupMapReduce(e => (e.side, e.actor))(_ => 1)(_ + _)
+        val shots = all.filter(_.kind == EventKind.Shot)
         require(shots.size == status.teams.map(_.shots).sum)
-        val shotsByPlayer = shots.groupMapReduce(e => (e._2, e._3))(_ => 1)(_ + _)
+        val shotsByPlayer = shots.groupMapReduce(e => (e.side, e.actor))(_ => 1)(_ + _)
         val rows = cursor.get[Vector[Json]]("players").fold(throw _, identity)
         val expected = status.teams.zipWithIndex.flatMap { (side, i) =>
           side.players.filter(_.entered >= 0).map(p => (i, p))
@@ -132,6 +136,7 @@ private[matches] object ManagerMatchEngine:
           def field(name: String) = c.get[Int](name).fold(throw _, identity)
           require(field("side") == i && field("squadIndex") == p.squadIndex && field("playedMs") == p.playedMs)
           require(p.goals.contains(field("goals")) && p.shots.contains(field("shots")))
+          require(field("goals") == scoredBy.getOrElse((i, p.squadIndex), 0))
           require(field("shots") == shotsByPlayer.getOrElse((i, p.squadIndex), 0))
           MatchPlayerAnalysis(squads(i)(p.squadIndex), teams(i), p.playedMs, field("goals"), field("shots"))
         }
@@ -140,6 +145,8 @@ private[matches] object ManagerMatchEngine:
         val totals = teams.zipWithIndex.map { (team, i) =>
           val c = teamRows(i).hcursor
           val side = status.teams(i)
+          require(side.ownGoalsFor == goals.count(e => e.side == i && e.kind == EventKind.OwnGoal && e.actor >= 0))
+          require(side.uncreditedGoals == goals.count(e => e.side == i && e.actor == -1))
           require(c.get[Int]("side").contains(i) && c.get[Int]("shots").contains(side.shots))
           require(c.get[Int]("ownGoalsFor").contains(side.ownGoalsFor) &&
             c.get[Int]("uncreditedGoals").contains(side.uncreditedGoals))
@@ -150,7 +157,7 @@ private[matches] object ManagerMatchEngine:
         val coverage = cursor.get[Map[String, StatCoverage]]("coverage").fold(throw _, identity)
         require(coverage == MatchReport.coverageV1)
         val half = MatchResult(status.halfTime.head, status.halfTime.last)
-        json -> ((revision: Long) => MatchReport(1, 1, response.build, revision, result.score, half, coverage, analysis, totals))
+        MatchReport(1, 1, response.build, revision, result.score, half, coverage, analysis, totals)
       }
       val state = if finished then MatchState.Finished(result.score, Some(result)) else MatchState.Playing(result)
       Result(fixture.copy(state = state), nextSnapshot, frames, report)
@@ -162,30 +169,35 @@ private[matches] object ManagerMatchEngine:
   private def timeline(events: Vector[Event], fixture: Match, detail: DetailedMatch,
       squads: Vector[Vector[AthleteId]], applied: Vector[MatchPlan]): Vector[Timed[TimelineFact]] =
     val teams = Vector(fixture.home, fixture.away)
+    val substitutions = events.filter(e => e.kind == EventKind.In || e.kind == EventKind.Out)
+    require(substitutions.forall(e => e.ms == detail.clock.matchTimeMs && applied.exists(_.teamId == teams(e.side))))
     val changes = applied.zipWithIndex.flatMap { (plan, index) =>
       val i = teams.indexOf(plan.teamId)
-      def ids(kind: String) = events.filter(e => e._1 == kind && e._2 == i).map(e => squads(i)(e._3))
-      val in = ids("In")
-      val out = ids("Out")
-      require(in.size == out.size)
+      def ids(kind: EventKind) = substitutions.filter(e => e.kind == kind && e.side == i).map(e => squads(i)(e.actor))
+      val in = ids(EventKind.In)
+      val out = ids(EventKind.Out)
+      val previous = ordered(detail.plans.findLast(_.teamId == plan.teamId).get).flatten.toSet -- detail.dismissed
+      val next = ordered(plan).flatten.toSet
+      require(in.size == out.size && in.distinct == in && out.distinct == out)
+      require(in.toSet == next -- previous && out.toSet == previous -- next)
       val substitution = Option.when(in.nonEmpty)(Timed(detail.clock, Substitution(plan.teamId, out, in)))
       substitution.toVector :+ Timed(detail.clock, PlanApplied(plan.teamId, detail.plans.size + index))
     }
     // The private cursor counts all native events, including shots omitted from the public timeline.
-    val recorded = events.filterNot(e => e._1 == "In" || e._1 == "Out" || e._1 == "Shot").map {
-      case (kind, side, actor, other, time, _, _) =>
-        def player = squads(side)(actor)
-        def opponent = squads(1 - side)
-        val fact: TimelineFact = kind match
-          case "HalfTime" => HalfTime
-          case "FullTime" => FullTime
-          case "Goal" => Goal(teams(side), Option.when(actor >= 0)(GoalCredit.ScoredBy(player)))
-          case "OwnGoal" => Goal(teams(side), Option.when(actor >= 0)(GoalCredit.OwnGoalBy(opponent(actor))))
-          case "Foul" => Foul(teams(side), Some(player), Option.when(other >= 0)(opponent(other)), None)
-          case "Yellow" => CardShown(player, CardColor.Yellow)
-          case "Red" => CardShown(player, CardColor.Red)
-          case _ => throw new IllegalArgumentException("Unknown manager event")
-        Timed(MatchClock(time, 0), fact)
+    val recorded = events.flatMap { event =>
+      val Event(kind, side, actor, other, time, _, _) = event
+      def player = squads(side)(actor)
+      def opponent = squads(1 - side)
+      val fact: Option[TimelineFact] = kind match
+        case EventKind.HalfTime => Some(HalfTime)
+        case EventKind.FullTime => Some(FullTime)
+        case EventKind.Goal => Some(Goal(teams(side), Option.when(actor >= 0)(GoalCredit.ScoredBy(player))))
+        case EventKind.OwnGoal => Some(Goal(teams(side), Option.when(actor >= 0)(GoalCredit.OwnGoalBy(opponent(actor)))))
+        case EventKind.Foul => Some(Foul(teams(side), player, Option.when(other >= 0)(opponent(other))))
+        case EventKind.Yellow => Some(CardShown(player, CardColor.Yellow))
+        case EventKind.Red => Some(CardShown(player, CardColor.Red))
+        case EventKind.In | EventKind.Out | EventKind.Shot => None
+      fact.map(Timed(MatchClock(time, 0), _))
     }
     (changes ++ recorded).zipWithIndex.map { (entry, index) =>
       entry.copy(clock = entry.clock.copy(sequence = detail.events.size + index + 1))

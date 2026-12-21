@@ -57,7 +57,7 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       applied <- current
       effective = applied.plans.last.effectiveAt
       _ <- IO {
-        assert(confirmed == again && applied.pending.isEmpty && applied.substitutionsHome == 0)
+        assert(confirmed == again && applied.pending.isEmpty && applied.substitutions(home) == 0)
         assert(applied.plans.last.tactic == second && effective == waiting.clock)
         assert(applied.clock.matchTimeMs > waiting.clock.matchTimeMs)
         assert(applied.events.count(_.fact.isInstanceOf[PlanApplied]) == 1)
@@ -73,7 +73,7 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       report <- ok(GetMatchReportMessage(latest, fixture))
       _ <- IO {
         assert(full.plans.filter(_.teamId == home).map(_.tactic) == Vector(first, second))
-        assert(full.phase == ManagerPhase.FullTime && full.substitutionsHome == 0)
+        assert(full.phase == ManagerPhase.FullTime && full.substitutions(home) == 0)
         assert(report.players.size == 22 && full.players.count(_.enteredMs.isDefined) == 22)
         println(s"GRF tactics confirmed at ${waiting.clock.matchTimeMs} ms, no substitutions, historical plans retained")
       }

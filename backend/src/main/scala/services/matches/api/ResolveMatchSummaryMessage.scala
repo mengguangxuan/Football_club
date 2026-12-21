@@ -3,11 +3,10 @@ package services.matches.api
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
-import services.career.objects.CareerEvent
 import services.career.objects.apiTypes.WorldWrite
 import services.matches.objects.*
 import services.timeline.objects.TimelineCommand
-import MatchWrite.{Change, Check, Context}
+import MatchWrite.{Check, Context}
 import services.matches.utils.SummaryRules
 
 final case class ResolveMatchSummaryMessage(
@@ -18,7 +17,7 @@ final case class ResolveMatchSummaryMessage(
   protected def command = TimelineCommand.ResolveMatchSummary
   protected def operationKey = matchId.asJson
 
-  private[matches] def play(ctx: Context): Check[Change] =
+  private[matches] def play(ctx: Context): Check[Match] =
     for
       _ <- ctx.kickoff
       home <- ctx.squad(ctx.fixture.home)
@@ -26,7 +25,7 @@ final case class ResolveMatchSummaryMessage(
       athletes <- ctx.athletes(home.available ++ away.available)
       score = SummaryRules.simulateScore(ctx.seed, matchId, athletes, home, away)
       finished = ctx.fixture.copy(state = MatchState.Finished(score, None))
-    yield Change(finished, CareerEvent.MatchFinished(matchId))
+    yield finished
 
 object ResolveMatchSummaryMessage:
   given Encoder[ResolveMatchSummaryMessage] = deriveEncoder
