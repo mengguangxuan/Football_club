@@ -9,7 +9,7 @@ import java.util.Base64
 import services.career.objects.{CareerError, CareerId}
 import services.matches.objects.*
 import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport, TeamAnalysis}
-import services.squad.objects.AthleteId
+import services.athlete.objects.AthleteId
 import ManagerProtocol.*
 
 private[matches] object ManagerMatchEngine:

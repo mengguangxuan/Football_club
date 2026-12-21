@@ -1,6 +1,8 @@
 # 后端服务边界重构实施记录
 
-截至 2026-12-21，已按[重构方案](backend-service-refactor.md)实现 B0、B1 的核心流程、B2 的首个完整用例和 B3 的赛季开局与简略结算。**没有批准任何跨服务共享 Table 方法。** 现有服务的事务行为已修复。新存储仍在独立库中验证，未切换 HTTP 或前端，未迁移旧存档。
+截至 2026-12-21，已按[重构方案](backend-service-refactor.md)实现 B0、B1 的核心流程、B2 的球员、球队、转会与换帅和 B3 的赛季开局与简略结算。**没有批准任何跨服务共享 Table 方法。** 现有服务的事务行为已修复。新存储仍在独立库中验证，未切换 HTTP 或前端，未迁移旧存档。
+
+**2026-12-21 B2 类型归属与换帅**　[球员类型](../backend/src/main/scala/services/athlete/objects/athlete) 的 9 个定义及 GRF 能力编解码测试迁入 athlete。球员资料、位置、能力、体能、伤停由 athlete 维护，球队、管理层、教练、任职和球员归属由 squad 维护。新旧开局共用球员与阵容校验规则。SquadRules 和 GetSquadAtMessage 已移除 CareerState 参数，边界清单从 49 项降到 47 项。旧查询仍需传入归属、任职和球员集合，新库只用读版本、球队 ID 和生效时间查询。
 
 **2026-12-21 B3 赛季与简略结算**　独立库已支持导入赛季、按球队读取赛程、推进到开球、简略结算和按版本计算积分。比赛侧的赛程准备、赛程规则和简略比分计算已去掉对 CareerState 的依赖，边界清单从 52 项降到 49 项。详赛和默认 HTTP 入口仍使用旧库。
 
@@ -23,6 +25,7 @@
 5. [competition](../backend/src/main/scala/services/competition) 负责 CompetitionSeason、SeasonId、PointsRule、Standing。当前按存档和赛季保存一份不可变的赛季记录，含参赛队和初始积分，按创建版本限制可见性。暂未单拆 SeasonTeam 表。排名由同一版本下的初始积分和 matches.GetSeasonResults 返回的正式赛果推导。旧入口也通过 competition 的 API 计算排名。
 6. [matches](../backend/src/main/scala/services/matches/api) 按比赛和提交版本追加单场 JSON，查询时先确定每场最后可见版本。赛程查询使用左闭右开区间，积分查询只提取终场比分。简略结算按开球时的可用阵容和能力计算，写入 Finished、事件和回执，不生成出场或详细报告。
 7. [timeline.AdvanceWorldMessage](../backend/src/main/scala/services/timeline/api/AdvanceWorldMessage.scala) 允许到达最早未结算开球时刻。同期开球的场次全部处理后才能越过该时刻。当前只处理比赛阻塞，训练与球员行动留待 B4。
+8. [AppointRegisteredCoachMessage](../backend/src/main/scala/services/squad/api/AppointRegisteredCoachMessage.scala) 验证存档归属、比赛状态、球队和教练的当前及未来任职。同一瞬间替换刚开始的任期时追加撤销版本，其他情况下关闭旧任期。相同教练和控制方式的重复任命会被拒绝，原操作重试仍返回原回执。通过 [VersionedCoachTest](../backend/src/test/scala/services/system/VersionedCoachTest.scala) 验证历史查询、回滚、战术权限和伤停截止时刻。
 
 ## 复测
 
@@ -31,6 +34,7 @@
 ```powershell
 sbt compile
 sbt "Test / runMain services.system.BoundaryRegression"
+sbt "Test / runMain services.athlete.AttributeRegression"
 sbt "Test / runMain services.squad.RegistrationRulesTest"
 sbt "Test / runMain services.system.TransactionRegression"
 sbt "Test / runMain services.system.RouteTransactionRegression"
@@ -38,6 +42,7 @@ sbt "Test / runMain services.timeline.TimelineTableTest"
 sbt "Test / runMain services.matches.PlayingMatchTest"
 sbt "Test / runMain services.system.TimelineRegression"
 sbt "Test / runMain services.system.VersionedCareerSmoke"
+sbt "Test / runMain services.system.VersionedCoachTest"
 sbt "Test / runMain services.matches.TacticRulesTest"
 sbt "Test / runMain services.system.VersionedTacticTest"
 sbt "Test / runMain services.system.LegacyTacticFormatTest"
@@ -53,6 +58,5 @@ npm run build
 
 ## 下一批工作
 
-- 球员服务已负责新库的球员写入和查询。现有 `Athlete` 等公开类型暂留 `squad.objects`，避免并行维护两套类型。后续统一迁移包引用。教练目前只支持新库开局登记与查询，换帅命令待迁移。
 - B3 继续迁移 GRF 详赛、阵容调整、续跑快照、独立报告和赛后体能，联验比赛期间禁转会。新库目前只支持开局批量建赛程，追加赛季和单场排期仍待迁移。旧版独立测试库的四列 match_versions 没有升级脚本，本轮验证使用新建临时库。
 - B4 接入训练、球员行动和关系变化，补齐业务日历调度。B5 完成工作台查询替换、权限与旧档提示后再切换默认入口。禁止向同一场比赛双写两种存档。

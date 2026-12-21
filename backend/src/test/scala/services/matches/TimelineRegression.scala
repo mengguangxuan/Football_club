@@ -6,7 +6,8 @@ import io.circe.Json
 import io.circe.syntax.*
 import services.matches.objects.*
 import services.matches.utils.BallContacts
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 object TimelineRegression:
   def verify(frame: MatchFrame, team: TeamId, athlete: AthleteId): Unit =

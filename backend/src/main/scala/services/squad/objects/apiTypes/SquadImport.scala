@@ -4,7 +4,7 @@ import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import java.time.LocalDate
 import services.accounts.objects.ClubLeague
-import services.squad.objects.AthleteId
+import services.athlete.objects.AthleteId
 
 final case class SquadImport(seasonStart: Int, observedOn: LocalDate, squads: Vector[SquadImport.ClubRoster])
 

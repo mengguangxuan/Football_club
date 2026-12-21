@@ -2,7 +2,7 @@ package services.matches.objects
 
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
-import services.squad.objects.AthleteId
+import services.athlete.objects.AthleteId
 
 /** Only confirmed information and the coach's editable drafts. Engine bytes stay private. */
 final case class ManagerProgress(

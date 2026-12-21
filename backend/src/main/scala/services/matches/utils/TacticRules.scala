@@ -3,7 +3,8 @@ package services.matches.utils
 import services.career.objects.CareerError
 import services.career.objects.CareerError.InvalidInput
 import services.matches.objects.*
-import services.squad.objects.{Position, TeamId}
+import services.athlete.objects.Position
+import services.squad.objects.TeamId
 
 private[matches] object TacticRules:
   private[matches] def requireThat(ok: Boolean, message: => String): Either[CareerError, Unit] =

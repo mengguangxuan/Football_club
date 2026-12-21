@@ -51,7 +51,7 @@ GRF 的 `Player` 随一场比赛运行。我们的游戏跨赛季，必须先回
 
 | 类型 | 唯一范围 | 表达什么 | 怎样取得 |
 | --- | --- | --- | --- |
-| [Athlete](../backend/src/main/scala/services/squad/objects/athlete/Athlete.scala) | 生涯中的 `AthleteId` | 个人资料、能力、位置适应性、长期体能和伤停 | 取相应生涯版本。某日效力的俱乐部由 `SquadMembership` 查询 |
+| [Athlete](../backend/src/main/scala/services/athlete/objects/athlete/Athlete.scala) | 生涯中的 `AthleteId` | 个人资料、能力、位置适应性、长期体能和伤停 | 取相应生涯版本。某日效力的俱乐部由 `SquadMembership` 查询 |
 | **`Player`** | `(MatchId, AthleteId)` | 本场代表队、报名身份、截至当前记录时刻的参赛状态和上场秒数 | 由报名名单、方案和比赛时钟计算 |
 | [PlayerPosition](../backend/src/main/scala/services/matches/objects/matchplay/field/PlayerPosition.scala) | 一帧中的 `AthleteId` | 实际平面位置。运动与身体观测待扩展 | 每帧只保存一次观测，帧提供时间和比赛上下文 |
 

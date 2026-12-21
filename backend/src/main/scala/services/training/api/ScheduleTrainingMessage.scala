@@ -7,7 +7,8 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent}
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 import services.training.objects.{TrainingContent, TrainingId}
 import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
 import services.training.utils.TrainingRules
@@ -27,8 +28,8 @@ final case class ScheduleTrainingMessage(
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldFrameTable.writeSteps(connection, write, request) { state =>
-      val current = GetSquadAtMessage(state, teamId, state.at).plan(connection)
-      val starting = GetSquadAtMessage(state, teamId, startsAt).plan(connection)
+      val current = GetSquadAtMessage(state.squads, state.appointments, state.athletes, teamId, state.at).plan(connection)
+      val starting = GetSquadAtMessage(state.squads, state.appointments, state.athletes, teamId, startsAt).plan(connection)
       (current, starting).mapN { (roster, startingRoster) =>
         TrainingRules.schedule(state, trainingId, teamId, startsAt, endsAt, content, participants, roster, startingRoster)
           .map(next => Vector(CareerChange(next, Vector(CareerEvent.TrainingScheduled(trainingId)))))

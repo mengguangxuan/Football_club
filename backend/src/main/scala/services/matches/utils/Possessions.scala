@@ -1,7 +1,8 @@
 package services.matches.utils
 
 import services.matches.objects.*
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 private[matches] object Possessions:
   // Half-open intervals of observed team possession. Loose balls do not start a new spell.

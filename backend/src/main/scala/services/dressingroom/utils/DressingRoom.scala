@@ -4,7 +4,8 @@ import services.career.objects.{CareerError, CareerState}
 import services.career.objects.CareerError.{InvalidInput, Missing}
 import services.dressingroom.objects.{CoachConversation, ConversationSpeaker}
 import services.matches.objects.Player
-import services.squad.objects.{Athlete, AthleteId, Coach, CoachControl, TeamId}
+import services.athlete.objects.{Athlete, AthleteId}
+import services.squad.objects.{Coach, CoachControl, TeamId}
 import services.squad.objects.apiTypes.SquadAt
 import java.util.Locale
 

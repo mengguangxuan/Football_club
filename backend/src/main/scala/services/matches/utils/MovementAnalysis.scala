@@ -2,7 +2,7 @@ package services.matches.utils
 
 import services.matches.objects.*
 import services.matches.objects.apiTypes.{PlayerMovement, RunningSamples}
-import services.squad.objects.{AthleteId, Position}
+import services.athlete.objects.{AthleteId, Position}
 
 private[matches] final class MovementAnalysis(detail: DetailedMatch, playback: Vector[MatchFrame], tracked: Boolean):
   private val points = playback.flatMap(_.players).groupMap(_.athleteId)(_.point)

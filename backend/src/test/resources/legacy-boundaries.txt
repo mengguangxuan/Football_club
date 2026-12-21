@@ -35,11 +35,9 @@ matches/tables/MatchReplayTable/MatchReplayTable.scala CareerSnapshot
 squad/api/AppointCoachMessage.scala CareerChange
 squad/api/AppointCoachMessage.scala WorldFrameTable.write
 squad/api/AppointCoachMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
-squad/api/GetSquadAtMessage.scala CareerState
 squad/api/TransferAthleteMessage.scala CareerChange
 squad/api/TransferAthleteMessage.scala WorldFrameTable.write
 squad/api/TransferAthleteMessage.scala services.career.tables.WorldFrameTable.WorldFrameTable
-squad/utils/SquadRules.scala CareerState
 training/api/CompleteDueTrainingMessage.scala CareerChange
 training/api/CompleteDueTrainingMessage.scala CareerState
 training/api/ScheduleTrainingMessage.scala CareerChange

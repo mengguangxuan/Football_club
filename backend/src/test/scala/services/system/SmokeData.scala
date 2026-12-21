@@ -3,7 +3,8 @@ package services.system
 import services.competition.objects.SeasonId
 import java.time.{Instant, LocalDate}
 import services.matches.objects.*
-import services.squad.objects.{Athlete, AthleteAttributes, AthleteCondition, AthleteId, AthleteProfile, BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, Foot, Position, PositionProficiency, SquadMembership, Team, TeamBoard, TeamId}
+import services.athlete.objects.{Athlete, AthleteAttributes, AthleteCondition, AthleteId, AthleteProfile, Foot, Position, PositionProficiency}
+import services.squad.objects.{BoardAmbition, Coach, CoachAppointment, CoachControl, CoachId, SquadMembership, Team, TeamBoard, TeamId}
 import services.career.objects.{CareerId, CareerSetup}
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 

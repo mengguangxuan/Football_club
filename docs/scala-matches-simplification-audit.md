@@ -68,7 +68,7 @@ GRF 原生对象已经具备清晰的边界。下列文件路径均相对于 `ba
 - `DetailedMatch` 成为实际单场状态，保留正式比分、已生效计划、冻结报名、双方实际出场、阶段、操作窗口、换人名额、待确认计划与关键事件。取消 `manager: Option[ManagerProgress]`、`simulation`、`shotTrackingComplete`、`contactTrackingComplete` 和 `frames`。进度在唯一一处表达。
 - `MatchClock` 以原生比赛毫秒和同一时间内的事件顺序为准；显示分钟和秒由其推导。物理步仅用于回执校验、诊断及必要排序。兼容性不再需要三套时间字段。生涯版本与比赛时钟各有用途。
 - `Player` 保留 matchId、teamId、athleteId、started、实际状态、enteredMs 与 leftMs。以原生确认时刻计算 playedMs；界面秒数由其派生。状态区分未上场、在场（带槽位）、换下、罚下。不要从战术方案重新计算名单，用额从原生回执取得。比赛内体能如需显示，从原生 status 读取并映射。生涯体能结算通过 athlete API；不能直接写 Athlete。
-- 复用 `Athlete` 作为开赛时冻结的报名资料，不新增第二套球员能力类。冻结资料只保存于比赛域，后续转会或训练不影响这场比赛。首发和替补顺序固定后才能组成原生输入。批次实施时从 `squad.objects.athlete` 迁到 `athlete.objects` 的公共类型，只更新 import，不复制。
+- 复用 `Athlete` 作为开赛时冻结的报名资料，不新增第二套球员能力类。冻结资料只保存于比赛域，后续转会或训练不影响这场比赛。首发和替补顺序固定后才能组成原生输入。2026-12-21 已迁至 `services.athlete.objects`，各服务引用同一个类型。
 - 保留 `Timed[A]` 与一套精简的 `TimelineFact`，它只表示经理界面和业务所需的正式事件。比赛阶段与 HalfTime/FullTime 时间线事实用途分别为当前状态与发生时刻，继续共用原生证据。关键事实不能从画面反推。射门等高频统计事件留原生统计报告，只有产品需要单条展示时才投影。
 - 原生 build、snapshot version、输入指纹、物理步与事件序号由私有续跑存储或适配器持有。它们与单场业务状态同事务提交，不能向玩家传递快照内容。将 `ManagerProtocol` 的字符串/整数错误提前约束在解码处。用最小私有 DTO 对应原生返回值，避免把七元组暴露到领域 API。
 

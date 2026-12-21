@@ -141,7 +141,7 @@ P5 可以在 P0 确定字段后独立准备。P1 到 P4 使用固定测试名单
 
 ### P5　让真实生涯数据替换测试名单
 
-- 在 [AthleteAttributes](../backend/src/main/scala/services/squad/objects/athlete/AthleteAttributes.scala)、[前端球员类型](../frontend/src/apis/squad/objects/squad.ts)、[开局生成器](../backend/tools/build_premier_league_opening.py) 和测试数据中一起替换六维字段。按能力稿第 5.2 节更新开局校验、简略赛果、更衣室竞争及训练。外围临时评分保持原来的百分制，不存第二套能力。
+- 在 [AthleteAttributes](../backend/src/main/scala/services/athlete/objects/athlete/AthleteAttributes.scala)、[前端球员类型](../frontend/src/apis/squad/objects/squad.ts)、[开局生成器](../backend/tools/build_premier_league_opening.py) 和测试数据中一起替换六维字段。按能力稿第 5.2 节更新开局校验、简略赛果、更衣室竞争及训练。外围临时评分保持原来的百分制，不存第二套能力。
 - [StartMatchMessage](../backend/src/main/scala/services/matches/api/StartMatchMessage.scala#L31) 复用 `participants`。赛前修正后按两队最终首发槽序和替补顺序生成报名映射。允许改变报名集合时必须重新校验并同步更新 `participants`。首次推进后冻结，读档不能用最新生涯能力覆盖本场。
 - 使用新开局 ID 和独立测试库。缺少逐人数据时标明使用位置模板。旧六维数据和旧快照在进入新解码器前给出版本提示，首版不做历史转换。
 

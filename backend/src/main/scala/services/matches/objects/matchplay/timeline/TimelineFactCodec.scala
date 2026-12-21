@@ -2,7 +2,8 @@ package services.matches.objects
 
 import io.circe.{Decoder, DecodingFailure, Encoder, HCursor, Json}
 import io.circe.syntax.*
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 // Preserve the single-key envelopes used by saved replays and the frontend.
 object TimelineFactCodec:

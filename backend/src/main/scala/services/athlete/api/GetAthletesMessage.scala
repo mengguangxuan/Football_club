@@ -4,7 +4,7 @@ import cats.effect.IO
 import java.sql.Connection
 import services.athlete.tables.AthleteVersionTable.AthleteVersionTable
 import services.career.objects.CareerError
-import services.squad.objects.{Athlete, AthleteId}
+import services.athlete.objects.{Athlete, AthleteId}
 import services.system.api.APIMessage
 import services.timeline.objects.ReadAt
 

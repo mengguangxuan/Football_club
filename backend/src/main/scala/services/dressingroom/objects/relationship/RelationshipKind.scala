@@ -1,6 +1,6 @@
 package services.dressingroom.objects
 
-import services.squad.objects.AthleteId
+import services.athlete.objects.AthleteId
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 

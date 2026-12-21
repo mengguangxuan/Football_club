@@ -23,7 +23,7 @@ final case class ChangeMatchPlanMessage(
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldFrameTable.writeSteps(connection, write, request) { state =>
-      GetSquadAtMessage(state, teamId, state.at).plan(connection).map { roster =>
+      GetSquadAtMessage(state.squads, state.appointments, state.athletes, teamId, state.at).plan(connection).map { roster =>
         for
           fixture <- FixtureRules.find(state.matches, matchId)
           detail <- FixtureRules.current(fixture)

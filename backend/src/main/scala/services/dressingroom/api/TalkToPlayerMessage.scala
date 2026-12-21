@@ -8,7 +8,8 @@ import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent}
 import services.matches.api.GetMatchPlayersMessage
 import services.matches.objects.{Match, MatchState}
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
 import services.dressingroom.utils.DressingRoom
 import services.career.tables.WorldFrameTable.WorldFrameTable
@@ -26,7 +27,7 @@ final case class TalkToPlayerMessage(write: WorldWrite, teamId: TeamId, athleteI
           GetMatchPlayersMessage(id, detail, teamId).plan(connection).map(_.find(_.athleteId == athleteId))
         case _ => IO.pure(None)
       for
-        roster <- GetSquadAtMessage(state, teamId, state.at).plan(connection)
+        roster <- GetSquadAtMessage(state.squads, state.appointments, state.athletes, teamId, state.at).plan(connection)
         player <- participation
       yield
         DressingRoom.talk(state, roster, teamId, athleteId, message, player)

@@ -4,7 +4,7 @@ import io.circe.{Decoder, Json}
 import io.circe.generic.semiauto.deriveDecoder
 import io.circe.syntax.*
 import services.matches.objects.*
-import services.squad.objects.{AthleteId, Position}
+import services.athlete.objects.{AthleteId, Position}
 
 /** Private transport for the native engine. Squad indices stay inside this adapter. */
 private[matches] object ManagerProtocol:

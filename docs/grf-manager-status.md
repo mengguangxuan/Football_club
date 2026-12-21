@@ -39,7 +39,7 @@ $env:FOOTBALL_GRF_WSL_DISTRO = 'Ubuntu-24.04'
 $env:FOOTBALL_GRF_PYTHON = '/home/<WSL 用户>/touchline-grf-manager/venv/bin/python'
 $env:FOOTBALL_DB_PATH = 'target/grf-test-career.sqlite3'
 sbt compile
-sbt "Test / runMain services.squad.AttributeRegression"
+sbt "Test / runMain services.athlete.AttributeRegression"
 sbt "Test / runMain services.matches.ManagerProtocolTest"
 sbt "Test / runMain services.matches.ManagerReportTableTest"
 sbt "Test / runMain services.system.ManagerMatchSmoke"

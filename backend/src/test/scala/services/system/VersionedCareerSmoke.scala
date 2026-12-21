@@ -6,7 +6,8 @@ import services.career.api.{CreateVersionedCareerMessage, GetCareerMessage}
 import services.career.objects.{CareerEvent, CareerId}
 import services.career.objects.apiTypes.WorldWrite
 import services.squad.api.{GetRegisteredSquadMessage, TransferRegisteredAthleteMessage}
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 import services.timeline.api.{GetRevisionPageMessage, ResolveRevisionMessage}
 import services.timeline.objects.ReadAt
 import SmokeData.*

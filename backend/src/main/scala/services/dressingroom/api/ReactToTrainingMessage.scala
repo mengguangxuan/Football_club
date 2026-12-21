@@ -5,7 +5,7 @@ import java.sql.Connection
 import services.career.objects.{CareerEvent, CareerState}
 import services.career.objects.apiTypes.CareerChange
 import services.dressingroom.utils.RelationshipRules
-import services.squad.objects.Athlete
+import services.athlete.objects.Athlete
 import services.system.api.APIMessage
 import services.training.objects.TrainingSession
 

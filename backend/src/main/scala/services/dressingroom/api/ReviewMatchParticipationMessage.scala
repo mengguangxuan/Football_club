@@ -18,7 +18,7 @@ final case class ReviewMatchParticipationMessage(before: CareerState, after: Car
     fixture.state match
       case MatchState.Finished(_, _) =>
         Vector(fixture.home, fixture.away).foldLeftM(after -> Vector.empty[CareerEvent]) { case ((state, events), team) =>
-          GetSquadAtMessage(state, team, state.at).plan(connection).flatMap { squad =>
+          GetSquadAtMessage(state.squads, state.appointments, state.athletes, team, state.at).plan(connection).flatMap { squad =>
             squad.coach.filter(_.control == CoachControl.Player) match
               case None => IO.pure(state -> events)
               case Some(coach) =>

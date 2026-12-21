@@ -1,6 +1,7 @@
 package services.training.objects
 
-import services.squad.objects.{AthleteId, CoachAppointment, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.{CoachAppointment, TeamId}
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 

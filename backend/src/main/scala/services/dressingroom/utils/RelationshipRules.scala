@@ -4,7 +4,8 @@ import java.time.Duration
 import services.career.objects.{CareerEvent, CareerState}
 import services.dressingroom.objects.{AthleteAction, AthleteActionKind, PublicStatement, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipPerson, RivalryFocus}
 import services.matches.objects.{MatchId, Player as MatchPlayer}
-import services.squad.objects.{Athlete, AthleteId, Coach, CoachAppointment, CoachControl, CoachId, Position, TeamId}
+import services.athlete.objects.{Athlete, AthleteId, Position}
+import services.squad.objects.{Coach, CoachAppointment, CoachControl, CoachId, TeamId}
 import services.squad.objects.apiTypes.SquadAt
 import services.training.objects.TrainingSession
 import services.dressingroom.objects.RelationshipKind.*

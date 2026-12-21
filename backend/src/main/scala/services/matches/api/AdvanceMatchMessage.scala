@@ -15,7 +15,7 @@ import services.matches.tables.MatchEngineStateTable.MatchEngineStateTable
 import services.matches.tables.MatchPlaybackTable.MatchPlaybackTable
 import services.dressingroom.api.{PrepareTeamRelationshipsMessage, ReviewMatchParticipationMessage}
 import services.matches.utils.{FixtureRules, GrfMatchEngine, ManagerMatchEngine, MatchFitness, MatchParticipation}
-import services.squad.objects.AthleteId
+import services.athlete.objects.AthleteId
 import services.system.api.APIMessage
 
 final case class AdvanceMatchMessage(

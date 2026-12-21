@@ -23,8 +23,8 @@ final case class ResolveMatchSummaryMessage(
     WorldFrameTable.writeSteps(connection, write, request) { state =>
       (for
         fixture <- EitherT.fromEither[IO](FixtureRules.ready(state.at, state.matches, matchId))
-        homeRoster <- EitherT.liftF(GetSquadAtMessage(state, fixture.home, state.at).plan(connection))
-        awayRoster <- EitherT.liftF(GetSquadAtMessage(state, fixture.away, state.at).plan(connection))
+        homeRoster <- EitherT.liftF(GetSquadAtMessage(state.squads, state.appointments, state.athletes, fixture.home, state.at).plan(connection))
+        awayRoster <- EitherT.liftF(GetSquadAtMessage(state.squads, state.appointments, state.athletes, fixture.away, state.at).plan(connection))
       yield
         val result = SummaryRules.simulateScore(state.seed, matchId, state.athletes, homeRoster, awayRoster)
         val next = state.copy(matches = FixtureRules.replace(state.matches, fixture.copy(state = MatchState.Finished(result, None))))

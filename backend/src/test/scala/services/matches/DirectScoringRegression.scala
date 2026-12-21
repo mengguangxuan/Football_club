@@ -6,7 +6,8 @@ import java.sql.Connection
 import services.career.objects.CareerId
 import services.matches.api.GetMatchReportMessage
 import services.matches.utils.DirectScoring
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 object DirectScoringRegression:
   def verifyCounts(fixture: Match, detail: DetailedMatch, connection: Connection): IO[Unit] =

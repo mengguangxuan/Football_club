@@ -8,7 +8,8 @@ import services.career.objects.{CareerError, CareerEvent, CareerState}
 import services.career.objects.apiTypes.CareerChange
 import services.dressingroom.api.ReactToTrainingMessage
 import services.squad.api.GetSquadAtMessage
-import services.squad.objects.{Athlete, AthleteId, TeamId}
+import services.athlete.objects.{Athlete, AthleteId}
+import services.squad.objects.TeamId
 import services.squad.objects.apiTypes.SquadAt
 import services.training.objects.{FoundationExercise, TrainingContent, TrainingEffect, TrainingId, TrainingSession, TrainingState}
 import services.career.objects.CareerError.*
@@ -38,8 +39,8 @@ private[training] object TrainingRules:
       .sortBy(t => (t.endsAt, t.id.value))
     sessions.foldLeftM(Vector.empty[CareerChange]) { (frames, session) =>
       val previous = frames.lastOption.map(_.state).getOrElse(state)
-      val starting = GetSquadAtMessage(previous, session.teamId, session.startsAt).plan(connection)
-      val ending = GetSquadAtMessage(previous, session.teamId, session.endsAt).plan(connection)
+      val starting = GetSquadAtMessage(previous.squads, previous.appointments, previous.athletes, session.teamId, session.startsAt).plan(connection)
+      val ending = GetSquadAtMessage(previous.squads, previous.appointments, previous.athletes, session.teamId, session.endsAt).plan(connection)
       (starting, ending).tupled.flatMap { (start, end) =>
         val eligible = session.participants.intersect(start.available).intersect(end.members)
         val participants = previous.athletes.filter(player => eligible.contains(player.id))

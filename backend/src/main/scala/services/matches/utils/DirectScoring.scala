@@ -1,7 +1,8 @@
 package services.matches.utils
 
 import services.matches.objects.*
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 private[matches] object DirectScoring:
   // A first-time shot is itself evidence of who received the pass. A target is not.

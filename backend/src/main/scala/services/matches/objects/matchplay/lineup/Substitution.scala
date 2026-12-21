@@ -2,7 +2,8 @@ package services.matches.objects
 
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 final case class Substitution(teamId: TeamId, outgoing: Vector[AthleteId], incoming: Vector[AthleteId])
 object Substitution:

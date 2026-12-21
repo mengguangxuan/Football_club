@@ -11,6 +11,7 @@ object FootballIntegrationTests extends IOApp.Simple:
       _ <- TimelineRegression.run
       _ <- services.matches.PlayingMatchTest.run
       _ <- VersionedCareerSmoke.run
+      _ <- VersionedCoachTest.run
       _ <- VersionedTacticTest.run
       _ <- VersionedSeasonTest.run
       _ <- LegacyTacticFormatTest.run

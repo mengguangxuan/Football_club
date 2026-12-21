@@ -2,7 +2,7 @@ package services.matches.utils
 
 import scala.collection.mutable
 import services.matches.objects.MatchFrame
-import services.squad.objects.AthleteId
+import services.athlete.objects.AthleteId
 
 private[matches] object PlayerHeatmaps:
   private val columns = 10

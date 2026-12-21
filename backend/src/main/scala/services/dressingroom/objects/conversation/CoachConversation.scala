@@ -1,6 +1,7 @@
 package services.dressingroom.objects
 
-import services.squad.objects.{AthleteId, CoachAppointment}
+import services.athlete.objects.AthleteId
+import services.squad.objects.CoachAppointment
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 

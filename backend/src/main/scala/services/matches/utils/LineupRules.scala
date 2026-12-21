@@ -3,7 +3,8 @@ package services.matches.utils
 import services.career.objects.CareerError
 import services.career.objects.CareerError.*
 import services.matches.objects.{DetailedMatch, Lineup, LineupStatus, MatchClock, MatchId, MatchPlan, MatchSelection, Substitution, Tactic, TeamInstructions}
-import services.squad.objects.{AthleteId, Position, TeamId}
+import services.athlete.objects.{AthleteId, Position}
+import services.squad.objects.TeamId
 import services.squad.objects.apiTypes.SquadAt
 
 private[matches] object LineupRules:

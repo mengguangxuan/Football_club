@@ -1,7 +1,7 @@
 package services.matches.utils
 
 import services.matches.objects.{MatchId, MatchResult}
-import services.squad.objects.Athlete
+import services.athlete.objects.Athlete
 import services.squad.objects.apiTypes.SquadAt
 
 private[matches] object SummaryRules:

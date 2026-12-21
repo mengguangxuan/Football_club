@@ -6,7 +6,8 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
 import services.career.objects.{CareerError, CareerEvent}
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 import services.career.objects.apiTypes.{CareerChange, WorldUpdate, WorldWrite}
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.dressingroom.utils.DressingRoom
@@ -23,7 +24,7 @@ final case class RecordConversationMessage(
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldFrameTable.writeSteps(connection, write, request) { state =>
-      GetSquadAtMessage(state, teamId, state.at).plan(connection).map { roster =>
+      GetSquadAtMessage(state.squads, state.appointments, state.athletes, teamId, state.at).plan(connection).map { roster =>
         DressingRoom.conversation(state, roster, athleteId, playerStatement, coachReply)
           .map(next => Vector(CareerChange(next, Vector(CareerEvent.ConversationRecorded(teamId, athleteId)))))
       }

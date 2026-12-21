@@ -2,7 +2,8 @@ package services.matches
 
 import services.matches.objects.*
 import services.matches.utils.{MovementAnalysis, PitchAnalysis, TurnoverEffects}
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 object FieldRegression:
   def verify(): Unit =

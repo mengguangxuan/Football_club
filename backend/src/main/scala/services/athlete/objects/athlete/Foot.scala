@@ -1,4 +1,4 @@
-package services.squad.objects
+package services.athlete.objects
 
 import io.circe.{Decoder, Encoder}
 

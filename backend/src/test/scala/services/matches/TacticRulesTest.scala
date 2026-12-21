@@ -5,7 +5,8 @@ import io.circe.parser.decode
 import io.circe.syntax.*
 import services.matches.objects.*
 import services.matches.utils.{ManagerProtocol, TacticRules}
-import services.squad.objects.{Position, TeamId}
+import services.athlete.objects.Position
+import services.squad.objects.TeamId
 
 object TacticRulesTest:
   def main(args: Array[String]): Unit = verify()

@@ -2,7 +2,7 @@ package services.matches.objects.apiTypes
 
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
-import services.squad.objects.AthleteId
+import services.athlete.objects.AthleteId
 
 final case class PassConnection(receiver: AthleteId, count: Int)
 

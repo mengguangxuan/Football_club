@@ -8,7 +8,8 @@ import java.time.Instant
 import services.career.objects.{CareerEvent, CareerState}
 import services.dressingroom.objects.{AthleteActionKind, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipKind, RelationshipPerson}
 import services.matches.objects.*
-import services.squad.objects.{AthleteId, Coach, CoachAppointment, CoachControl, CoachId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.{Coach, CoachAppointment, CoachControl, CoachId, TeamId}
 
 object TacticalRegression:
   def verify(connection: Connection): IO[Unit] =

@@ -3,7 +3,8 @@ package services.matches
 import services.matches.objects.*
 import services.matches.objects.apiTypes.PassConnection
 import services.matches.utils.Passing
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 object PassingRegression:
   def verify(frame: MatchFrame): Unit =

@@ -20,7 +20,7 @@ final case class CreateWorldMessage(
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
     WorldFrameTable.create(connection, worldId, operationId, request) {
-      WorldRules.setup(setup).traverse(WorldRules.initializeRelationships(connection, _))
+      WorldRules.setup(connection, setup).flatMap(_.traverse(WorldRules.initializeRelationships(connection, _)))
     }
 
 object CreateWorldMessage:

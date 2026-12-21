@@ -2,7 +2,8 @@ package services.matches.utils
 
 import services.matches.objects.*
 import services.matches.objects.apiTypes.*
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 // GRF exposes x / 54.4 and y / -83.6. The adapter maps those axes to a 0–100 display.
 private[matches] object PitchAnalysis:
@@ -66,7 +67,7 @@ private[matches] final class PitchAnalysis(fixture: Match, detail: DetailedMatch
   def keeper(id: AthleteId, periods: Vector[TeamPossession]): Option[KeeperDistribution] =
     val keeperOnly = detail.plans.flatMap(plan => plan.lineup.starters.filter(_.athleteId == id)
       .map(entry => plan.tactic.formation.slots.exists(slot => slot.id == entry.slotId &&
-        slot.position == services.squad.objects.Position.Goalkeeper)))
+        slot.position == services.athlete.objects.Position.Goalkeeper)))
     Option.when(keeperOnly.nonEmpty && keeperOnly.forall(identity) && reliable && detail.contactTrackingComplete.contains(true)) {
       val attempts = outcomes.filter(_.pass.fact.touch.by == id)
       val completed = attempts.filter(_.end.exists(_.fact.isInstanceOf[PassEnd.ReceivedBy]))

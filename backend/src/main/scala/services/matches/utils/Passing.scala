@@ -2,7 +2,8 @@ package services.matches.utils
 
 import services.matches.objects.*
 import services.matches.objects.apiTypes.{PassConnection, PlayerPassing}
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 private[matches] object Passing:
   def outcomes(events: Vector[Timed[TimelineFact]], playback: Vector[MatchFrame],

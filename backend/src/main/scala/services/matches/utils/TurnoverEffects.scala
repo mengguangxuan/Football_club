@@ -1,7 +1,8 @@
 package services.matches.utils
 
 import services.matches.objects.*
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 private[matches] object TurnoverEffects:
   def derive(changes: Vector[Turnover], events: Vector[Timed[TimelineFact]], teams: Map[AthleteId, TeamId],

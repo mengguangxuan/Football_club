@@ -1,7 +1,8 @@
 package services.matches.utils
 
 import services.matches.objects.apiTypes.*
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 import services.matches.objects.*
 
 /** Immutable inputs and demand-driven indexes. One instance per query, never shared across saves. */

@@ -5,7 +5,8 @@ import io.circe.parser.decode
 import io.circe.syntax.*
 import java.sql.Connection
 import scala.util.Using
-import services.squad.objects.{SquadMembership, AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.{SquadMembership, TeamId}
 import services.timeline.objects.{ReadAt, WriteStep}
 
 private[squad] object SquadMembershipTable:

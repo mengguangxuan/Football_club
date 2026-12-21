@@ -3,7 +3,8 @@ package services.career.objects
 import services.competition.objects.SeasonId
 import services.dressingroom.objects.AthleteAction
 import services.matches.objects.{MatchId, TacticId}
-import services.squad.objects.{AthleteId, CoachId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.{CoachId, TeamId}
 import services.training.objects.TrainingId
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}

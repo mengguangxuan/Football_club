@@ -10,7 +10,8 @@ import services.career.api.GetCareerMessage
 import services.career.objects.{CareerError, CareerEvent}
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.matches.api.HasPlayingMatchMessage
-import services.squad.objects.{AthleteId, SquadMembership, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.{SquadMembership, TeamId}
 import services.squad.tables.SquadMembershipTable.SquadMembershipTable
 import services.squad.tables.TeamVersionTable.TeamVersionTable
 import services.squad.utils.SquadRules
@@ -39,8 +40,7 @@ final case class TransferRegisteredAthleteMessage(write: WorldWrite, actor: Stri
       _ <- EitherT.cond[IO](!playing, (), CareerError.InvalidState("Finish the current match first"))
       periods <- EitherT.liftF(SquadMembershipTable.periods(c, at, Right(athleteId)))
       current = periods.filter((_, m) => SquadRules.active(m.startsAt, m.endsAt, at.instant))
-      _ <- EitherT.cond[IO](current.size <= 1 && !current.exists(_._2.teamId == teamId) &&
-        !periods.exists(_._2.startsAt.isAfter(at.instant)), (), CareerError.InvalidInput("Conflicting membership"))
+      _ <- EitherT.fromEither[IO](SquadRules.checkTransfer(periods.map(_._2), teamId, at.instant))
       step <- EitherT(ReserveRevisionMessage(op, at.instant).plan(c))
       closed = current.map { (key, m) =>
         if m.startsAt == at.instant then (key, m, true)

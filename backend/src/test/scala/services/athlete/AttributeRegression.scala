@@ -1,8 +1,8 @@
-package services.squad
+package services.athlete
 
 import io.circe.Json
 import io.circe.syntax.*
-import services.squad.objects.AthleteAttributes
+import services.athlete.objects.AthleteAttributes
 import java.nio.file.{Files, Path}
 
 object AttributeRegression:

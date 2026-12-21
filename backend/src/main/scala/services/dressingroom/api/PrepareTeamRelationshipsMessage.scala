@@ -12,5 +12,5 @@ import services.system.api.APIMessage
 final case class PrepareTeamRelationshipsMessage(state: CareerState, teams: Vector[TeamId]) extends APIMessage[CareerState]:
   override def plan(connection: Connection): IO[CareerState] =
     teams.foldLeftM(state) { (current, team) =>
-      GetSquadAtMessage(current, team, current.at).plan(connection).map(RelationshipRules.establish(current, team, _))
+      GetSquadAtMessage(current.squads, current.appointments, current.athletes, team, current.at).plan(connection).map(RelationshipRules.establish(current, team, _))
     }

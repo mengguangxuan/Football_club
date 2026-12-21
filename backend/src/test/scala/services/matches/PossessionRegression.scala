@@ -2,7 +2,8 @@ package services.matches
 
 import services.matches.objects.*
 import services.matches.utils.{MatchSequence, Passing, Possessions}
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 object PossessionRegression:
   def verify(frame: MatchFrame): Unit =

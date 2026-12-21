@@ -1,6 +1,6 @@
 package services.matches.objects
 
-import services.squad.objects.Position
+import services.athlete.objects.Position
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 

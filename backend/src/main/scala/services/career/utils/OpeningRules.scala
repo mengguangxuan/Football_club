@@ -32,8 +32,8 @@ private[career] object OpeningRules:
 
     (for
       _ <- EitherT.fromEither[IO](validate(opening))
-      state <- EitherT.fromEither[IO](WorldRules.setup(opening.setup))
-      rosters <- EitherT.liftF(season.teams.toVector.traverse(team => GetSquadAtMessage(state, team, state.at).plan(connection)))
+      state <- EitherT(WorldRules.setup(connection, opening.setup))
+      rosters <- EitherT.liftF(season.teams.toVector.traverse(team => GetSquadAtMessage(state.squads, state.appointments, state.athletes, team, state.at).plan(connection)))
       _ <- EitherT.fromEither[IO](WorldRules.requireThat(rosters.forall(_.members.size >= 11),
         "Opening requires a usable roster for every team"))
       _ <- EitherT(ValidateSeasonMessage(season).plan(connection))

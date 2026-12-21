@@ -27,7 +27,7 @@ Player 本场统计                       4 射 1 球  供复盘和赛季汇总
 
 `PlayerStat` 在这份源码里表示能力。与[单场统计方案](grf-cpp-statistics.md)衔接时，按后续讨论的方案 A，让场上 `Player` 持有本人的比赛累计量。其引用的 `PlayerData` 提供基础能力。球队和比赛各自维护仅属于该层的结果。换人需要保留下场球员的统计，不能复用同一槽位的计数。
 
-继续保留 [AthleteProfile](../backend/src/main/scala/services/squad/objects/athlete/AthleteProfile.scala) 的惯用脚、位置适应性和内切、套边等倾向。[AthleteCondition](../backend/src/main/scala/services/squad/objects/athlete/AthleteCondition.scala) 仍保存当前体能和伤停。耐力表示消耗速度，体能表示当下状态。球员偏好、教练指令、身高与士气均不塞进 22 项。首轮维持现有体能结算，暂不把生涯体能额外乘进所有能力。
+继续保留 [AthleteProfile](../backend/src/main/scala/services/athlete/objects/athlete/AthleteProfile.scala) 的惯用脚、位置适应性和内切、套边等倾向。[AthleteCondition](../backend/src/main/scala/services/athlete/objects/athlete/AthleteCondition.scala) 仍保存当前体能和伤停。耐力表示消耗速度，体能表示当下状态。球员偏好、教练指令、身高与士气均不塞进 22 项。首轮维持现有体能结算，暂不把生涯体能额外乘进所有能力。
 
 ## 2. 逐项核对 GRF 实际读取位置
 
@@ -84,7 +84,7 @@ t = min(abs(age - 27) / 13, 1)
 
 ### 3.3 契约与样例
 
-沿用 [AthleteAttributes.scala](../backend/src/main/scala/services/squad/objects/athlete/AthleteAttributes.scala) 的单个 `final case class`。建议 Scala 字段使用 `physicalVelocity`、`technicalShortPass` 等驼峰名称，伴生对象把 22 个原生键明确映射到这些字段。通用驼峰转换会把 `technicalShortPass` 编成错误的 `technical_short_pass`。前端 [squad.ts](../frontend/src/apis/squad/objects/squad.ts#L5) 保留相同的 22 个必填数字键，分组和中文标签仅用于显示。
+沿用 [AthleteAttributes.scala](../backend/src/main/scala/services/athlete/objects/athlete/AthleteAttributes.scala) 的单个 `final case class`。建议 Scala 字段使用 `physicalVelocity`、`technicalShortPass` 等驼峰名称，伴生对象把 22 个原生键明确映射到这些字段。通用驼峰转换会把 `technicalShortPass` 编成错误的 `technical_short_pass`。前端 [squad.ts](../frontend/src/apis/squad/objects/squad.ts#L5) 保留相同的 22 个必填数字键，分组和中文标签仅用于显示。
 
 建议 Scala 使用 `Float`，与 [GRF real][real] 一致。所有输入必须是有限数，区间为 `[0.01, 1.0]`，存档和传输保留小数，界面显示时才乘 100 取整。原生 [PlayerProperties::Set][properties] 经 [real_to_str][precision] 格式化到六位小数，回读用绝对误差不超过 `1e-6` 验证。以下为一名假想前锋的完整 `attributes` 对象，版本号 `grf-player-stat-v1` 放在开局与比赛输入的外层。
 

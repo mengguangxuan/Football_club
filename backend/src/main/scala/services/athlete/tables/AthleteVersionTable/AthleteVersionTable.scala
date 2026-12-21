@@ -6,7 +6,7 @@ import io.circe.syntax.*
 import java.sql.Connection
 import java.time.Instant
 import scala.util.Using
-import services.squad.objects.{Athlete, AthleteAttributes, AthleteCondition, AthleteId, AthleteProfile}
+import services.athlete.objects.{Athlete, AthleteAttributes, AthleteCondition, AthleteId, AthleteProfile}
 import services.timeline.objects.{ReadAt, WriteStep}
 
 private[athlete] object AthleteVersionTable:

@@ -1,5 +1,6 @@
 package services.squad.objects
 
+import services.athlete.objects.AthleteId
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 

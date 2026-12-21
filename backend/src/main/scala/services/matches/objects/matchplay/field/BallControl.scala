@@ -2,7 +2,7 @@ package services.matches.objects
 
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
-import services.squad.objects.AthleteId
+import services.athlete.objects.AthleteId
 
 final case class BallControl(controller: Option[AthleteId])
 

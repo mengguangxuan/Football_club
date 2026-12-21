@@ -3,13 +3,14 @@ package services.system
 import cats.effect.{IO, IOApp}
 import services.matches.{DirectScoringRegression, PassingRegression, PossessionRegression, TimelineRegression}
 import services.matches.objects.*
-import services.squad.objects.{AthleteId, TeamId}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 
 object FootballUnitTests extends IOApp.Simple:
   private val home = TeamId("home")
 
   def run: IO[Unit] = IO {
-    services.squad.AttributeRegression.verify()
+    services.athlete.AttributeRegression.verify()
     val player = AthleteId("passer")
     val frame = MatchFrame(MatchClock(0, 0, Some(0)), 0, 1,
       BallMotion(PitchPoint(50, 50), None, None, None), Vector(PlayerPosition(player, PitchPoint(12, 34))),
