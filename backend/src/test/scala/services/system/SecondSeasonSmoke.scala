@@ -19,7 +19,7 @@ private[system] final class SecondSeasonSmoke(database: Database, routes: SmokeR
   import routes.*
 
   def verify(played: GrfMatchSmoke.Played, actions: Vector[AthleteAction]): IO[Unit] =
-    val GrfMatchSmoke.Played(finished, result, firstSnapshot, _) = played
+    val GrfMatchSmoke.Played(finished, result, firstSnapshot) = played
     val secondSeason = SeasonId("second-season")
     val secondKickoff = start.plusSeconds(172800)
     val summaryId = MatchId("summary-fixture")

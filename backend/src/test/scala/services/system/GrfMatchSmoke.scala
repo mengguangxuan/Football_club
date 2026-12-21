@@ -10,7 +10,7 @@ import services.matches.api.*
 import SmokeData.*
 
 private[system] object GrfMatchSmoke:
-  final case class Played(finished: WorldUpdate, result: Match, firstSnapshot: CareerSnapshot, firstPlayback: Vector[MatchFrame])
+  final case class Played(finished: WorldUpdate, result: Match, firstSnapshot: CareerSnapshot)
 
 private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoutes):
   import routes.*
@@ -23,16 +23,16 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       opened <- send[StartMatchMessage, WorldUpdate]("startmatch", StartMatchMessage(write(reached, "start"), fixture, a, b))
       ready <- correctStarters(opened)
       half <- firstHalf(ready)
-      (played, firstSnapshot, firstPlayback) = half
+      (played, firstSnapshot, window) = half
       changed <- substituteAtBreak(played)
       finished <- send[AdvanceMatchMessage, WorldUpdate]("advancematch",
-        AdvanceMatchMessage(write(changed, "second-half"), fixture))
+        AdvanceMatchMessage(write(changed, "second-half"), fixture, confirmWindow = Some(window)))
       result <- send[GetMatchMessage, Match]("getmatch", GetMatchMessage(world, fixture, None))
       closedEngineState <- hasEngineState
       _ <- IO(assert(!closedEngineState, "A finished match needs no continuation state"))
-    yield Played(finished, result, firstSnapshot, firstPlayback)
+    yield Played(finished, result, firstSnapshot)
 
-  private def firstHalf(ready: WorldUpdate): IO[(WorldUpdate, CareerSnapshot, Vector[MatchFrame])] =
+  private def firstHalf(ready: WorldUpdate): IO[(WorldUpdate, CareerSnapshot, Int)] =
     val firstMove = AdvanceMatchMessage(write(ready, "first"), fixture)
     for
       played <- send[AdvanceMatchMessage, WorldUpdate]("advancematch", firstMove)
@@ -43,29 +43,22 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       firstSnapshot <- send[GetWorldMessage, CareerSnapshot]("getworld", GetWorldMessage(world, Some(played.revision)))
       firstPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
         GetMatchPlaybackMessage(world, fixture, 0, 45))
-      _ <- IO {
-        assert(firstSnapshot.revision == played.revision)
-        assert(firstPlayback.size == 541)
-        assert(firstPlayback.forall(_.players.size == 22))
-        assert(firstPlayback.map(_.ball.position).distinct.size > 1)
-        assert(firstPlayback.forall(f => f.motion.exists(_.map(_.athleteId) == f.players.map(_.athleteId)) &&
-          f.ball.height.isDefined && f.phase.isDefined && f.engineStep.isDefined &&
-          f.control.exists(_.controller.forall(id => f.players.exists(_.athleteId == id)))))
-        assert(firstPlayback.head.clock.minute == 0 && firstPlayback.head.clock.second.contains(0))
-        assert(firstPlayback.last.clock.minute == 45 && firstPlayback.last.clock.second.contains(0))
-      }
+      progress = firstSnapshot.state.matches.find(_.id == fixture).get.state match
+        case MatchState.Playing(detail) => detail.manager.get
+        case _ => throw new AssertionError("Expected half time")
+      _ <- IO(assert(firstSnapshot.revision == played.revision && firstPlayback.isEmpty &&
+        progress.phase == ManagerPhase.HalfTime))
       _ <- reject("advancematch", firstMove.copy(matchId = MatchId("other")), 409)
-    yield (played, firstSnapshot, firstPlayback)
+    yield (played, firstSnapshot, progress.windowId.get)
 
   private def substituteAtBreak(played: WorldUpdate): IO[WorldUpdate] =
     for
       revisedWorld <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(played, "revised-tactic"), revised))
-      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(revisedWorld, "grf-live-tactic"), fixture, home,
-        a.copy(tacticVersion = 2)), 400)
+      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(revisedWorld, "unknown-tactic"), fixture, home,
+        a.copy(tacticVersion = 99)), 404)
       changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), substitutes = Vector.empty)
       changed <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
         ChangeMatchPlanMessage(write(revisedWorld, "substitute"), fixture, home, a.copy(lineup = changedLineup)))
-      _ <- reject("changematchplan", ChangeMatchPlanMessage(write(changed, "illegal-return"), fixture, home, a), 400)
       _ <- verifyBreak
     yield changed
 
@@ -104,9 +97,9 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       _ <- IO {
         val off = atBreakPlayers.find(_.athleteId == homeRoster(10).id).get
         val on = atBreakPlayers.find(_.athleteId == substitute).get
-        assert(off.started && off.status == LineupStatus.Withdrawn && off.playedSeconds == 2700)
-        assert(!on.started && on.status == LineupStatus.OnField("s10") && on.playedSeconds == 0)
-        assert(!atBreak.appearances.contains(substitute) && atBreak.substitutionsHome == 1)
+        assert(off.started && off.status == LineupStatus.OnField("s10") && off.playedSeconds == 2700)
+        assert(!on.started && on.status == LineupStatus.Substitute && on.playedSeconds == 0)
+        assert(!atBreak.appearances.contains(substitute) && atBreak.substitutionsHome == 0 && atBreak.manager.get.pending.size == 1)
       }
     yield ()
 

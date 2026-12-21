@@ -21,14 +21,13 @@ private[system] object ReplayStorageRegression:
       for
         _ <- IO.blocking {
           Using.resource(connection.prepareStatement("""
-            SELECT COUNT(*), SUM(json_array_length(events)), SUM(json_array_length(frames))
+            SELECT COUNT(*)
             FROM football_match_replay_chunks WHERE world_id = ?
             """)) { statement =>
             statement.setString(1, world.value)
             Using.resource(statement.executeQuery()) { rows =>
               assert(rows.next())
-              assert(rows.getInt(1) == 3) // Two halves and one substitution.
-              assert(rows.getInt(2) == expected.events.size && rows.getInt(3) == expected.frames.size)
+              assert(rows.getInt(1) == 0 && expected.frames.isEmpty)
             }
           }
           Using.resource(connection.prepareStatement("""
@@ -40,7 +39,7 @@ private[system] object ReplayStorageRegression:
               val stored = decode[CareerSnapshot](rows.getString(1)).fold(throw _, identity)
               val storedMatch = stored.state.matches.find(_.id == finished.id).get
               assert(storedMatch.state == MatchState.Finished(expected.score,
-                Some(expected.copy(events = Vector.empty, frames = Vector.empty))))
+                Some(expected)))
             }
           }
           Using.resource(connection.prepareStatement("""

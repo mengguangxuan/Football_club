@@ -6,14 +6,18 @@ import io.circe.parser.{decode, parse}
 import io.circe.syntax.*
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Base64
+import java.nio.file.{Files, Path}
+import java.util.concurrent.TimeUnit
+import scala.jdk.CollectionConverters.*
+import scala.util.Using
 import services.career.objects.{CareerError, CareerId}
 import services.matches.objects.*
-import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport, TeamAnalysis}
+import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport, StatCoverage, TeamAnalysis}
 import services.athlete.objects.AthleteId
 import ManagerProtocol.*
 
 private[matches] object ManagerMatchEngine:
-  type Result = (DetailedMatch, Vector[MatchFrame], Option[String], Option[(Json, MatchReport)])
+  type Result = (DetailedMatch, Option[String], Option[(Json, Long => MatchReport)])
 
   def advance(world: CareerId, seed: Long, fixture: Match, detail: DetailedMatch, saved: Option[String],
       target: Int, stop: Boolean, confirm: Option[Int]): IO[Either[CareerError, Result]] =
@@ -43,7 +47,7 @@ private[matches] object ManagerMatchEngine:
       val request = Json.obj("start" -> start, "snapshot" -> snapshot.asJson, "targetMs" -> target.asJson,
         "stopAtRestart" -> (stop || (confirm.isEmpty && before.pending.nonEmpty)).asJson,
         "changes" -> changes.asJson, "windowId" -> confirm.asJson).dropNullValues
-      val response = decode[Response](GrfMatchEngine.invoke("grf_manager.py", request)).fold(throw _, identity)
+      val response = decode[Response](invoke(request)).fold(throw _, identity)
       val status = response.status
       validate(status, before, response.events, target)
       require(response.confirmedMs == confirm.map(_ => before.matchTimeMs), "GRF window time mismatch")
@@ -119,8 +123,7 @@ private[matches] object ManagerMatchEngine:
           def field(name: String) = c.get[Int](name).fold(throw _, identity)
           require(field("side") == i && field("squadIndex") == p.squadIndex && field("playedMs") == p.playedMs)
           require(p.goals.contains(field("goals")) && p.shots.contains(field("shots")))
-          MatchPlayerAnalysis(squads(i)(p.squadIndex), teams(i), p.playedMs / 1000, field("goals"),
-            p.shots, None, None, None, None, None, None, Vector.empty, None, None, None, None)
+          MatchPlayerAnalysis(squads(i)(p.squadIndex), teams(i), p.playedMs, field("goals"), field("shots"))
         }
         val teamRows = cursor.get[Vector[Json]]("teams").fold(throw _, identity)
         require(teamRows.size == 2)
@@ -130,12 +133,16 @@ private[matches] object ManagerMatchEngine:
           require(c.get[Int]("side").contains(i) && c.get[Int]("shots").contains(side.shots))
           require(c.get[Int]("ownGoalsFor").contains(side.ownGoalsFor) &&
             c.get[Int]("uncreditedGoals").contains(side.uncreditedGoals))
-          TeamAnalysis(team, Some(status.halfTime(i)), None, None, None, None, None, None,
-            Some(status.score(i)), Some(side.shots), Some(side.ownGoalsFor), Some(side.uncreditedGoals))
+          val attribution = c.get[StatCoverage]("attribution").fold(throw _, identity)
+          require(attribution == (if side.uncreditedGoals > 0 then StatCoverage.Partial else StatCoverage.Complete))
+          TeamAnalysis(team, side.shots, side.ownGoalsFor, side.uncreditedGoals, attribution)
         }
-        json -> MatchReport(analysis, Vector.empty, totals)
+        val coverage = cursor.get[Map[String, StatCoverage]]("coverage").fold(throw _, identity)
+        require(coverage == MatchReport.coverageV1)
+        val half = MatchResult(status.halfTime.head, status.halfTime.last)
+        json -> ((revision: Long) => MatchReport(1, 1, response.build, revision, result.score, half, coverage, analysis, totals))
       }
-      (result, Vector.empty[MatchFrame], nextSnapshot, report)
+      (result, nextSnapshot, report)
     }.attempt.map(_.left.map { error =>
       System.err.println(s"GRF manager ${fixture.id.value}: $error at ${error.getStackTrace.take(3).mkString(", ")}")
       CareerError.InvalidState("GRF 未确认本次推进，比赛进度已保留。")
@@ -171,3 +178,26 @@ private[matches] object ManagerMatchEngine:
           case _ => throw new IllegalArgumentException("Unknown manager event")
         Timed(clock(time, seq + 1), fact, Some(tick))
     }
+
+  private def invoke(request: Json): String =
+    val directory = Files.createTempDirectory(Files.createDirectories(Path.of("target")), "grf-match-")
+    try
+      val input = Files.writeString(directory.resolve("request.json"), request.noSpaces)
+      val output = directory.resolve("result.json")
+      val log = directory.resolve("worker.log")
+      val distro = sys.env.get("FOOTBALL_GRF_WSL_DISTRO").filter(_.nonEmpty)
+      val python = sys.env.getOrElse("FOOTBALL_GRF_PYTHON", if distro.isDefined then "python3" else "python")
+      val prefix = distro.toVector.flatMap(value => Vector("wsl.exe", "--distribution", value, "--exec"))
+      val paths = Vector(Path.of("tools", "grf_manager.py"), input, output).map(_.toString.replace('\\', '/'))
+      val worker = new ProcessBuilder((prefix ++ Vector(python) ++ paths).asJava)
+        .redirectErrorStream(true).redirectOutput(log.toFile).start()
+      try
+        if !worker.waitFor(45, TimeUnit.SECONDS) then throw new IllegalStateException("GRF worker timed out")
+        if worker.exitValue() != 0 then throw new IllegalStateException(Files.readString(log).takeRight(2000))
+      finally
+        if worker.isAlive then worker.destroyForcibly()
+      Files.readString(output)
+    finally
+      Using.resource(Files.walk(directory)) { paths =>
+        paths.iterator().asScala.toVector.reverseIterator.foreach(Files.deleteIfExists)
+      }

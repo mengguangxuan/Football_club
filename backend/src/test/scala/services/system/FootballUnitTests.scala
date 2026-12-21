@@ -1,7 +1,7 @@
 package services.system
 
 import cats.effect.{IO, IOApp}
-import services.matches.{DirectScoringRegression, PassingRegression, PossessionRegression, TimelineRegression}
+import services.matches.TimelineRegression
 import services.matches.objects.*
 import services.athlete.objects.AthleteId
 import services.squad.objects.TeamId
@@ -17,9 +17,5 @@ object FootballUnitTests extends IOApp.Simple:
       phase = Some(PlayPhase.OpenPlay), engineStep = Some(0))
     services.matches.TacticRulesTest.verify()
     services.matches.FixtureRulesRegression.verify()
-    services.matches.FieldRegression.verify()
     TimelineRegression.verify(frame, home, player)
-    PassingRegression.verify(frame)
-    DirectScoringRegression.verify(frame)
-    PossessionRegression.verify(frame)
   }

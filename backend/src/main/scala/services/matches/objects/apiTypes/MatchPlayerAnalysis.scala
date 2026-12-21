@@ -8,20 +8,9 @@ import services.squad.objects.TeamId
 final case class MatchPlayerAnalysis(
   athleteId: AthleteId,
   teamId: TeamId,
-  playedSeconds: Int,
+  playedMs: Int,
   recordedGoals: Int,
-  recordedShots: Option[Int],
-  keyPasses: Option[Int],
-  assists: Option[Int],
-  passing: Option[PlayerPassing],
-  recoveries: Option[Int],
-  passLosses: Option[Int],
-  interceptions: Option[Int],
-  heatmap: Vector[Vector[Int]],
-  field: Option[FieldStats],
-  movement: Option[PlayerMovement],
-  keeperDistribution: Option[KeeperDistribution],
-  finalFitness: Option[Int]
+  recordedShots: Int
 )
 
 object MatchPlayerAnalysis:

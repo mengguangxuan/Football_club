@@ -115,7 +115,7 @@ object VersionedManagerSmoke extends IOApp.Simple:
         assert(players.find(_.athleteId == homeRoster(10).id).exists(_.leftMs.contains(2700000)))
         assert(players.find(_.athleteId == awayBench).exists(_.enteredMs.isEmpty))
         assert(full.appearances.size == 24 && report.players.size == 24)
-        assert(report.teams.flatMap(_.goals) == Vector(full.score.homeGoals, full.score.awayGoals))
+        assert(report.score == full.score && report.revision == current.revision)
         assert(standings.count(_.played == 38) == 2)
         now.foreach { player =>
           val cost = if player.id == awayBench then 0 else if player.id == substitute || player.id == extra.id then 7 else 12

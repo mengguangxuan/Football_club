@@ -48,7 +48,7 @@ final case class ChangeRegisteredMatchPlanMessage(write: WorldWrite, actor: Stri
       correcting = progress.phase == ManagerPhase.PreMatch
       locked = previous.lineup.starters.filter(s => progress.dismissed(s.athleteId))
         .map(s => previous.tactic.formation.slots.indexWhere(_.id == s.slotId)).toSet
-      next <- EitherT.fromEither[IO](LineupRules.validatePlan(Vector(tactic), teamId, detail.clock, selection, squad, locked, manager = true))
+      next <- EitherT.fromEither[IO](LineupRules.validatePlan(Vector(tactic), teamId, detail.clock, selection, squad, locked))
       used = if teamId == fixture.home then detail.substitutionsHome else detail.substitutionsAway
       _ <- EitherT.fromEither[IO](LineupRules.substitutions(matchId, detail, previous, next, correcting, used))
       revised = if correcting then LineupRules.correct(detail, previous, next)

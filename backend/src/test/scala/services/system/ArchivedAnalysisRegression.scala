@@ -2,10 +2,10 @@ package services.system
 
 import cats.effect.IO
 import services.career.objects.{CareerId, CareerSnapshot, CareerState}
-import services.career.objects.apiTypes.WorldUpdate
+import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.career.tables.WorldFrameTable.WorldFrameTable
 import services.matches.objects.*
-import services.matches.api.GetMatchReportMessage
+import services.matches.api.{AdvanceMatchMessage, ChangeMatchPlanMessage, GetMatchReportMessage}
 import SmokeData.*
 
 private[system] object ArchivedAnalysisRegression:
@@ -16,50 +16,34 @@ private[system] object ArchivedAnalysisRegression:
     val frame = MatchFrame(clock, 0, 1, BallMotion(PitchPoint(50, 50), None, None, None), positions,
       phase = Some(PlayPhase.OpenPlay), engineStep = Some(0))
     val detail = DetailedMatch(MatchClock(90, 0), MatchResult(0, 0), plans, athletes, positions.map(_.athleteId).toSet,
-      0, 0, Vector.empty, Vector(frame), Some(MatchSimulation.Grf), Some(true), Some(true))
+      0, 0, Vector.empty, Vector(frame))
     val finished = Match(fixture, season, home, away, kickoff, MatchState.Finished(detail.score, Some(detail)))
     val worldId = CareerId("archived-analysis")
     val scorer = detail.plans.head.lineup.starters.head.athleteId
     val goal = MatchResult(1, 0)
     val sample = detail.frames.head.copy(players = Vector(PlayerPosition(scorer, PitchPoint(-1, 100))))
-    val replay = detail.copy(score = goal, simulation = None, shotTrackingComplete = None, contactTrackingComplete = None,
+    val replay = detail.copy(score = goal,
       frames = Vector(sample, sample.copy(clock = MatchClock(0, 1))),
       events = Vector(Timed(MatchClock(1, 0), Shot(Touch(scorer, None, TouchKind.Unverified), None)),
         Timed(MatchClock(1, 1), Goal(home, Some(GoalCredit.ScoredBy(scorer))))))
     val archived = finished.copy(id = MatchId("archived"), state = MatchState.Finished(goal, Some(replay)))
     val summary = finished.copy(id = MatchId("summary"), state = MatchState.Finished(goal, None))
-    val grf = replay.copy(simulation = Some(MatchSimulation.Grf))
-    val partial = finished.copy(id = MatchId("partial-shots"), state = MatchState.Finished(goal, Some(grf)))
-    val scoreless = MatchResult(0, 0)
-    val noShots = grf.copy(score = scoreless, events = Vector.empty)
-    val untracked = finished.copy(id = MatchId("untracked-shots"), state = MatchState.Finished(scoreless, Some(noShots)))
-    val tracked = finished.copy(id = MatchId("tracked-shots"), state = MatchState.Finished(scoreless,
-      Some(noShots.copy(shotTrackingComplete = Some(true)))))
-    val matches = Vector(archived, summary, partial, untracked, tracked)
+    val active = finished.copy(state = MatchState.Playing(detail))
+    val matches = Vector(archived, summary, active)
     val state = CareerState(kickoff, 91, athletes, setup.teams, setup.coaches, setup.squads, setup.appointments,
       Vector.empty, Vector(tactic), matches, Vector.empty, Vector.empty)
     val snapshot = CareerSnapshot(0, Vector.empty, state)
     database.run { connection =>
       for
-        _ <- services.matches.DirectScoringRegression.verifyCounts(finished, detail, connection)
         _ <- WorldFrameTable.append(connection, worldId, Vector(snapshot), "archive", "{}", WorldUpdate(worldId, 0, Vector.empty))
         archive <- GetMatchReportMessage(worldId, archived.id).plan(connection)
         summaryOnly <- GetMatchReportMessage(worldId, summary.id).plan(connection)
-        partialStats <- GetMatchReportMessage(worldId, partial.id).plan(connection)
-        untrackedStats <- GetMatchReportMessage(worldId, untracked.id).plan(connection)
-        trackedStats <- GetMatchReportMessage(worldId, tracked.id).plan(connection)
+        advance <- AdvanceMatchMessage(WorldWrite(worldId, 0, "advance"), active.id).plan(connection)
+        change <- ChangeMatchPlanMessage(WorldWrite(worldId, 0, "change"), active.id, home, a).plan(connection)
+        stored <- WorldFrameTable.latest(connection, worldId)
         _ <- IO {
-          val stats = archive.toOption.flatMap(_.players.find(_.athleteId == scorer)).get
-          assert(stats.recordedGoals == 1 && stats.recordedShots.contains(1) && stats.recoveries.isEmpty)
-          assert(stats.field.isEmpty && stats.movement.isEmpty && stats.finalFitness.isEmpty)
-          assert(stats.assists.isEmpty && stats.keyPasses.isEmpty)
-          assert(stats.passing.isEmpty)
-          assert(stats.passLosses.isEmpty && stats.interceptions.isEmpty)
-          assert(stats.heatmap(5)(0) == 1 && stats.heatmap.map(_.sum).sum == 1)
-          assert(summaryOnly.exists(r => r.players.isEmpty && r.teams.isEmpty && r.possession.isEmpty))
-          assert(partialStats.toOption.get.players.flatMap(_.recordedShots) == Vector(1))
-          assert(untrackedStats.toOption.get.players.forall(_.recordedShots.isEmpty))
-          assert(trackedStats.toOption.get.players.forall(_.recordedShots.contains(0)))
+          assert(archive.isLeft && summaryOnly.isLeft && advance.isLeft && change.isLeft)
+          assert(stored.exists(_.state.matches.contains(archived)))
         }
       yield ()
     }

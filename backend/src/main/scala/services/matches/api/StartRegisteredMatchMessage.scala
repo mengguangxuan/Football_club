@@ -37,7 +37,7 @@ final case class StartRegisteredMatchMessage(write: WorldWrite, actor: String, m
     for
       squad <- EitherT(GetRegisteredSquadMessage(at, team, at.instant).plan(c))
       tactic <- EitherT(GetTacticMessage(at, team, selection.tacticId, selection.tacticVersion).plan(c))
-      plan <- EitherT.fromEither[IO](LineupRules.validatePlan(Vector(tactic), team, clock, selection, squad, manager = true))
+      plan <- EitherT.fromEither[IO](LineupRules.validatePlan(Vector(tactic), team, clock, selection, squad))
       _ <- EitherT.fromEither[IO](LineupRules.managerFormation(plan))
     yield plan
 

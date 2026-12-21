@@ -5,7 +5,6 @@ import services.matches.objects.TimelineFactCodec.given
 import io.circe.Json
 import io.circe.syntax.*
 import services.matches.objects.*
-import services.matches.utils.BallContacts
 import services.athlete.objects.AthleteId
 import services.squad.objects.TeamId
 
@@ -42,8 +41,6 @@ object TimelineRegression:
     assert(Json.obj("HalfTime" -> Json.obj(), "FullTime" -> Json.obj()).as[TimelineFact].isLeft)
     val timeline = legacy +: facts.map(fact => Timed(clock, fact, Some(7)))
     assert(timeline.asJson.as[Vector[Timed[TimelineFact]]] == Right(timeline))
-    assert(BallContacts.verified(timeline) == Vector.fill(5)(Timed(clock, kick, Some(7))))
-    assert(BallContacts.shots(timeline) == Vector.fill(2)(Timed(clock, shot, Some(7))))
     assert(Json.fromString("Invalid").as[TouchKind].isLeft)
     assert(BallControl(None).asJson.as[BallControl] == Right(BallControl(None)))
 

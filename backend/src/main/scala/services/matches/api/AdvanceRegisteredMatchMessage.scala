@@ -41,7 +41,7 @@ final case class AdvanceRegisteredMatchMessage(write: WorldWrite, actor: String,
       snapshot <- EitherT.liftF(MatchEngineStateTable.read(c, at.worldId, matchId))
       result <- EitherT(ManagerMatchEngine.advance(at.worldId, seed, fixture, detail, snapshot,
         targetMs, stopAtRestart, confirmWindow))
-      (stepped, _, saved, report) = result
+      (stepped, saved, report) = result
       progress <- EitherT.fromOption[IO](stepped.manager, CareerError.InvalidState("Missing manager receipt"))
       finished = progress.phase == ManagerPhase.FullTime
       recorded = stepped.copy(appearances = progress.players.filter(_.enteredMs.isDefined).map(_.athleteId).toSet)
@@ -49,7 +49,7 @@ final case class AdvanceRegisteredMatchMessage(write: WorldWrite, actor: String,
       step <- EitherT(ReserveRevisionMessage(op, at.instant).plan(c))
       _ <- EitherT.liftF(MatchVersionTable.append(c, step, Vector(fixture.copy(state = state))))
       _ <- EitherT.liftF(report.fold(IO.unit) { (native, analysis) =>
-        MatchReportTable.insert(c, at.worldId, matchId, step.at.revision, progress.build.get, native, analysis)
+        MatchReportTable.insert(c, at.worldId, matchId, native, analysis(step.at.revision))
       })
       _ <- if finished then EitherT(ApplyMatchFatigueMessage(step, matchId).plan(c)) else EitherT.rightT[IO, CareerError](())
       _ <- EitherT.liftF(MatchEngineStateTable.save(c, at.worldId, matchId, saved))

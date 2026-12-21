@@ -2,6 +2,10 @@
 
 审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](grf-refactor-implementation-plan.md)。下文清单描述审计基线及目标。
 
+**2026-12-21 第二批清理**　以 `d7ae1f1` 为本批起点，移除 Scala 的 GrfMatchEngine 和 10 个统计工具、10 个统计结果类型、5 个 matchplay 类型，增加 StatCoverage。matches 主代码从 134 个 Scala 文件降至 109 个，objects 从 72 个降至 58 个，其中 matchplay 48 个、战术 5 个、API 结果相关 5 个。下文清单和数量保留审计时的口径。
+
+新详赛只走经理模式。报告读取不再调用 RecordedMatch，旧档、简略比赛或损坏的报告无法提供正式统计时返回不可用。旧事件和坐标类型仍用于读取旧档。TeamPossession 和 Turnover 已无业务调用，待清理。新库内部消息与旧库 HTTP 消息仍并存，后续随存储切换整理。
+
 **2026-12-21 第一批清理**　已删除第 6 节的九个旧统计消息和 MatchQuery，统一读取 GetMatchReport。已移除 5 个 legacy 事件、RefereeDecision、PlayerDistribution、PlayerTracking、ScoringRelations、ScoringShot、KeyPass 和 Assist，共 12 个对象文件。旧详细比赛仍在内部汇总统计，经理比赛仅认正式报告。尚未完成 S1–S4 的单场模型、原生适配和存储切换。
 
 **决定保留四项职责**。Scala 管理单场比赛与战术的业务生命周期，冻结生涯球员数据并映射身份，保存 GRF 的正式结果和统计，提供坐标回放与查询。比赛实际规则、动作判定、换人执行、统计采集和统计关联均由 C++ 完成。

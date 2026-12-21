@@ -39,7 +39,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
     for
       scheduled <- CareerSmoke.prepare(routes)
       reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(scheduled, "kickoff"), kickoff))
-      start <- send[StartMatchMessage, WorldUpdate]("startmatch", StartMatchMessage(write(reached, "start"), fixture, a, b, Some(true)))
+      start <- send[StartMatchMessage, WorldUpdate]("startmatch", StartMatchMessage(write(reached, "start"), fixture, a, b))
       early <- advance(AdvanceMatchMessage(write(start, "check"), fixture, Some(10000)))
       atTen <- current
       _ <- IO(assert(atTen.manager.exists(m => m.phase == ManagerPhase.FirstHalf && m.windowId.isEmpty)))
@@ -110,13 +110,13 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO(assert(withoutReplay == full))
       report <- send[GetMatchReportMessage, MatchReport]("getmatchreport", GetMatchReportMessage(world, fixture))
       _ <- IO {
-        assert(report.players.size == 24 && report.players.forall(p => p.recordedShots.isDefined && p.assists.isEmpty))
-        assert(report.players.find(_.athleteId == substitute).exists(_.playedSeconds == 2700))
-        assert(report.players.find(_.athleteId == homeRoster(10).id).exists(_.playedSeconds == 2700))
-        assert(report.players.flatMap(_.recordedShots).sum == full.events.count(_.fact.isInstanceOf[Shot]))
-        assert(report.teams.flatMap(_.goals) == Vector(full.score.homeGoals, full.score.awayGoals))
-        assert(report.teams.flatMap(_.shots).sum == report.players.flatMap(_.recordedShots).sum)
-        assert(report.teams.flatMap(_.halfTimeGoals) == Vector(half.score.homeGoals, half.score.awayGoals))
+        assert(report.players.size == 24 && report.players.forall(p => p.recordedShots >= 0))
+        assert(report.players.find(_.athleteId == substitute).exists(_.playedMs == 2700000))
+        assert(report.players.find(_.athleteId == homeRoster(10).id).exists(_.playedMs == 2700000))
+        assert(report.players.map(_.recordedShots).sum == full.events.count(_.fact.isInstanceOf[Shot]))
+        assert(report.score == full.score)
+        assert(report.teams.map(_.shots).sum == report.players.map(_.recordedShots).sum)
+        assert(report.halfTime == half.score)
         println(s"Native report without replay: ${full.score}, ${report.players.size} appearances")
       }
       _ <- sql("DELETE FROM football_match_reports")

@@ -6,17 +6,17 @@
 
 ## 当前入口
 
-默认比赛中心仍走原流程。新入口使用独立的 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](../backend/tools/grf/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。原 GRF 仓库保持在 `3d9e754720a95621bba6475c4d3b0d56fe919014`，修改通过构建脚本应用到独立副本。
+后端新开的详赛统一使用 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](../backend/tools/grf/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。原 GRF 仓库保持在 `3d9e754720a95621bba6475c4d3b0d56fe919014`，修改通过构建脚本应用到独立副本。
 
-在现有请求中增加下列字段即可调用。完整请求顺序见 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)。
+旧非经理比赛只支持读取。前端尚未适配窗口确认。完整请求顺序见 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)。
 
 | 操作 | 请求与结果 |
 | --- | --- |
-| 开赛 | `startmatch` 增加 `manager: true`。每队 11 名首发、最多 12 名替补。报名时冻结个人能力，首次推进按最终首发槽和替补顺序绑定队内序号。赛前只能在原报名集合内修正 |
+| 开赛 | `startmatch` 移除经理模式开关。每队 11 名首发、最多 12 名替补。报名时冻结个人能力，首次推进按最终首发槽和替补顺序绑定队内序号。赛前只能在原报名集合内修正 |
 | 查看 | `advancematch` 的 `targetMs` 是绝对比赛时间，默认 5400000。设 `stopAtRestart: true` 请求下一次合法重启前暂停。实际停点以 `getmatch` 中 `detail.manager` 返回的毫秒、阶段和窗口为准 |
 | 申请 | `changematchplan` 赛中只覆盖本队草稿，重交当前已生效方案可取消。运动战中有草稿时，再推进会尝试在合法窗口停下。遇到目标时刻可继续保留草稿。未执行的申请不占名额 |
 | 确认 | 有 `windowId` 时，下一次 `advancematch` 必须带同值的 `confirmWindow`，推进目标要晚于当前时刻。双方同时确认，允许空方案。过期窗口拒绝。中场给继续留场者恢复 0.1 体能，上限 1，换人上限每队 5 人 |
-| 结算 | `FullTime` 触发结算。世界版本、操作回执、删除快照、写入 `football_match_reports` 共用一次 SQLite 事务。相同操作 ID 和相同请求可重试。赛后 `getmatchreport`、个人和球队统计直接读报告，未覆盖的专项查询返回暂不可用 |
+| 结算 | `FullTime` 触发结算。世界版本、操作回执、删除快照、写入 `football_match_reports` 共用一次 SQLite 事务。相同操作 ID 和相同请求可重试。赛后 `getmatchreport` 直接读正式报告，未采集射正。缺少报告或版本不兼容时返回 409 |
 
 每次新操作使用当前的世界版本和新的操作 ID。生涯快照保存关键事件、已生效计划、草稿与确认名单。原生续跑数据只存于服务端，含构建标识、版本和开场指纹。更换构建不能直接续跑旧快照。
 
@@ -59,6 +59,6 @@ npm run build
 
 ## 后续工作
 
-1. P0–P6 仍有边界用例待补，包括门将罚下后重排、压哨判罚、传球飞行中与掌握有利期间的精确续跑对照、旧档提示和性能基线。旧非经理入口仍限制使用默认球队指令。
-2. P7 接入只含显示身份、时间和坐标的回放，按世界版本分段。比赛中心按阶段、草稿和窗口操作，补齐未采指标提示、导出与浏览器联调，再切换默认入口。当前 Scala 经理模式关闭回放。
+1. P0–P6 仍有边界用例待补，包括门将罚下后重排、压哨判罚、传球飞行中与掌握有利期间的精确续跑对照、旧档提示和性能基线。
+2. P7 接入只含显示身份、时间和坐标的回放，按世界版本分段。比赛中心按阶段、草稿和窗口操作，补齐未采指标提示、导出与浏览器联调，再切换前端。当前 Scala 经理模式关闭回放。
 3. P8 继续按[实施计划](grf-refactor-implementation-plan.md)补齐传球、助攻、射正、空间和战术指标。当前报告支持比分、半场比分、乌龙送分、未归属进球、球员进球、射门和出场时间。不能从回放推测未采集的指标。

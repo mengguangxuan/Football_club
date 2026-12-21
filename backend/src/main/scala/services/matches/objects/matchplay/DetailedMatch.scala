@@ -16,9 +16,6 @@ final case class DetailedMatch(
   substitutionsAway: Int,
   events: Vector[Timed[TimelineFact]],
   frames: Vector[MatchFrame],
-  simulation: Option[MatchSimulation] = None,
-  shotTrackingComplete: Option[Boolean] = None,
-  contactTrackingComplete: Option[Boolean] = None,
   manager: Option[ManagerProgress] = None
 )
 
