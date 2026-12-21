@@ -1,7 +1,7 @@
 package services.matches.utils
 
-import io.circe.{Decoder, Json}
-import io.circe.generic.semiauto.deriveDecoder
+import io.circe.{Decoder, Encoder, Json}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import services.matches.objects.*
 import services.athlete.objects.{AthleteId, Position}
@@ -9,6 +9,11 @@ import services.athlete.objects.{AthleteId, Position}
 /** Private transport for the native engine. Squad indices stay inside this adapter. */
 private[matches] object ManagerProtocol:
   val protocolVersion = 2
+  final case class Continuation(physicsTick: Int, nextEvent: Int, snapshot: Json)
+  object Continuation:
+    given Decoder[Continuation] = deriveDecoder
+    given Encoder[Continuation] = deriveEncoder
+
   type Event = (String, Int, Int, Int, Int, Int, Int)
   final case class Appearance(squadIndex: Int, entered: Int, left: Int, dismissed: Boolean,
     playedMs: Int, fitness: Double, cards: Int, goals: Option[Int], shots: Option[Int])
@@ -16,12 +21,36 @@ private[matches] object ManagerProtocol:
     uncreditedGoals: Int, players: Vector[Appearance], tactics: TeamInstructions)
   final case class Status(phase: ManagerPhase, reason: String, windowId: Int, matchTimeMs: Int,
     physicsTick: Int, score: Vector[Int], halfTime: Vector[Int], teams: Vector[Side], protocol: Int, restart: Int)
+  final case class PositionSample(id: Int, x: Double, y: Double)
+  final case class Sample(ms: Int, tick: Int, ball: Vector[Double], teams: Vector[Vector[PositionSample]])
   final case class Response(status: Status, build: String, events: Vector[Event], snapshot: Option[Json],
-    report: Option[Json], confirmedMs: Option[Int])
+    report: Option[Json], confirmedMs: Option[Int], frames: Vector[Sample])
+  given Decoder[PositionSample] = deriveDecoder
+  given Decoder[Sample] = deriveDecoder
   given Decoder[Appearance] = deriveDecoder
   given Decoder[Side] = deriveDecoder
   given Decoder[Status] = deriveDecoder
   given Decoder[Response] = deriveDecoder
+
+  def playback(samples: Vector[Sample], squads: Vector[Vector[AthleteId]], fromMs: Int,
+      priorTick: Int, status: Status): Vector[MatchFrame] =
+    def point(x: Double, y: Double): PitchPoint =
+      require(x.isFinite && y.isFinite)
+      PitchPoint((x + 1) * 50, (y / 0.42 + 1) * 50)
+    var lastMs = fromMs
+    var lastTick = priorTick
+    samples.zipWithIndex.map { (sample, index) =>
+      require(sample.ms >= lastMs && sample.ms <= status.matchTimeMs)
+      require(sample.tick >= lastTick && sample.tick <= status.physicsTick)
+      require(sample.ball.size == 3 && sample.ball.last.isFinite && sample.teams.size == squads.size)
+      lastMs = sample.ms
+      lastTick = sample.tick
+      val players = sample.teams.zip(squads).flatMap { (team, ids) =>
+        require(team.size <= 11 && team.map(_.id).distinct.size == team.size && team.forall(p => ids.indices.contains(p.id)))
+        team.map(p => PlayerPosition(ids(p.id), point(p.x, p.y)))
+      }
+      MatchFrame(MatchClock(sample.ms, index), point(sample.ball(0), sample.ball(1)), Some(sample.ball(2)), players)
+    }
 
   def ordered(plan: MatchPlan): Vector[Option[AthleteId]] =
     val starters = plan.lineup.starters.map(a => a.slotId -> a.athleteId).toMap
@@ -81,11 +110,12 @@ private[matches] object ManagerProtocol:
     case 6 => Some(RestartKind.Penalty)
     case _ => throw new IllegalArgumentException("Unknown GRF restart")
 
-  def validate(status: Status, previous: ManagerProgress, events: Vector[Event], target: Int): Unit =
+  def validate(status: Status, previous: DetailedMatch, events: Vector[Event], target: Int,
+      priorTick: Int, nextEvent: Int): Unit =
     require(status.protocol == protocolVersion, "Incompatible GRF manager protocol")
     val ms = status.matchTimeMs
-    require(ms >= previous.matchTimeMs && ms <= 5400000 && ms <= target + 1800)
-    require(status.physicsTick >= previous.physicsTick && status.teams.size == 2)
+    require(ms >= previous.clock.matchTimeMs && ms <= 5400000 && ms <= target + 1800)
+    require(status.physicsTick >= priorTick && status.teams.size == 2)
     require(status.phase.ordinal >= previous.phase.ordinal)
     require(status.windowId >= 0 && (status.windowId > 0) == Set("HalfTime", "Restart")(status.reason))
     require(if status.windowId == 0 then status.restart == -1 else restartKind(status.restart).isDefined)
@@ -104,6 +134,6 @@ private[matches] object ManagerProtocol:
     else
       require(phases.isEmpty && (status.reason == "Restart" || (status.reason == "TargetReached" && ms >= target)))
     events.zipWithIndex.foreach { case ((_, _, _, _, time, tick, sequence), i) =>
-      require(sequence == previous.nextEvent + i && time >= previous.matchTimeMs && time <= ms)
-      require(tick >= previous.physicsTick && tick <= status.physicsTick)
+      require(sequence == nextEvent + i && time >= previous.clock.matchTimeMs && time <= ms)
+      require(tick >= priorTick && tick <= status.physicsTick)
     }

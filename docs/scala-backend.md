@@ -51,7 +51,7 @@ $env:FOOTBALL_GRF_PYTHON = '/home/<用户>/touchline-grf-manager/venv/bin/python
 sbt run
 ```
 
-使用原生 Python 环境时，只需将 `FOOTBALL_GRF_PYTHON` 指向装有 GRF 的解释器。继续未踢完的比赛时应使用相同的 GRF 版本。一次推进在同一个数据库事务中保存赛况、保存正式事件并更新续跑状态。每场进行中的 GRF 比赛只保留一份原生续跑状态，终场后释放。旧引擎的赛果和回放仍可查询。尝试推进旧引擎的未完场比赛会返回明确的状态错误。
+使用原生 Python 环境时，只需将 `FOOTBALL_GRF_PYTHON` 指向装有 GRF 的解释器。继续未踢完的比赛时应使用相同的 GRF 版本。一次推进在同一个数据库事务中保存赛况、保存正式事件并更新续跑状态。每场进行中的 GRF 比赛只保留一份原生续跑状态，终场后释放。含旧格式详赛的世界快照不自动转换。读取这类快照返回 409，原库请使用对应版本读取。
 
 ## API
 
@@ -73,7 +73,7 @@ sbt run
 
 赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。射正标记为 `notCollected`。未完赛、简略赛果、缺失报告和不兼容的旧报告返回 409。删除回放不影响正式报告查询。
 
-含已退役的 Pressure、Progression、Stop、Carry、Kickoff 事件的旧存档仍须使用原版本读取。
+旧的嵌套经理进度、分钟时钟和回放分块格式均已停用。继续旧格式详赛请使用原程序、原库和对应的 GRF 构建。
 
 创建时提供 `worldId`、`operationId` 和 `setup`。之后的写操作在 `write` 字段里传存档 ID、预期版本和本次操作 ID。例如：
 
@@ -133,10 +133,12 @@ sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-202
 
 ## 当前范围
 
-首次推进前可在报名名单内调整首发。开球后由 GRF 记录实际出场区间、牌和体能。临场调整先写入草稿，死球和中场停窗时读取 `detail.manager.windowId` 以及待执行的重启类型 `restart`。下次推进用 `confirmWindow` 确认。操作顺序见[经理协议](grf-manager-status.md)。
+首次推进前可在报名名单内调整首发。开球后由 GRF 记录实际出场区间、牌和体能。临场调整先写入草稿，死球和中场停窗时读取 `detail.windowId` 以及待执行的重启类型 `restart`。下次推进用 `confirmWindow` 确认。操作顺序见[经理协议](grf-manager-status.md)。
 
-`events` 保存进球、犯规、出牌、换人、战术生效和半场、终场事件。原生射门计入正式报告，不生成触球。旧动作按原始标签和内容读取，保留回放分段的事件计数。
+`events` 保存进球、犯规、出牌、换人、战术生效和半场、终场事件。原生射门计入正式报告，不生成触球。时钟只保存 `matchTimeMs` 与 `sequence`，公开事件序号不含原生统计事件。球员实际出场看 `players` 中的 `enteredMs`，时长为 `playedMs`。
 
-`getmatchplayback` 可读取旧回放。每帧仅返回 `clock`、二维坐标 `ball`、可选高度 `ballHeight` 和 `players`。兼容旧的 `ball.position` 和 `ball.height`。新经理比赛暂不写坐标回放。
+`advancematch` 的 `recordPlayback` 默认关闭。设为 true 时仅为本次推进采样，间隔为 5000 比赛毫秒，另保留开场、窗口确认和停点的原生采样。坐标与比赛状态分表、同事务写入。球员编号映射为生涯 ID，坐标换算到球场 0–100 展示坐标系，球出界时允许越界。
+
+`POST /api/getmatchplayback` 接收 `worldId`、`matchId`、`afterRevision` 和 `throughRevision`，按左开右闭版本区间读取。每帧返回 `clock`、二维坐标 `ball`、可选高度 `ballHeight` 和 `players`。按返回顺序播放，窗口前后可能同毫秒，不能仅按毫秒去重。未采样的区间返回空数组。
 
 通过 `TalkToPlayerMessage` 可以主动向本队球员发消息。后端用本地规则生成回复，保存教练任职、球员、时间、双方原文和发起方。谈话可从生涯状态中的 `conversations` 读取。Codex 球员反应、电脑自动排阵、合同财务和自动生成赛程属于后续工作。

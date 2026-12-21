@@ -42,9 +42,9 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       _ <- IO(assert(engineState, "GRF should persist a continuation state"))
       firstSnapshot <- send[GetWorldMessage, CareerSnapshot]("getworld", GetWorldMessage(world, Some(played.revision)))
       firstPlayback <- send[GetMatchPlaybackMessage, Vector[MatchFrame]]("getmatchplayback",
-        GetMatchPlaybackMessage(world, fixture, 0, 45))
+        GetMatchPlaybackMessage(world, fixture, ready.revision, played.revision))
       progress = firstSnapshot.state.matches.find(_.id == fixture).get.state match
-        case MatchState.Playing(detail) => detail.manager.get
+        case MatchState.Playing(detail) => detail
         case _ => throw new AssertionError("Expected half time")
       _ <- IO(assert(firstSnapshot.revision == played.revision && firstPlayback.isEmpty &&
         progress.phase == ManagerPhase.HalfTime))
@@ -99,7 +99,7 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
         val on = atBreakPlayers.find(_.athleteId == substitute).get
         assert(off.started && off.status == LineupStatus.OnField("s10") && off.playedSeconds == 2700)
         assert(!on.started && on.status == LineupStatus.Substitute && on.playedSeconds == 0)
-        assert(!atBreak.appearances.contains(substitute) && atBreak.substitutionsHome == 0 && atBreak.manager.get.pending.size == 1)
+        assert(!atBreak.appearances.exists(_.athleteId == substitute) && atBreak.substitutionsHome == 0 && atBreak.pending.size == 1)
       }
     yield ()
 

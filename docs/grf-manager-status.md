@@ -8,12 +8,13 @@
 
 后端新开的详赛统一使用 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](../backend/tools/grf/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。原 GRF 仓库保持在 `3d9e754720a95621bba6475c4d3b0d56fe919014`，修改通过构建脚本应用到独立副本。
 
-旧非经理比赛只支持读取。前端尚未适配窗口确认。完整请求顺序见 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)。
+详赛现统一使用扁平的 DetailedMatch。旧格式请用原版本读取。前端尚未适配窗口确认。完整请求顺序见 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)。
 
 | 操作 | 请求与结果 |
 | --- | --- |
 | 开赛 | `startmatch` 移除经理模式开关。每队 11 名首发、最多 12 名替补。报名时冻结个人能力，首次推进按最终首发槽和替补顺序绑定队内序号。赛前只能在原报名集合内修正 |
-| 查看 | `advancematch` 的 `targetMs` 是绝对比赛时间，默认 5400000。设 `stopAtRestart: true` 请求下一次合法重启前暂停。实际停点以 `getmatch` 中 `detail.manager` 返回的毫秒、阶段和窗口为准。窗口内的 `restart` 表示 GRF 准备执行的重启类型，窗口外为空 |
+| 查看 | `advancematch` 的 `targetMs` 是绝对比赛时间，默认 5400000。设 `stopAtRestart: true` 请求下一次合法重启前暂停。实际停点以 `getmatch` 中 `detail.clock.matchTimeMs`、`detail.phase` 和 `detail.windowId`为准。窗口内的 `restart` 表示 GRF 准备执行的重启类型，窗口外为空 |
+| 坐标 | 按次启用 `recordPlayback`。用 `getmatchplayback` 读取 `(afterRevision, throughRevision]`，与正式报告独立 |
 | 申请 | `changematchplan` 赛中只覆盖本队草稿，重交当前已生效方案可取消。运动战中有草稿时，再推进会尝试在合法窗口停下。遇到目标时刻可继续保留草稿。未执行的申请不占名额 |
 | 确认 | 有 `windowId` 时，下一次 `advancematch` 必须带同值的 `confirmWindow`，推进目标要晚于当前时刻。双方同时确认，允许空方案。过期窗口拒绝。中场给继续留场者恢复 0.1 体能，上限 1，换人上限每队 5 人 |
 | 结算 | `FullTime` 触发结算。世界版本、操作回执、删除快照、写入 `football_match_reports` 共用一次 SQLite 事务。相同操作 ID 和相同请求可重试。赛后 `getmatchreport` 直接读正式报告，未采集射正。缺少报告或版本不兼容时返回 409 |
@@ -53,12 +54,12 @@ npm run build
 ```
 
 - 固定输入核对 22 项字段、槽位次序、阶段事件与窗口。独立内存库验证同名比赛按生涯隔离、已确认报告不能覆盖。
-- 经理比赛用临时库验证同一分钟两次保存、撤回草稿、客队死球换人、主队半场换人、非法回场和过期窗口。终场用 SQLite 的 `AFTER INSERT` 触发器制造异常，验证恢复原快照、报告数为零、重试只留一份报告。移除两张回放表的操作仅发生在此临时库。
+- 经理比赛用临时库验证同一分钟两次保存、撤回草稿、客队死球换人、主队半场换人、非法回场和过期窗口。终场用 SQLite 的 `AFTER INSERT` 触发器制造异常，验证恢复原快照、报告数为零、重试只留一份报告。移除坐标表的操作仅发生在此临时库。
 - `FootballBackendSmoke` 覆盖原生涯入口，另有独立的经理比赛测试。前端执行 TypeScript 检查与生产构建。
 - 本机开局生成与导入另用测试库核对了 20 队、625 人、250 场后续比赛。球员属性按位置模板生成，尚无逐人实测数据。新开局标识为 `grf22-v1`，旧六维开局不会自动入选，旧存档未迁移。
 
 ## 后续工作
 
 1. P0–P6 仍有边界用例待补，包括门将罚下后重排、压哨判罚、传球飞行中与掌握有利期间的精确续跑对照、旧档提示和性能基线。
-2. P7 接入只含显示身份、时间和坐标的回放，按世界版本分段。比赛中心按阶段、草稿和窗口操作，补齐未采指标提示、导出与浏览器联调，再切换前端。当前 Scala 经理模式关闭回放。
+2. P7 已接入按版本分段的可选坐标采样。比赛中心按阶段、草稿和窗口操作，补齐未采指标提示、导出与浏览器联调，再切换前端。当前默认关闭采样。
 3. P8 继续按[实施计划](grf-refactor-implementation-plan.md)补齐传球、助攻、射正、空间和战术指标。当前报告支持比分、半场比分、乌龙送分、未归属进球、球员进球、射门和出场时间。不能从回放推测未采集的指标。

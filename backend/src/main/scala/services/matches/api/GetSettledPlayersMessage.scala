@@ -18,7 +18,7 @@ final case class GetSettledPlayersMessage(at: ReadAt, matchId: MatchId)
         detail <- game.state match
           case MatchState.Finished(score, Some(detail)) if detail.score == score => Some(detail)
           case _ => None
-        progress <- detail.manager.filter(_.phase == ManagerPhase.FullTime)
-      yield progress.players.filter(_.enteredMs.isDefined)
+        if detail.phase == ManagerPhase.FullTime
+      yield detail.appearances
       played.filter(_.nonEmpty).toRight(CareerError.InvalidState("No confirmed appearances in this revision"))
     }

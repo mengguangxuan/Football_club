@@ -20,14 +20,9 @@ private[system] object ReplayStorageRegression:
     database.run { connection =>
       for
         _ <- IO.blocking {
-          Using.resource(connection.prepareStatement("""
-            SELECT COUNT(*)
-            FROM football_match_replay_chunks WHERE world_id = ?
-            """)) { statement =>
-            statement.setString(1, world.value)
-            Using.resource(statement.executeQuery()) { rows =>
-              assert(rows.next())
-              assert(rows.getInt(1) == 0 && expected.frames.isEmpty)
+          Using.resource(connection.createStatement()) { statement =>
+            Using.resource(statement.executeQuery("SELECT COUNT(*) FROM sqlite_master WHERE name='football_match_replay_chunks'")) { rows =>
+              assert(rows.next() && rows.getInt(1) == 0)
             }
           }
           Using.resource(connection.prepareStatement("""

@@ -8,17 +8,29 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
 final case class DetailedMatch(
   clock: MatchClock,
+  phase: ManagerPhase,
   score: MatchResult,
   plans: Vector[MatchPlan],
   participants: Vector[Athlete],
-  appearances: Set[AthleteId],
+  players: Vector[Player],
   substitutionsHome: Int,
   substitutionsAway: Int,
   events: Vector[Timed[TimelineFact]],
-  frames: Vector[MatchFrame],
-  manager: Option[ManagerProgress] = None
-)
+  windowId: Option[Int] = None,
+  restart: Option[RestartKind] = None,
+  pending: Vector[MatchPlan] = Vector.empty
+):
+  def appearances: Vector[Player] = players.filter(_.enteredMs.isDefined)
+  def dismissed: Set[AthleteId] = players.collect {
+    case p if p.status == LineupStatus.Dismissed => p.athleteId
+  }.toSet
 
 object DetailedMatch:
+  val incompatible = "详赛存档格式已停用。请保留原库并用原版本读取，或使用新库开局。"
   given Encoder[DetailedMatch] = deriveEncoder
-  given Decoder[DetailedMatch] = deriveDecoder
+  private val read = deriveDecoder[DetailedMatch]
+  given Decoder[DetailedMatch] = Decoder.instance { cursor =>
+    if cursor.keys.exists(_.exists(Set("manager", "frames", "appearances", "simulation"))) then
+      Left(io.circe.DecodingFailure(incompatible, cursor.history))
+    else read(cursor)
+  }

@@ -10,4 +10,7 @@ import services.timeline.objects.ReadAt
 
 final case class GetRegisteredMatchMessage(at: ReadAt, matchId: MatchId) extends APIMessage[Either[CareerError, Match]]:
   def plan(connection: Connection): IO[Either[CareerError, Match]] =
-    MatchVersionTable.getAt(connection, at, matchId).map(_.toRight(CareerError.Missing("Match not found")))
+    MatchVersionTable.getAt(connection, at, matchId).map(_.toRight(CareerError.Missing("Match not found"))).recover {
+      case error: io.circe.DecodingFailure if error.message == services.matches.objects.DetailedMatch.incompatible =>
+        Left(CareerError.InvalidState(error.message))
+    }

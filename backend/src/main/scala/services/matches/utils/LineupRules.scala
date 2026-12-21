@@ -2,7 +2,7 @@ package services.matches.utils
 
 import services.career.objects.CareerError
 import services.career.objects.CareerError.*
-import services.matches.objects.{DetailedMatch, ManagerPhase, ManagerProgress, Match, MatchResult, MatchState, Lineup, LineupStatus, MatchClock, MatchId, MatchPlan, MatchSelection, Tactic}
+import services.matches.objects.{DetailedMatch, ManagerPhase, Player, Match, MatchResult, MatchState, Lineup, LineupStatus, MatchClock, MatchId, MatchPlan, MatchSelection, Tactic}
 import services.athlete.objects.{Athlete, AthleteId, Position}
 import services.squad.objects.TeamId
 import services.squad.objects.apiTypes.SquadAt
@@ -34,23 +34,30 @@ private[matches] object LineupRules:
     Either.cond(ids.distinct.size == ids.size, ids.toSet, InvalidInput("Duplicate registration"))
 
   def start(fixture: Match, plans: Vector[MatchPlan], participants: Vector[Athlete]): Match =
-    val detail = DetailedMatch(MatchClock(0, 0), MatchResult(0, 0), plans, participants, Set.empty,
-      0, 0, Vector.empty, Vector.empty, manager = Some(ManagerProgress.initial))
+    val detail = DetailedMatch(MatchClock(0, 0), ManagerPhase.PreMatch, MatchResult(0, 0), plans,
+      participants, registeredPlayers(fixture.id, plans), 0, 0, Vector.empty)
     fixture.copy(state = MatchState.Playing(detail))
+
+  private def registeredPlayers(id: MatchId, plans: Vector[MatchPlan]): Vector[Player] =
+    plans.flatMap { plan =>
+      val lineup = plan.lineup
+      lineup.starters.map(s => Player(id, plan.teamId, s.athleteId, false, 0, LineupStatus.OnField(s.slotId))) ++
+        lineup.substitutes.map(a => Player(id, plan.teamId, a, false, 0, LineupStatus.Substitute))
+    }
 
   def change(fixture: Match, detail: DetailedMatch, previous: MatchPlan, tactics: Vector[Tactic],
       selection: MatchSelection, roster: SquadAt): Either[CareerError, Match] =
-    for
-      progress <- detail.manager.toRight(InvalidState("旧版比赛仅支持查看。"))
-      correcting = progress.phase == ManagerPhase.PreMatch
-      locked = previous.lineup.starters.filter(s => progress.dismissed(s.athleteId))
+    val correcting = detail.phase == ManagerPhase.PreMatch
+    val dismissed = detail.dismissed
+    val locked = previous.lineup.starters.filter(s => dismissed(s.athleteId))
         .map(s => previous.tactic.formation.slots.indexWhere(_.id == s.slotId)).toSet
+    for
       next <- validatePlan(tactics, previous.teamId, detail.clock, selection, roster, locked)
       used = if previous.teamId == fixture.home then detail.substitutionsHome else detail.substitutionsAway
-      _ <- substitutions(fixture.id, detail, previous, next, correcting, used)
+      _ <- substitutions(detail, previous, next, correcting, used)
     yield
-      val revised = if correcting then correct(detail, previous, next)
-        else detail.copy(manager = Some(draft(progress, previous, next)))
+      val revised = if correcting then correct(fixture.id, detail, previous, next)
+        else draft(detail, previous, next)
       fixture.copy(state = MatchState.Playing(revised))
 
   def managerFormation(plan: MatchPlan): Either[CareerError, Unit] =
@@ -58,12 +65,12 @@ private[matches] object LineupRules:
     requireThat(plan.tactic.formation.slots.count(s => occupied(s.id) && s.position == Position.Goalkeeper) == 1,
       "GRF requires one active goalkeeper")
 
-  private def substitutions(id: MatchId, detail: DetailedMatch, previous: MatchPlan,
+  private def substitutions(detail: DetailedMatch, previous: MatchPlan,
     next: MatchPlan, correcting: Boolean, used: Int): Either[CareerError, Unit] =
     val team = next.teamId
     for
       _ <- requireThat(players(next.lineup).toSet.subsetOf(detail.participants.map(_.id).toSet), "Select from the registered match squad")
-      registered = MatchParticipation.players(id, detail, team)
+      registered = detail.players.filter(_.teamId == team)
       eligible = registered.filterNot(p => p.status == LineupStatus.Withdrawn || p.status == LineupStatus.Dismissed).map(_.athleteId).toSet
       _ <- requireThat(players(next.lineup).toSet.subsetOf(eligible), "Departed players may not return")
       oldStarters = previous.lineup.starters.map(_.athleteId).filter(eligible)
@@ -76,14 +83,14 @@ private[matches] object LineupRules:
     yield ()
 
   /** A pre-match correction keeps every registered player, including omitted bench entries. */
-  private def correct(detail: DetailedMatch, previous: MatchPlan, next: MatchPlan): DetailedMatch =
+  private def correct(id: MatchId, detail: DetailedMatch, previous: MatchPlan, next: MatchPlan): DetailedMatch =
     val selected = players(next.lineup).toSet
     val bench = next.lineup.substitutes ++ players(previous.lineup).filterNot(selected)
     val corrected = next.copy(lineup = next.lineup.copy(substitutes = bench))
-    detail.copy(plans = detail.plans.updated(detail.plans.indexWhere(_.teamId == next.teamId), corrected),
-      appearances = Set.empty)
+    val plans = detail.plans.updated(detail.plans.indexWhere(_.teamId == next.teamId), corrected)
+    detail.copy(plans = plans, players = registeredPlayers(id, plans))
 
-  private def draft(progress: ManagerProgress, previous: MatchPlan, next: MatchPlan): ManagerProgress =
-    val others = progress.pending.filterNot(_.teamId == next.teamId)
+  private def draft(detail: DetailedMatch, previous: MatchPlan, next: MatchPlan): DetailedMatch =
+    val others = detail.pending.filterNot(_.teamId == next.teamId)
     val pending = if next.lineup == previous.lineup && next.tactic == previous.tactic then others else others :+ next
-    progress.copy(pending = pending)
+    detail.copy(pending = pending)

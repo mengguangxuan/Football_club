@@ -36,44 +36,46 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       playing <- ok(AdvanceRegisteredMatchMessage(write(opened, "play"), actor, fixture, 20000))
       saved <- ok(SaveRegisteredTacticMessage(write(playing, "second"), actor, home, second))
       unchanged <- current
-      _ <- IO(assert(unchanged.plans.head.tactic == first && unchanged.manager.get.pending.isEmpty))
+      _ <- IO(assert(unchanged.plans.head.tactic == first && unchanged.pending.isEmpty))
       draft <- ok(ChangeRegisteredMatchPlanMessage(write(saved, "draft"), actor, fixture, home, a.copy(tacticVersion = 2)))
       stopped <- ok(AdvanceRegisteredMatchMessage(write(draft, "pause"), actor, fixture))
       waiting <- current
-      window = waiting.manager.get
-      _ <- IO(assert(window.phase == ManagerPhase.FirstHalf && window.windowId.isDefined &&
-        waiting.plans.size == 2 && window.pending.map(_.tactic) == Vector(second)))
+      _ <- IO(assert(waiting.phase == ManagerPhase.FirstHalf && waiting.windowId.isDefined &&
+        waiting.plans.size == 2 && waiting.pending.map(_.tactic) == Vector(second)))
       confirm = AdvanceRegisteredMatchMessage(write(stopped, "confirm"), actor, fixture,
-        targetMs = window.matchTimeMs + 20000, confirmWindow = window.windowId)
+        targetMs = waiting.clock.matchTimeMs + 20000, confirmWindow = waiting.windowId, recordPlayback = true)
       rollback <- db.runTransaction(c => confirm.plan(c).map(_.flatMap(_ =>
         Left(CareerError.InvalidState("Injected rollback")): Either[CareerError, Unit])))
       restored <- current
       _ <- IO(assert(rollback == Left(CareerError.InvalidState("Injected rollback")) && restored == waiting))
+      rolledBackFrames <- ok(GetMatchPlaybackMessage(world, fixture, stopped.revision, stopped.revision + 1))
+      _ <- IO(assert(rolledBackFrames.isEmpty))
       confirmed <- ok(confirm)
       again <- ok(confirm)
+      frames <- ok(GetMatchPlaybackMessage(world, fixture, stopped.revision, confirmed.revision))
+      _ <- IO(assert(frames.head.clock.matchTimeMs == waiting.clock.matchTimeMs))
       applied <- current
       effective = applied.plans.last.effectiveAt
       _ <- IO {
-        assert(confirmed == again && applied.manager.get.pending.isEmpty && applied.substitutionsHome == 0)
+        assert(confirmed == again && applied.pending.isEmpty && applied.substitutionsHome == 0)
         assert(applied.plans.last.tactic == second && effective == waiting.clock)
-        assert(effective.minute * 60000 + effective.second.get * 1000 + effective.millisecond.get == window.matchTimeMs)
-        assert(applied.manager.get.matchTimeMs > window.matchTimeMs)
+        assert(applied.clock.matchTimeMs > waiting.clock.matchTimeMs)
         assert(applied.events.count(_.fact.isInstanceOf[PlanApplied]) == 1)
         assert(!applied.events.exists(_.fact.isInstanceOf[Substitution]))
       }
       half <- ok(AdvanceRegisteredMatchMessage(write(confirmed, "half"), actor, fixture))
       interval <- current
       done <- ok(AdvanceRegisteredMatchMessage(write(half, "end"), actor, fixture,
-        confirmWindow = interval.manager.get.windowId))
+        confirmWindow = interval.windowId))
       _ <- ok(SaveRegisteredTacticMessage(write(done, "third"), actor, home, third))
       full <- current
       latest <- ok(ResolveRevisionMessage(world))
       report <- ok(GetRegisteredMatchReportMessage(latest, fixture))
       _ <- IO {
         assert(full.plans.filter(_.teamId == home).map(_.tactic) == Vector(first, second))
-        assert(full.manager.get.phase == ManagerPhase.FullTime && full.substitutionsHome == 0)
-        assert(report.players.size == 22 && full.manager.get.players.count(_.enteredMs.isDefined) == 22)
-        println(s"GRF tactics confirmed at ${window.matchTimeMs} ms, no substitutions, historical plans retained")
+        assert(full.phase == ManagerPhase.FullTime && full.substitutionsHome == 0)
+        assert(report.players.size == 22 && full.players.count(_.enteredMs.isDefined) == 22)
+        println(s"GRF tactics confirmed at ${waiting.clock.matchTimeMs} ms, no substitutions, historical plans retained")
       }
     yield ()
   }

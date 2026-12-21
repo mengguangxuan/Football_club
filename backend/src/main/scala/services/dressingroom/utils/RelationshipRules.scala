@@ -58,16 +58,16 @@ private[dressingroom] object RelationshipRules:
     val team = active.teamId
     val target = RelationshipPerson.Coach(active.coachId)
     val latest = recent.headOption.toVector.flatMap(_._2)
-    val played = latest.filter(_.playedSeconds > 0).map(_.athleteId).toSet
+    val played = latest.filter(_.playedMs > 0).map(_.athleteId).toSet
     val grievances = state.relationships.filterNot { relation =>
       relation.teamId == team && relation.to == target && relation.kind == PlayingTimeGrievance &&
         (relation.from match
           case Player(id) => played.contains(id)
           case _ => false)
     }
-    val candidates = latest.filter(_.playedSeconds == 0).map(_.athleteId).sortBy(_.value)
+    val candidates = latest.filter(_.playedMs == 0).map(_.athleteId).sortBy(_.value)
     val reactions = candidates.flatMap { player =>
-      val streak = recent.takeWhile(_._2.exists(p => p.athleteId == player && p.playedSeconds == 0)).map(_._1)
+      val streak = recent.takeWhile(_._2.exists(p => p.athleteId == player && p.playedMs == 0)).map(_._1)
       playingTimeReactions(player, team, state.at, active.coachId, streak)
     }
     val added = reactions.flatMap { action =>

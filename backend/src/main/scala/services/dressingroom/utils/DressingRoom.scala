@@ -42,7 +42,7 @@ private[dressingroom] object DressingRoom:
     val lower = text.toLowerCase(Locale.ROOT)
     def refersTo(words: String*): Boolean = words.exists(lower.contains)
     val started = latest.exists(_.started)
-    val played = latest.exists(_.playedSeconds > 0)
+    val played = latest.exists(_.playedMs > 0)
     val known = state.conversations.exists(record => record.athleteId == player.id && record.coach.teamId == teamId)
     if refersTo("伤", "恢复", "体能", "injur", "fitness") then
       if !available then "我现在还在恢复。等能随队训练了，我会再跟你汇报。"

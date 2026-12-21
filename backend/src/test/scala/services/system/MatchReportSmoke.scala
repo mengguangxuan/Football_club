@@ -2,7 +2,6 @@ package services.system
 
 import services.competition.objects.Standing
 import cats.effect.IO
-import io.circe.Json
 import io.circe.syntax.*
 import services.matches.objects.*
 import services.career.api.*
@@ -39,27 +38,22 @@ private[system] object MatchReportSmoke:
         result.state match
           case MatchState.Finished(score, Some(detail)) =>
             assert(detail.clock.minute == 90)
-            assert(detail.frames.isEmpty && score == report.score)
+            assert(score == report.score)
             assert(detail.plans(2).tactic == tactic)
             assert(detail.substitutionsHome == 1 && detail.substitutionsAway == 0)
-            assert(detail.appearances == byPlayer.keySet)
+            assert(detail.appearances.map(_.athleteId).toSet == byPlayer.keySet)
             assert(detail.events.count(_.fact == HalfTime) == 1)
             assert(detail.events.last.fact == FullTime)
             assert(table.find(_.teamId == home).exists(row => row.played == 1 && row.goalsFor == score.homeGoals))
-          case _ => throw new AssertionError("Match did not finish with replay details")
+          case _ => throw new AssertionError("Match did not finish with confirmed details")
         assert(history.frames.map(_.revision) == (0L to finished.revision).toVector)
         assert(history.frames.last.state.conversations == past.state.conversations)
         assert(history.frames.find(_.revision == firstSnapshot.revision).contains(firstSnapshot))
-        verifyLegacyDetail(firstSnapshot)
+        val detail = firstSnapshot.state.matches.find(_.id == fixture).get.state.asInstanceOf[MatchState.Playing].detail
+        val fields = detail.asJson.asObject.get.keys.toSet
+        assert(fields.intersect(Set("manager", "frames", "dismissed", "appearances", "physicsTick", "nextEvent", "build")).isEmpty)
+        assert(detail.clock.asJson.asObject.get.keys.toSet == Set("matchTimeMs", "sequence"))
+        assert(detail.clock.matchTimeMs == 2700000 && detail.phase == ManagerPhase.HalfTime)
+        assert(detail.asJson.as[DetailedMatch] == Right(detail))
       }
     yield ()
-
-  private def verifyLegacyDetail(firstSnapshot: CareerSnapshot): Unit =
-    val firstDetail = firstSnapshot.state.matches.find(_.id == fixture).get.state match
-      case MatchState.Playing(detail) => detail
-      case _ => throw new AssertionError("Expected an active match after the first segment")
-    val oldClock = Json.obj("minute" -> Json.fromInt(14), "sequence" -> Json.fromInt(1))
-    assert(oldClock.as[MatchClock] == Right(MatchClock(14, 1)))
-    val oldDetail = firstDetail.asJson.mapObject(_.remove("manager").add("simulation", "Grf".asJson)
-      .add("field", Json.obj()).add("shotTrackingComplete", true.asJson))
-    assert(oldDetail.as[DetailedMatch] == Right(firstDetail.copy(manager = None)))

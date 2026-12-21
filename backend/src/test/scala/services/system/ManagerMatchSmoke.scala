@@ -42,12 +42,12 @@ object ManagerMatchSmoke extends IOApp.Simple:
       start <- send[StartMatchMessage, WorldUpdate]("startmatch", StartMatchMessage(write(reached, "start"), fixture, a, b))
       early <- advance(AdvanceMatchMessage(write(start, "check"), fixture, Some(10000)))
       atTen <- current
-      _ <- IO(assert(atTen.manager.exists(m => m.phase == ManagerPhase.FirstHalf && m.windowId.isEmpty)))
+      _ <- IO(assert(atTen.phase == ManagerPhase.FirstHalf && atTen.windowId.isEmpty))
       check <- advance(AdvanceMatchMessage(write(early, "same-minute"), fixture, Some(20000)))
       temporary <- draft(check, "preview", a.copy(lineup = changedLineup))
       cancelled <- draft(temporary, "cancel", a)
       noChange <- current
-      _ <- IO(assert(noChange.manager.get.pending.isEmpty && noChange.substitutionsHome == 0))
+      _ <- IO(assert(noChange.pending.isEmpty && noChange.substitutionsHome == 0))
       awayChange = b.lineup.copy(starters = b.lineup.starters.updated(10, LineupAssignment("s10", b.lineup.substitutes.head)),
         substitutes = Vector.empty)
       request <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
@@ -55,33 +55,33 @@ object ManagerMatchSmoke extends IOApp.Simple:
       stopped <- advance(AdvanceMatchMessage(write(request, "stop"), fixture))
       restart <- current
       _ <- IO {
-        assert(restart.manager.get.phase == ManagerPhase.FirstHalf && restart.manager.get.windowId.nonEmpty)
-        assert(restart.manager.get.restart.nonEmpty)
-        assert(restart.substitutionsAway == 0 && restart.manager.get.pending.size == 1)
+        assert(restart.phase == ManagerPhase.FirstHalf && restart.windowId.nonEmpty)
+        assert(restart.restart.nonEmpty)
+        assert(restart.substitutionsAway == 0 && restart.pending.size == 1)
       }
-      first = AdvanceMatchMessage(write(stopped, "half"), fixture, confirmWindow = restart.manager.get.windowId)
+      first = AdvanceMatchMessage(write(stopped, "half"), fixture, confirmWindow = restart.windowId)
       atHalf <- advance(first)
       duplicate <- advance(first)
       half <- current
-      window = half.manager.get.windowId.get
+      window = half.windowId.get
       _ <- IO {
-        assert(duplicate == atHalf && half.manager.get.phase == ManagerPhase.HalfTime)
-        assert(half.events.last.fact == HalfTime && half.frames.isEmpty)
-        assert(half.manager.get.players.size == 24 && half.substitutionsAway == 1)
+        assert(duplicate == atHalf && half.phase == ManagerPhase.HalfTime)
+        assert(half.events.last.fact == HalfTime)
+        assert(half.players.size == 24 && half.substitutionsAway == 1)
         assert(half.plans.last.effectiveAt == restart.clock && half.plans.last.teamId == away)
       }
       _ <- reject("getmatchreport", GetMatchReportMessage(world, fixture), 409)
       pending <- draft(atHalf, "draft", a.copy(lineup = changedLineup))
       waiting <- current
-      _ <- IO(assert(waiting.manager.get.pending.size == 1 && waiting.substitutionsHome == 0 && waiting.plans.size == 3))
+      _ <- IO(assert(waiting.pending.size == 1 && waiting.substitutionsHome == 0 && waiting.plans.size == 3))
       resume = AdvanceMatchMessage(write(pending, "resume"), fixture, Some(3000000), confirmWindow = Some(window))
       _ <- reject("advancematch", resume.copy(confirmWindow = Some(window + 1)), 400)
       resumed <- advance(resume)
       active <- current
       _ <- IO {
-        assert(active.manager.get.restart.isEmpty)
-        assert(active.substitutionsHome == 1 && active.manager.get.pending.isEmpty)
-        assert(active.manager.get.players.find(_.athleteId == substitute).exists(_.status == LineupStatus.OnField("s10")))
+        assert(active.restart.isEmpty)
+        assert(active.substitutionsHome == 1 && active.pending.isEmpty)
+        assert(active.players.find(_.athleteId == substitute).exists(_.status == LineupStatus.OnField("s10")))
         assert(active.events.count(_.fact.isInstanceOf[Substitution]) == 2)
       }
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(resumed, "return"), fixture, home, a), 400)
@@ -99,15 +99,13 @@ object ManagerMatchSmoke extends IOApp.Simple:
       full <- current
       reports <- count("reports")
       remaining <- count("engine_state")
-      frames <- count("playback")
-      chunks <- count("replay_chunks")
+      frames <- count("coordinates")
       _ <- IO {
-        assert(result == again && reports == 1 && remaining == 0 && frames == 0 && chunks == 0)
-        assert(full.events.last.fact == FullTime && full.manager.get.phase == ManagerPhase.FullTime)
-        assert(full.appearances.contains(substitute))
+        assert(result == again && reports == 1 && remaining == 0 && frames == 0)
+        assert(full.events.last.fact == FullTime && full.phase == ManagerPhase.FullTime)
+        assert(full.appearances.exists(_.athleteId == substitute))
       }
-      _ <- sql("DROP TABLE football_match_playback")
-      _ <- sql("DROP TABLE football_match_replay_chunks")
+      _ <- sql("DROP TABLE football_match_coordinates")
       withoutReplay <- current
       _ <- IO(assert(withoutReplay == full))
       report <- send[GetMatchReportMessage, MatchReport]("getmatchreport", GetMatchReportMessage(world, fixture))
@@ -115,7 +113,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
         assert(report.players.size == 24 && report.players.forall(p => p.recordedShots >= 0))
         assert(report.players.find(_.athleteId == substitute).exists(_.playedMs == 2700000))
         assert(report.players.find(_.athleteId == homeRoster(10).id).exists(_.playedMs == 2700000))
-        assert(!full.events.exists(_.fact.isInstanceOf[ArchivedFact]))
+        assert(full.events.map(_.clock.sequence) == (1 to full.events.size).toVector)
         assert(report.score == full.score)
         assert(report.teams.map(_.shots).sum == report.players.map(_.recordedShots).sum)
         assert(report.halfTime == half.score)

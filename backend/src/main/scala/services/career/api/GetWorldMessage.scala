@@ -12,6 +12,8 @@ final case class GetWorldMessage(worldId: CareerId, revision: Option[Long]) exte
   override def plan(connection: Connection): IO[Either[CareerError, CareerSnapshot]] =
     val frame = revision.fold(WorldFrameTable.latest(connection, worldId))(WorldFrameTable.atRevision(connection, worldId, _))
     frame.map(_.toRight(CareerError.Missing("World frame not found"))).recover {
+      case error: io.circe.DecodingFailure if error.message == services.matches.objects.DetailedMatch.incompatible =>
+        Left(CareerError.InvalidState(error.message))
       case failure: io.circe.DecodingFailure if failure.history.exists {
         case io.circe.CursorOp.DownField("tactics" | "tactic") => true
         case _ => false

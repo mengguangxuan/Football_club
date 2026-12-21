@@ -4,7 +4,7 @@ import services.career.objects.CareerId
 import services.matches.objects.MatchId
 import cats.effect.IO
 import java.sql.Connection
-import java.util.Base64
+import java.nio.charset.StandardCharsets.UTF_8
 import scala.util.Using
 
 private[matches] object MatchEngineStateTable:
@@ -17,7 +17,7 @@ private[matches] object MatchEngineStateTable:
       statement.setString(1, world.value)
       statement.setString(2, fixture.value)
       Using.resource(statement.executeQuery()) { rows =>
-        Option.when(rows.next())(Base64.getEncoder.encodeToString(rows.getBytes(1)))
+        Option.when(rows.next())(new String(rows.getBytes(1), UTF_8))
       }
     }
   }
@@ -32,7 +32,7 @@ private[matches] object MatchEngineStateTable:
     Using.resource(connection.prepareStatement(snapshot.fold(deleteSql)(_ => saveSql))) { statement =>
       statement.setString(1, world.value)
       statement.setString(2, fixture.value)
-      snapshot.foreach(value => statement.setBytes(3, Base64.getDecoder.decode(value)))
+      snapshot.foreach(value => statement.setBytes(3, value.getBytes(UTF_8)))
       statement.executeUpdate()
       ()
     }

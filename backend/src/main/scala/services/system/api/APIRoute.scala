@@ -1,6 +1,7 @@
 package services.system.api
 
 import services.career.objects.CareerError
+import services.matches.objects.DetailedMatch
 import cats.effect.IO
 import io.circe.{Decoder, Encoder, Json}
 import io.circe.parser.decode
@@ -32,7 +33,10 @@ object APIRoute:
     APIRoute(name, (body, connection) =>
       decode[Message](body) match
         case Left(error) => IO.pure(Left(400 -> errorBody("InvalidRequest", error.getMessage)))
-        case Right(message) => message.plan(connection).map(_.left.map(failure).map(_.asJson))
+        case Right(message) => message.plan(connection).map(_.left.map(failure).map(_.asJson)).recover {
+          case error: io.circe.DecodingFailure if error.message == DetailedMatch.incompatible =>
+            Left(409 -> errorBody("InvalidState", DetailedMatch.incompatible))
+        }
     )
 
   def errorBody(code: String, message: String): Json =

@@ -24,11 +24,12 @@ object TacticalRegression:
     val appointment = CoachAppointment(coachId, home, at.minusSeconds(86400), None, CoachControl.Player)
     val tactic = Tactic(TacticId("test"), 1, Formation(Vector.empty), instructions)
     val plan = MatchPlan(home, Some(appointment), MatchClock(0, 0), tactic, Lineup(Vector.empty, Vector(athleteId)))
-    val bench = DetailedMatch(MatchClock(90, 0), MatchResult(0, 0), Vector(plan), Vector.empty,
-      Set.empty, 0, 0, Vector.empty, Vector.empty)
+    def unused(id: MatchId) = Player(id, home, athleteId, false, 0, LineupStatus.Substitute)
+    val bench = DetailedMatch(MatchClock(5400000, 0), ManagerPhase.FullTime, MatchResult(0, 0), Vector(plan),
+      Vector.empty, Vector.empty, 0, 0, Vector.empty)
     val matches = (1 to 3).map { i =>
       Match(MatchId(s"match-$i"), SeasonId("season"), home, away, at.minusSeconds((3L - i) * 3600),
-        MatchState.Finished(bench.score, Some(bench)))
+        MatchState.Finished(bench.score, Some(bench.copy(players = Vector(unused(MatchId(s"match-$i")))))))
     }.toVector
     val state = CareerState(at, 1L, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector(appointment),
       Vector.empty, Vector.empty, matches, Vector.empty, Vector.empty)
@@ -38,19 +39,25 @@ object TacticalRegression:
         change.state -> change.events.collect { case CareerEvent.AthleteActed(action) => action.kind }
       }
 
-    val appeared = plan.copy(effectiveAt = MatchClock(45, 1),
-      lineup = Lineup(Vector(LineupAssignment("s1", athleteId)), Vector.empty))
-    val returned = bench.copy(plans = Vector(plan, appeared))
-    val next = matches.last.copy(id = MatchId("match-4"), kickoff = at.plusSeconds(3600),
+    val id = MatchId("match-4")
+    val entered = unused(id).copy(enteredMs = Some(2700000), leftMs = Some(5400000),
+      playedMs = 2700000, status = LineupStatus.OnField("s1"))
+    val returned = bench.copy(players = Vector(entered))
+    val next = matches.last.copy(id = id, kickoff = at.plusSeconds(3600),
       state = MatchState.Finished(returned.score, Some(returned)))
-    val zeroSeconds = returned.copy(plans = Vector(plan, appeared, plan.copy(effectiveAt = MatchClock(45, 2))),
-      appearances = Set(athleteId))
-    val extended = matches ++ (4 to 9).map(i => matches.last.copy(id = MatchId(s"match-$i"), kickoff = at.plusSeconds(i * 3600L)))
+    val zeroSeconds = returned.copy(players = Vector(entered.copy(enteredMs = Some(5400000), playedMs = 0)))
+    val oneMs = returned.copy(players = Vector(entered.copy(enteredMs = Some(5399999), playedMs = 1)))
+    val extended = matches ++ (4 to 9).map { i =>
+      val later = MatchId(s"match-$i")
+      matches.last.copy(id = later, kickoff = at.plusSeconds(i * 3600L),
+        state = MatchState.Finished(bench.score, Some(bench.copy(players = Vector(unused(later))))))
+    }
     for
       second <- review(state, matches.take(2))
       third <- review(state, matches)
       (after, actions) = third
       zero <- review(after, matches :+ next.copy(state = MatchState.Finished(bench.score, Some(zeroSeconds))))
+      brief <- review(after, matches :+ next.copy(state = MatchState.Finished(bench.score, Some(oneMs))))
       fourth <- review(after, matches :+ next)
       sixth <- review(after, extended.take(6))
       (escalated, publicActions) = sixth
@@ -61,6 +68,7 @@ object TacticalRegression:
       assert(after.relationships == Vector(Relationship(home, RelationshipPerson.Player(athleteId), RelationshipPerson.Coach(coachId),
         RelationshipKind.PlayingTimeGrievance)))
       assert(zero._1.relationships == after.relationships)
+      assert(brief._1.relationships.isEmpty)
       assert(fourth._1.relationships.isEmpty && fourth._2.isEmpty)
       val statement = publicActions.collectFirst { case AthleteActionKind.SpeakPublicly(value) => value }.get
       assert(statement.channel == PublicStatementChannel.MediaInterview && statement.stance == PublicStatementStance.Criticism)

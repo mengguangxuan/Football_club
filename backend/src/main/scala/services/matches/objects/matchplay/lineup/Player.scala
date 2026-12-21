@@ -1,6 +1,6 @@
 package services.matches.objects
 
-import io.circe.{Decoder, Encoder, Json}
+import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import services.athlete.objects.AthleteId
 import services.squad.objects.TeamId
@@ -21,14 +21,5 @@ final case class Player(
   def playedSeconds: Int = playedMs / 1000
 
 object Player:
-  given Encoder[Player] = Encoder.instance { player =>
-    Json.fromJsonObject(fields.encodeObject(player).add("playedSeconds", Json.fromInt(player.playedSeconds)))
-  }
-  private val fields = deriveEncoder[Player]
-  private val read = deriveDecoder[Player]
-  given Decoder[Player] = Decoder.instance { cursor =>
-    if cursor.downField("playedMs").succeeded then read(cursor)
-    else cursor.get[Int]("playedSeconds").flatMap { seconds =>
-      read.decodeJson(cursor.value.mapObject(_.add("playedMs", Json.fromInt(seconds * 1000))))
-    }
-  }
+  given Encoder[Player] = deriveEncoder
+  given Decoder[Player] = deriveDecoder

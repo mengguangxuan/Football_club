@@ -11,6 +11,7 @@ import services.matches.tables.MatchReportTable.MatchReportTable
 import services.matches.objects.MatchId
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.career.tables.WorldFrameTable.WorldFrameTable
+import services.matches.tables.MatchPlaybackTable.MatchPlaybackTable
 import services.matches.tables.MatchEngineStateTable.MatchEngineStateTable
 import services.dressingroom.api.{PrepareTeamRelationshipsMessage, ReviewMatchParticipationMessage}
 import services.matches.utils.{FixtureRules, ManagerMatchEngine}
@@ -22,7 +23,8 @@ final case class AdvanceMatchMessage(
   matchId: MatchId,
   targetMs: Option[Int] = None,
   stopAtRestart: Option[Boolean] = None,
-  confirmWindow: Option[Int] = None
+  confirmWindow: Option[Int] = None,
+  recordPlayback: Option[Boolean] = None
 ) extends APIMessage[Either[CareerError, WorldUpdate]]:
   override def plan(connection: Connection): IO[Either[CareerError, WorldUpdate]] =
     val request = Json.obj(getClass.getSimpleName -> this.asJson)
@@ -33,7 +35,7 @@ final case class AdvanceMatchMessage(
         detail <- EitherT.fromEither[IO](FixtureRules.current(fixture))
         teams = Vector(fixture.home, fixture.away)
         result <- EitherT(ManagerMatchEngine.advance(write.worldId, state.seed, fixture, detail, snapshot,
-            targetMs.getOrElse(5400000), stopAtRestart.contains(true), confirmWindow))
+            targetMs.getOrElse(5400000), stopAtRestart.contains(true), confirmWindow, recordPlayback.contains(true)))
         prepared <- EitherT.liftF(PrepareTeamRelationshipsMessage(state, teams).plan(connection))
         athletes <- if result.finished then
           EitherT(CalculateMatchFatigueMessage(prepared.athletes, result.appearances).plan(connection))
@@ -44,6 +46,7 @@ final case class AdvanceMatchMessage(
       ).value
     } { (revision, result) =>
       MatchEngineStateTable.save(connection, write.worldId, matchId, result.snapshot) *>
+        MatchPlaybackTable.append(connection, write.worldId, matchId, revision, result.frames) *>
         result.report.fold(IO.unit) { (native, analysis) =>
           MatchReportTable.insert(connection, write.worldId, matchId, native, analysis(revision))
         }

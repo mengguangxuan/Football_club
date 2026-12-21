@@ -2,6 +2,8 @@
 
 截至 2026-12-21，已按[重构方案](backend-service-refactor.md)实现 B0、B1 的核心流程、B2 的球员、球队、转会与换帅和 B3 的赛季开局、简略结算与 GRF 无回放详赛。**没有批准任何跨服务共享 Table 方法。** 现有服务的事务行为已修复。新存储仍在独立库中验证，未切换 HTTP 或前端，未迁移旧存档。
 
+**2026-12-21 B3 单场状态与续跑**　详赛只保存一种 DetailedMatch。报名和赛前改阵直接生成比赛名单，开球后由 GRF 确认。续跑表独立保存原生快照、物理步和事件游标，终场清除。原回放分段 API、MatchReplayTable 和世界快照中的回放拼接已移除。含旧详赛格式的快照返回停用提示。现有数据库不自动迁移。可选坐标回放按版本保存，见[API 说明](scala-backend.md)。HTTP 世界写入和独立版本库仍分别存在，使用相同的比赛模型与 GRF 适配器。
+
 **2026-12-21 B3 详赛规则与旧回放边界**　新旧开赛消息共用报名查重与比赛初始化，改阵共用 GRF 阶段、锁定槽位和换人校验，推进共用确认后的赛况、实际出场及终场事件。新库保留任职和身份校验。体能计算由 athlete 的 [CalculateMatchFatigueMessage](../backend/src/main/scala/services/athlete/api/CalculateMatchFatigueMessage.scala) 负责，新库在同一版本内校验终场并防止重复扣减。
 
 旧库的回放分段表已收回 matches。career 通过 AppendArchivedReplaysMessage 和 GetArchivedReplaysMessage 读写，按生涯、版本和比赛 ID 隔离。只传归档事件和坐标，不传 CareerSnapshot。边界清单从 47 项降到 44 项。旧 HTTP 写入仍使用 WorldFrameTable，赛后更衣室处理仍传入全量状态。未切换数据库、路由或前端。
@@ -26,7 +28,7 @@
 
 ## 独立存储已验证的路径
 
-[VersionedStore](../backend/src/main/scala/services/system/VersionedStore.scala) 通过各服务初始化消息建表。独立测试库没有旧世界快照和回放表。每个测试结束后释放临时库。
+[VersionedStore](../backend/src/main/scala/services/system/VersionedStore.scala) 通过各服务初始化消息建表。独立测试库没有旧世界快照和旧回放表。每个测试结束后释放临时库。
 
 1. [CreateVersionedCareerMessage](../backend/src/main/scala/services/career/api/CreateVersionedCareerMessage.scala) 接收已核验身份和一次性 `CareerSetup` 或带完整联赛数据的 `ImportedOpening`，复用现有球员与球队类型。创建生涯元数据，由球员和阵容服务分别写入资料、球队、教练、归属和任职，提交版本 0。完整开局的来源 ID、赛季、比赛和默认战术与这些记录一起提交，非法赛程会回滚整个事务。
 2. [时间轴 API](../backend/src/main/scala/services/timeline/api) 实现操作去重、版本分配、按顺序追加事件与回执、按版本或时刻解析、固定上界分页查询。数据表仅限 `timeline` 使用。回执按存档和操作 ID 区分，规范化请求只留摘要。新路径的球员身份、体能与 22 项能力不保存在时间轴中。
@@ -38,7 +40,7 @@
 8. [AppointRegisteredCoachMessage](../backend/src/main/scala/services/squad/api/AppointRegisteredCoachMessage.scala) 验证存档归属、比赛状态、球队和教练的当前及未来任职。同一瞬间替换刚开始的任期时追加撤销版本，其他情况下关闭旧任期。相同教练和控制方式的重复任命会被拒绝，原操作重试仍返回原回执。通过 [VersionedCoachTest](../backend/src/test/scala/services/system/VersionedCoachTest.scala) 验证历史查询、回滚、战术权限和伤停截止时刻。
 9. [StartRegisteredMatchMessage](../backend/src/main/scala/services/matches/api/StartRegisteredMatchMessage.scala) 在同一读版本核对比赛、任职、可用阵容和球队战术，冻结报名球员。[ChangeRegisteredMatchPlanMessage](../backend/src/main/scala/services/matches/api/ChangeRegisteredMatchPlanMessage.scala) 只允许调整玩家执教的球队。赛前修正保留全体报名，开球后草稿在 GRF 确认窗口后生效。
 10. [AdvanceRegisteredMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceRegisteredMatchMessage.scala) 将单场版本、续跑快照或终场报告、体能变化和时间轴回执放在同一事务。[ApplyMatchFatigueMessage](../backend/src/main/scala/services/athlete/api/ApplyMatchFatigueMessage.scala) 仅接收写入步骤和比赛 ID，回查当次结算的实际出场，按首发 12、替补登场 7、未登场 0 扣减生涯体能。按球员和比赛登记来源防重。场上体能由 GRF 单独管理。
-11. [VersionedManagerSmoke](../backend/src/test/scala/services/system/VersionedManagerSmoke.scala) 用独立临时库和真实 GRF 子进程验证赛前修正、草稿撤销、普通死球、中场、过期窗口、终场后注入失败再重试、历史版本、积分、换人及转会限制。测试库不建回放表。
+11. [VersionedManagerSmoke](../backend/src/test/scala/services/system/VersionedManagerSmoke.scala) 用独立临时库和真实 GRF 子进程验证赛前修正、草稿撤销、普通死球、中场、过期窗口、终场后注入失败再重试、历史版本、积分、换人及转会限制。同一分钟两次开启采样的推进按提交版本分别查询。
 
 ## 复测
 
@@ -73,5 +75,5 @@ npm run build
 
 ## 下一批工作
 
-- B3 继续补齐电脑阵容来源、统计契约及坐标回放。新库目前只支持开局批量建赛程，追加赛季和单场排期仍待迁移。旧版独立测试库的四列 match_versions 没有升级脚本，本轮验证使用新建临时库。
+- B3 继续补齐电脑阵容来源与统计契约。新库目前只支持开局批量建赛程，追加赛季和单场排期仍待迁移。旧版独立测试库的四列 match_versions 没有升级脚本，本轮验证使用新建临时库。
 - B4 接入训练、球员行动和关系变化，补齐业务日历调度。B5 完成工作台查询替换、权限与旧档提示后再切换默认入口。禁止向同一场比赛双写两种存档。

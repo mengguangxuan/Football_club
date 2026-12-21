@@ -12,13 +12,4 @@ final case class MatchFrame(
 
 object MatchFrame:
   given Encoder[MatchFrame] = deriveEncoder
-  // Older archives put the coordinates and height under ball, alongside velocity.
-  given Decoder[MatchFrame] = deriveDecoder[MatchFrame].prepare { cursor =>
-    val ball = cursor.downField("ball")
-    ball.downField("position").focus.fold(cursor) { point =>
-      cursor.withFocus(_.mapObject { fields =>
-        val flat = fields.add("ball", point)
-        ball.downField("height").focus.fold(flat)(height => flat.add("ballHeight", height))
-      })
-    }
-  }
+  given Decoder[MatchFrame] = deriveDecoder
