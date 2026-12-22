@@ -46,7 +46,7 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 从主项目根目录运行 `git submodule update --init -- backend/football`，检出主项目锁定的 [GRF Fork](https://github.com/mengguangxuan/football)。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh "$HOME/touchline-grf-statistics"`。此命令为新版指定独立目录。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf-manager`。
 
-构建脚本导出子模块的固定提交，在独立目录编译并运行原生规则测试。Scala 使用协议 8、快照格式 6，首次推进就检查引擎协议，续跑还校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](grf-manager-status.md)。
+构建脚本导出子模块的固定提交，在独立目录编译并运行原生规则测试。Scala 使用协议 9、快照格式 7，首次推进就检查引擎协议，续跑还校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](grf-manager-status.md)。
 
 在 Windows 上从 PowerShell 启动 Scala 时，设置下列环境变量。将 `<用户>` 替换为 WSL 的用户名。
 
@@ -89,11 +89,13 @@ sbt run
 
 `POST /api/getmatchplayers` 传入 `worldId`、`matchId`、`teamId` 和可选的 `revision`，返回当时的本队名单，含未上场替补。无详细名单返回 409，非参赛队返回 400。换人次数由本队非首发且有 `enteredMs` 的记录数确定。详赛 JSON 不再包含 `substitutionsHome`、`substitutionsAway`。犯规必须指定犯规者，受害者可缺省，移除坐标。
 
-赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。报告结构为 5，规则为 7。已确认的越位会使同队仍在等待接球的传球记为失败。球员和球队都有 `discipline`（犯规、黄牌、直接红牌、罚下、越位）和 `passing`（触球、尝试、成功、失败、未判定、关键传球、助攻）。球队另有 `cornersAwarded`、`controlledMs`、`openPlayTurnovers`。
+赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。报告结构为 6，规则为 8。已确认的越位会使同队仍在等待接球的传球记为失败。球员和球队都有 `discipline`（犯规、黄牌、直接红牌、罚下、越位）和 `passing`（触球、尝试、成功、失败、未判定、关键传球、助攻）。球队另有 `cornersAwarded`、`controlledMs`、`openPlayTurnovers`。
 
 球员与球队的 [Defense](../backend/src/main/scala/services/matches/objects/apiTypes/Defense.scala) 包含抢断成功 `tackles`、拦截 `interceptions`、解围 `clearances` 和对抗胜、负、未判定 `won`、`lost`、`unresolved`。对抗总数按三者之和计算，胜率只用已判定的对抗作分母。双方的胜负互相对应，未判定数相同。抢断成功不超过对抗胜场，拦截不超过对方失败传球数。覆盖字段 `tackles`、`interceptions`、`clearances`、`duels` 均为 `partial`。
 
 球员与球队共享 [Shooting](../backend/src/main/scala/services/matches/objects/apiTypes/Shooting.scala)。`shooting` 中的 `onTarget`、`offTarget`、`blocked`、`unresolved` 合计等于射门数。`woodwork` 单列，一脚射门最多记一次中框。防守方的 `blocks` 等于对手的 `blocked`。门将接住和拨出分别记为 `held`、`parried`，合计不超过对手射正数。覆盖字段 `shotsOnTarget`、`woodwork`、`blocks`、`saves` 均为 `partial`，请同时显示未判定数。
+
+球员 `spatial` 和球队 `shape` 按 `firstHalf`、`secondHalf` 分组，分别报告跑动、热图、带球及疲劳和球队宽度、纵深及防线高度。无样本时均值和峰速为空。球队和球员的 `passContext` 按出脚三区及两米内有对手分别统计全场尝试、成功和未决数。近身组与三区重叠，明细见 `movement.passes[].nearbyOpponent`。详见[统计口径](grf-manager-status.md#2026-12-22-跑动站位带球与传球环境)。
 
 球队的 [movement](../backend/src/main/scala/services/matches/objects/apiTypes/BallMovement.scala) 提供传球和失权明细。所有球员均使用 `AthleteId`，坐标原点为中圈，主队向正 x 进攻。`xMeters`、`yMeters` 是场地米数，`matchMs` 为比赛时钟，`physicsTick` 为物理步。请与回放的 0–100 坐标分开使用。
 

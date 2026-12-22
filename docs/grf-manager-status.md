@@ -1,14 +1,26 @@
 # GRF 经理模式实施记录
 
-2026-12-22　[P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发) 已接入首批统计。经理协议 8，快照格式 6，报告结构 5，统计规则 7。未决传球、射门、对抗、拦截、解围、球权和累计统计随引擎保存。旧快照请用原程序与原构建续跑，旧报告请用原版本查询。新版拒绝旧报告，不补零。
+2026-12-22　[P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发) 已接入首批统计。经理协议 9，快照格式 7，报告结构 6，统计规则 8。未决传球、射门、对抗、拦截、解围、球权和累计统计随引擎保存。旧快照请用原程序与原构建续跑，旧报告请用原版本查询。新版拒绝旧报告，不补零。
 
 - C++ 从已确认判罚统计犯规、黄牌、直接红牌和越位，从实际离场状态统计罚下。两黄罚下记两黄、零直接红、一次罚下。角球按判给球队计数，开出与否不影响计数。
-- [传控规则](https://github.com/mengguangxuan/football/blob/39e950e8524e6191c172bc24502a6c9e360ff941/third_party/gfootball_engine/src/manager_possession.hpp)按报名身份跟踪，同一物理步同一人只计一次触球。传出后由另一名队友控制计成功，对手控制、本人重新控制、明确出界或同队接球越位计失败，中断时证据不足则保留未判定。接球队员在关联有效时射门，给传球人记关键传球，该射手直接进球再记助攻。运动战控制权易手记失权，射门后直接交给对手和死球重置除外。多人连续干预的归属仍需校准，传控类均标为 `partial`。
+- [传控规则](https://github.com/mengguangxuan/football/blob/59b14d65f488dd578aca1492992bebdaf48128a7/third_party/gfootball_engine/src/manager_possession.hpp)按报名身份跟踪，同一物理步同一人只计一次触球。传出后由另一名队友控制计成功，对手控制、本人重新控制、明确出界或同队接球越位计失败，中断时证据不足则保留未判定。接球队员在关联有效时射门，给传球人记关键传球，该射手直接进球再记助攻。运动战控制权易手记失权，射门后直接交给对手和死球重置除外。多人连续干预的归属仍需校准，传控类均标为 `partial`。
 - 实测使用测试夹具、关闭回放、中场不换人。种子 3 客队一次犯规、一张黄牌。种子 7 主队一次越位，26 次传球中 20 次成功、5 次失败、1 次未判定，客队获两个角球、两次助攻。种子 11 双方控制时间分别为 213600 和 61620 毫秒，加上 23230 毫秒争抢及未归属时间，合计 298450 毫秒运动战物理时间。
+
+### 2026-12-22 跑动、站位、带球与传球环境
+
+[空间统计](https://github.com/mengguangxuan/football/blob/59b14d65f488dd578aca1492992bebdaf48128a7/third_party/gfootball_engine/src/manager_spatial.hpp)在双方更新后按运动战物理步采样，每步 10 毫秒。上下半场分开，换人沿用报名身份，快照保留连续采样状态。七项新增覆盖均为 `partial`。
+
+- 球员热图按本队进攻方向排列，10 列从己方球门到对方球门，6 行从左到右，按行存储，越界落入边格。平均位置保留以中圈为原点、主队向正 X 进攻的场地坐标。疲劳取最后一次运动战采样的引擎疲劳值，仅描述本场模拟。
+- 距离累计相邻有效步的平面位移，停表、换人、半场切换和超过 15 米/秒的跳变断开轨迹。按连续且不重叠的 100 毫秒窗口计算平均速度。低于 5.5、从 5.5 到不足 7、达到 7 米/秒分别累计普通跑动、高速跑、冲刺时间。跨入 5.5 和 7 的次数分别计高速跑和冲刺，直接进入冲刺可同时计两项。相邻窗口加速度越过正负 3 米/秒² 阈值计加减速。残窗保留距离，不计分档时间和峰速。数据按模拟时间报告，不外推到 90 分钟。
+- 同一人连续确认独占控球时累计带球距离，争抢、门将手持和未决传射等中断该段。结束时净前进至少 10 米记一次渐进带球。
+- 球队宽度、纵深取至少两名在场非门将的横向、纵向跨度再按步平均。防线高度按步取中卫和边后卫距己方球门线的平均纵向距离，单独记录有效步数。
+- 全场传球按出脚球位归入本方、中场或进攻三区。出脚时球的平面两米范围内有在场对手的传球另计，允许与三区重叠。距离无法说明对手是否主动逼抢。
+
+种子 7 主队在三区分别尝试 7、14、5 次传球，其中 3 次有近身对手。上、下半场平均宽度分别为 37.59、36.50 米。种子 3、7、11、17 与上一构建逐字段对照，去除新增字段、版本及覆盖信息后，四场原有报告内容均一致。
 
 ### 2026-12-22 传球网络、推进与球权转换
 
-[GRF 原生记录](https://github.com/mengguangxuan/football/blob/39e950e8524e6191c172bc24502a6c9e360ff941/third_party/gfootball_engine/src/manager_movement.hpp)跟踪本场报名身份。读取 `Ball::GetCommittedPosition()`，记录真实出脚和确认控球时的球位、比赛时钟与物理步，取消临时镜像后以毫米保存，报告换算为米。网络在终场按成功传球明细汇总，失权次数取自同一组失权记录。无需开启坐标回放。种子 7 的第 597、676、3992 个物理步覆盖客队出脚、确认接球与主队出脚，逐点对照同一步的原生球位观测。
+[GRF 原生记录](https://github.com/mengguangxuan/football/blob/59b14d65f488dd578aca1492992bebdaf48128a7/third_party/gfootball_engine/src/manager_movement.hpp)跟踪本场报名身份。读取 `Ball::GetCommittedPosition()`，记录真实出脚和确认控球时的球位、比赛时钟与物理步，取消临时镜像后以毫米保存，报告换算为米。网络在终场按成功传球明细汇总，失权次数取自同一组失权记录。无需开启坐标回放。种子 7 的第 597、676、3992 个物理步覆盖客队出脚、确认接球与主队出脚，逐点对照同一步的原生球位观测。
 
 - 传球在途时保存出脚点。接球方一脚传射也可直接确认接管。出界、越位和证据不足的中断没有控球终点。仅成功传球计入向前、渐进、进入进攻三区和传入禁区统计。判定方向按出球队，进攻三区从球场全长的三分之二处开始，禁区深 16.5 米、半宽 20.15 米。
 - 失权点是原队最后确认控制或出脚的位置。夺回点取对手实际接管位置。按已确认的拦截、其他传球失权、抢断、紧急处理后易主和原因未知分列。多人参与时，夺回球员可能是拦截者或抢断者的队友。正常射门、死球和半场结束不计运动战失权。
@@ -16,7 +28,7 @@
 
 ### 2026-12-22 抢断、拦截、对抗与解围
 
-[防守规则](https://github.com/mengguangxuan/football/blob/39e950e8524e6191c172bc24502a6c9e360ff941/third_party/gfootball_engine/src/manager_defense.hpp)复用 [Possession](https://github.com/mengguangxuan/football/blob/39e950e8524e6191c172bc24502a6c9e360ff941/third_party/gfootball_engine/src/manager_possession.hpp) 的控球确认和报名身份。以下四项均为 `partial`。
+[防守规则](https://github.com/mengguangxuan/football/blob/59b14d65f488dd578aca1492992bebdaf48128a7/third_party/gfootball_engine/src/manager_defense.hpp)复用 [Possession](https://github.com/mengguangxuan/football/blob/59b14d65f488dd578aca1492992bebdaf48128a7/third_party/gfootball_engine/src/manager_possession.hpp) 的控球确认和报名身份。以下四项均为 `partial`。
 
 - 对抗限于最近 300 毫秒有已确认持球人的地面争抢。对方球员在距球 3 米内开始实际干扰或滑铲动画，或在这种动作中真正触球时开始关联。每次对抗双方各记一次。抢球人触球后己方接管算抢断成功。对手重新控制或动作结束时原持球人仍稳定控制，防守方记负。多人介入、犯规候选、未决时中断或超过 1.5 秒记未判定。未覆盖空中争顶或所有一对一突破，不能用对抗失利次数推算被过。
 - 传球在途时没有持球人。对手主动切断传球，随后该方确认控球，记给最先主动触球者一次拦截。单纯身体碰撞不算主动拦截。出界、越位、传球队重新控制均不记拦截。
@@ -25,7 +37,7 @@
 
 ### 2026-12-22 射门与防守
 
-[射门规则](https://github.com/mengguangxuan/football/blob/39e950e8524e6191c172bc24502a6c9e360ff941/third_party/gfootball_engine/src/manager_shots.hpp)按报名身份关联一脚射门。出脚后读取 GRF 已有球路，每 10 毫秒检查一次，最远 2990 毫秒。按进攻方向插值到整球过线平面，排除距门柱或横梁不足 18 厘米的边缘球。预测用于判断干预前的威胁。门框只在 `Ball::Process` 提交实际碰撞时登记，中框入网仍可射正。
+[射门规则](https://github.com/mengguangxuan/football/blob/59b14d65f488dd578aca1492992bebdaf48128a7/third_party/gfootball_engine/src/manager_shots.hpp)按报名身份关联一脚射门。出脚后读取 GRF 已有球路，每 10 毫秒检查一次，最远 2990 毫秒。按进攻方向插值到整球过线平面，排除距门柱或横梁不足 18 厘米的边缘球。预测用于判断干预前的威胁。门框只在 `Ball::Process` 提交实际碰撞时登记，中框入网仍可射正。
 
 - 同一射手直接进球确认射正。未受干预出界或中框弹出记偏出。明确射向门内时，门将接住或拨出计射正和扑救，非门将造成碰撞改向计被封堵和防守方封堵。后续进球优先于尚未结算的干预。补射另起一次。
 - 无明确过线证据的干预、多人折射、乌龙和被哨声中断的在途射门保留未判定。暂不细分门线解围、关键扑救。四类指标均为 `partial`。字段见[报告说明](scala-backend.md)。
@@ -33,7 +45,7 @@
 
 ### 2026-12-22 争抢与折射
 
-[每步采集](https://github.com/mengguangxuan/football/blob/39e950e8524e6191c172bc24502a6c9e360ff941/third_party/gfootball_engine/src/manager.cpp)在两队都更新完后读取双方的 `HasPossession()`。个人的 `HasUniquePossession()` 在队伍依次更新时可能读到对手上一步的状态。GRF 依据距离、速度等条件判断接近球的程度，双方可以同时满足。
+[每步采集](https://github.com/mengguangxuan/football/blob/59b14d65f488dd578aca1492992bebdaf48128a7/third_party/gfootball_engine/src/manager.cpp)在两队都更新完后读取双方的 `HasPossession()`。个人的 `HasUniquePossession()` 在队伍依次更新时可能读到对手上一步的状态。GRF 依据距离、速度等条件判断接近球的程度，双方可以同时满足。
 
 - 双方同时满足时，等待期间的散球和当前争抢计入 `contestedMs`，保留未决传球。仅发生折射不确认接球或失权。
 - 普通接球要求最后触球者连续两个运动战物理步持球，期间对方不满足持球条件。第二步确认时计入第一步的控制时间。换成另一人持球、出现争抢或失去持球信号会打断连续性。两步（20 毫秒）是初始校准值。快照新增上一步独占球员的报名身份。
@@ -44,7 +56,7 @@
 
 ### 2026-12-22 定点续跑
 
-[历史球路恢复](https://github.com/mengguangxuan/football/blob/39e950e8524e6191c172bc24502a6c9e360ff941/third_party/gfootball_engine/src/onthepitch/AIsupport/mentalimage.cpp)修正了反向处理两队时的球路恢复。GRF 在读入快照前先镜像已有对象，加载时新建的历史观测没有经历这一步，导致 AI 读到方向相反的历史预测。旧实现即使立即重新保存也能得到相同字节，但种子 5 到下一物理步就出现差异，随后漏掉犯规。现在读入每份历史观测时先与球的镜像状态对齐。该镜像修复本身未增加快照字段。接球越位导致的传球失败从规则 3 起计入。
+[历史球路恢复](https://github.com/mengguangxuan/football/blob/59b14d65f488dd578aca1492992bebdaf48128a7/third_party/gfootball_engine/src/onthepitch/AIsupport/mentalimage.cpp)修正了反向处理两队时的球路恢复。GRF 在读入快照前先镜像已有对象，加载时新建的历史观测没有经历这一步，导致 AI 读到方向相反的历史预测。旧实现即使立即重新保存也能得到相同字节，但种子 5 到下一物理步就出现差异，随后漏掉犯规。现在读入每份历史观测时先与球的镜像状态对齐。该镜像修复本身未增加快照字段。接球越位导致的传球失败从规则 3 起计入。
 
 [回归用例](../backend/tools/test_grf_manager.py)用独立进程在中场和指定时刻保存、恢复，对照不读档的整场比赛。检查存档点状态与坐标、后续阶段状态、全部事件和终场报告。下表时间均为比赛毫秒，球员编号均为队内报名下标。
 
@@ -64,7 +76,7 @@
 
 ## 当前入口
 
-后端新开的详赛统一使用 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](https://github.com/mengguangxuan/football/blob/39e950e8524e6191c172bc24502a6c9e360ff941/third_party/gfootball_engine/src/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。原 GRF 仓库保持在 `3d9e754720a95621bba6475c4d3b0d56fe919014`，修改通过构建脚本应用到独立副本。
+后端新开的详赛统一使用 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](https://github.com/mengguangxuan/football/blob/59b14d65f488dd578aca1492992bebdaf48128a7/third_party/gfootball_engine/src/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。原 GRF 仓库保持在 `3d9e754720a95621bba6475c4d3b0d56fe919014`，修改通过构建脚本应用到独立副本。
 
 详赛现统一使用扁平的 DetailedMatch。旧格式请用原版本读取。前端尚未适配窗口确认。完整请求顺序见 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)。
 
@@ -92,6 +104,7 @@
 | [GrfEventMapper](../backend/src/main/scala/services/matches/utils/grf/GrfEventMapper.scala) | 核对换人，将引擎事件投影到公开比赛时间线 |
 | [GrfStateMapper](../backend/src/main/scala/services/matches/utils/grf/GrfStateMapper.scala) | 校验球员出场、阵容和比分，应用已确认的状态 |
 | [GrfPlaybackMapper](../backend/src/main/scala/services/matches/utils/grf/GrfPlaybackMapper.scala) | 校验采样时序并转换坐标和球员身份 |
+| [GrfSpatialValidator](../backend/src/main/scala/services/matches/utils/grf/GrfSpatialValidator.scala) | 核对运动战采样时间及球员、球队分区和近身传球与明细的一致性 |
 | [GrfMovementMapper](../backend/src/main/scala/services/matches/utils/grf/GrfMovementMapper.scala) | 核对球员出场区间、传球连线和失权明细，将两队报名编号转换为球员 ID |
 | [GrfReportMapper](../backend/src/main/scala/services/matches/utils/grf/GrfReportMapper.scala) | 核对全场事件、球员和球队行及覆盖情况，生成 MatchReport |
 
@@ -128,7 +141,7 @@ py="$HOME/touchline-grf-statistics/venv/bin/python"
 "$py" -B -m unittest -fv test_grf_manager test_grf_match
 ```
 
-构建先运行 [C++ 规则测试](https://github.com/mengguangxuan/football/blob/39e950e8524e6191c172bc24502a6c9e360ff941/third_party/gfootball_engine/src/tests/rules.cpp)。2026-12-22 复测通过 C++ 规则测试和 26 项 Python 测试，其中经理模式 22 项、旧事实处理 4 项。对照组覆盖重启和中场后的跨进程续跑、连续模拟、不同采样频率、统计与回放开关。此轮 WSL 构建标识为 `2f06bfe72092a3ea07e430172609e4fcb90faa1ab6f2df4703a5ee8227acec43`，会随工具链或源文件改变。
+构建先运行 [C++ 规则测试](https://github.com/mengguangxuan/football/blob/59b14d65f488dd578aca1492992bebdaf48128a7/third_party/gfootball_engine/src/tests/rules.cpp)。2026-12-22 复测通过 C++ 规则测试和 26 项 Python 测试，其中经理模式 22 项、旧事实处理 4 项。对照组覆盖重启和中场后的跨进程续跑、连续模拟、不同采样频率、统计与回放开关。此轮 WSL 构建标识为 `019097985e30092db89637ac06af706675858ecc7dc261e764ac6a610b57b970`，会随工具链或源文件改变。
 
 回到 Windows 的 `backend/`，将用户名换成本机 WSL 用户。各项测试可独立运行。未安装 sbt 命令时可用[交接文档](handoff.md)中的启动器替换。
 
@@ -156,4 +169,4 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 1. P0–P6 仍有边界用例待补，包括门将罚下后重排、压哨判罚、旧档提示和性能基线。
 2. P7 已接入按版本分段的可选坐标采样。比赛中心按阶段、草稿和窗口操作，补齐未采指标提示、导出与浏览器联调，再切换前端。当前默认关闭采样。
-3. P8 继续校准多人折射、门线解围、近门框球路、争顶和一对一突破。后续可补渐进带球、出脚时的近身压力和分区统计。未采指标不能从回放推测。
+3. P8 继续校准多人折射、门线解围、近门框球路、争顶和一对一突破。后续可补按战术生效区间的对比、进攻通道和场势。未采指标不能从回放推测。

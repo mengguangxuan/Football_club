@@ -18,7 +18,9 @@ final case class TeamAnalysis(
   passing: Passing,
   controlledMs: Int,
   openPlayTurnovers: Int,
-  movement: BallMovement[AthleteId]
+  movement: BallMovement[AthleteId],
+  passContext: PassContext,
+  shape: ByHalf[TeamShape]
 )
 
 object TeamAnalysis:

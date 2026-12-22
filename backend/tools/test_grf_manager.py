@@ -335,6 +335,43 @@ class ManagerTest(unittest.TestCase):
             for key in ("forward", "progressive", "finalThirdEntries", "boxEntries"):
                 self.assertEqual(player["passing"][key], counts[key])
 
+    def check_spatial(self, report):
+        for side, team in enumerate(report["teams"]):
+            players = [p for p in report["players"] if p["side"] == side]
+            direction = 1 if side == 0 else -1
+            self.assertEqual(sum(v["samples"] for v in team["shape"].values()) * 10,
+                             report["openPlayMs"])
+            for half, shape in team["shape"].items():
+                self.assertGreater(shape["widthMeters"], 0)
+                self.assertGreater(shape["depthMeters"], 0)
+                self.assertEqual(shape["lineSamples"], shape["samples"])
+                halves = [p["spatial"][half] for p in players]
+                self.assertEqual(sum(h["samples"] for h in halves), 11 * shape["samples"])
+                for h in halves:
+                    run = h["running"]
+                    self.assertEqual(len(h["heat"]), 60)
+                    self.assertEqual(sum(h["heat"]), h["samples"])
+                    self.assertEqual(h["meanXMeters"] is None, not h["samples"])
+                    self.assertEqual(h["lastFatigue"] is None, not h["samples"])
+                    self.assertLessEqual(h["carryMeters"], run["meters"])
+                    self.assertLessEqual(run["meters"], h["samples"] * 0.15)
+                    self.assertLessEqual(run["sprintMs"] + run["highMs"] + run["belowHighMs"],
+                                         h["samples"] * 10)
+                    self.assertLessEqual(run["peakMps"] or 0, 15)
+            for row in [team, *players]:
+                all_passes = team["movement"]["passes"]
+                passes = [p for p in all_passes if p["passer"] == row.get("squadIndex", p["passer"])]
+                groups = {key: [] for key in ("defensive", "middle", "attacking", "nearby")}
+                for attempt in passes:
+                    x = direction * attempt["start"]["xMeters"]
+                    groups["defensive" if x < -55/3 else "middle" if x < 55/3 else "attacking"].append(attempt)
+                    if attempt["nearbyOpponent"]:
+                        groups["nearby"].append(attempt)
+                for key, group in groups.items():
+                    counts = Counter(p["result"] for p in group)
+                    self.assertEqual(row["passContext"][key], dict(
+                        attempts=len(group), completed=counts["Completed"], unresolved=counts["Unresolved"]))
+
     def test_referee_report(self):
         metrics = {"Foul": "foulsCommitted", "Yellow": "yellowCards",
                    "Red": "straightReds", "Offside": "offsides"}
@@ -345,7 +382,8 @@ class ManagerTest(unittest.TestCase):
                 final = worker.advance(dict(start=start, targetMs=5400000, snapshot=half["snapshot"],
                                             windowId=half["status"]["windowId"], changes=[]), self.path)
                 report = final["report"]
-                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (5, 7))
+                self.check_spatial(report)
+                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (6, 8))
                 events = half["events"] + final["events"]
                 self.assertEqual(report["events"], events)
                 self.assertTrue(expected.issubset({e[0] for e in events}))
@@ -356,6 +394,8 @@ class ManagerTest(unittest.TestCase):
                                  sum(t["controlledMs"] for t in report["teams"]))
                 for key in ("passes", "shotsOnTarget", "saves", "blocks", "woodwork",
                             "tackles", "interceptions", "duels", "clearances",
+                            "running", "positionHeat", "carries", "teamShape", "simulatedFatigue",
+                            "passThirds", "nearbyOpponent",
                             "passNetwork", "passLocations", "progressivePasses", "turnoverLocations"):
                     self.assertEqual(report["coverage"][key], "partial")
                 if seed == 3:
@@ -364,6 +404,8 @@ class ManagerTest(unittest.TestCase):
                     self.assertEqual(away["defense"]["lost"], 2)
                 if seed == 7:
                     home, away = report["teams"]
+                    self.assertEqual(home["passContext"]["nearby"]["attempts"], 3)
+                    self.assertEqual(home["passContext"]["middle"]["attempts"], 14)
                     self.assertEqual(away["shooting"]["onTarget"], 3)
                     self.assertEqual(home["shooting"]["parried"], 1)
                     self.assertGreater(home["passing"]["unresolved"], 0)
@@ -625,6 +667,12 @@ class ManagerTest(unittest.TestCase):
         slots[1], slots[2] = slots[2], slots[1]
         c = self.run_worker(dict(start=start, snapshot=b["snapshot"], targetMs=5400000,
                                  windowId=b["status"]["windowId"], changes=[change]))
+        self.check_spatial(c["report"])
+        spaces = {p["squadIndex"]: p["spatial"] for p in c["report"]["players"] if p["side"] == 0}
+        self.assertEqual(spaces[12]["firstHalf"]["samples"], 0)
+        self.assertEqual(spaces[11]["secondHalf"]["samples"], 0)
+        self.assertEqual(spaces[8]["secondHalf"]["running"]["meters"], 0)
+        self.assertGreater(spaces[12]["secondHalf"]["running"]["meters"], 0)
         self.assertIsNone(c["snapshot"])
         self.assertEqual(c["frames"], [])
         final = c["status"]

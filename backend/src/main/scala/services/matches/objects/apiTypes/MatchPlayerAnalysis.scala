@@ -14,7 +14,9 @@ final case class MatchPlayerAnalysis(
   discipline: Discipline,
   defense: Defense,
   shooting: Shooting,
-  passing: Passing
+  passing: Passing,
+  passContext: PassContext,
+  spatial: ByHalf[PlayerSpatialStats]
 )
 
 object MatchPlayerAnalysis:

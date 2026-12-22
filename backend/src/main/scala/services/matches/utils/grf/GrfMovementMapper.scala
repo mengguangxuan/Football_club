@@ -34,7 +34,7 @@ private[matches] object GrfMovementMapper:
       val from = athlete(side, p.passer, p.start)
       val to = p.receiver.zip(p.finish).map((id, at) => athlete(side, id, at))
       p.finish.foreach(f => require(f.physicsTick <= status.physicsTick && f.matchMs <= status.matchTimeMs))
-      PassAttempt(from, to, p.result, p.start, p.finish)
+      PassAttempt(from, to, p.result, p.start, p.finish, p.nearbyOpponent)
     }
     val links = data.network.map(e => PassLink(squads(side)(e.passer), squads(side)(e.receiver), e.completed))
     val turnovers = data.turnovers.map { v =>
@@ -58,7 +58,7 @@ private[matches] object GrfMovementMapper:
       data.network.map(e => (e.passer, e.receiver) -> e.completed).toMap == expected,
       "GRF pass network disagrees with completed passes")
     val lostPasses = data.passes.collect {
-      case PassAttempt(id, _, OpponentControl, start, Some(finish)) => (id, start, finish)
+      case PassAttempt(id, _, OpponentControl, start, Some(finish), _) => (id, start, finish)
     }
     val turnovers = data.turnovers.collect {
       case t if t.cause == TurnoverCause.FailedPass || t.cause == TurnoverCause.Interception =>

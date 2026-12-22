@@ -21,6 +21,7 @@ private[matches] object GrfReportMapper:
       require(decisions.forall(e => status.teams(e.side).players(e.actor).entered >= 0))
       val analysis = playerRows(report, status, prepared, decisions)
       val totals = teamRows(report, status, prepared, decisions, analysis)
+      GrfSpatialValidator.check(report)
       val score = MatchResult(status.score.head, status.score.last)
       val coverage = report.coverage
       require(coverage == MatchReport.expectedCoverage)
@@ -57,7 +58,7 @@ private[matches] object GrfReportMapper:
       verifyDiscipline(discipline, byPlayer.getOrElse((i, p.squadIndex), Vector.empty), if p.dismissed then 1 else 0)
       val passing = row.passing
       MatchPlayerAnalysis(squads(i)(p.squadIndex), teams(i), p.playedMs, row.goals, row.shots,
-        discipline, row.defense, row.shooting, passing)
+        discipline, row.defense, row.shooting, passing, row.passContext, row.spatial)
     }
 
   private def teamRows(report: GrfReport, status: GrfResponse.Status, prepared: Prepared,
@@ -99,7 +100,7 @@ private[matches] object GrfReportMapper:
       require(controlled >= 0 && losses >= 0)
       TeamAnalysis(team, side.shots, side.ownGoalsFor, side.uncreditedGoals, attribution, discipline,
         corners, row.defense, row.shooting, passing, controlled, losses,
-        GrfMovementMapper.map(row, report, status, prepared.squads))
+        GrfMovementMapper.map(row, report, status, prepared.squads), row.passContext, row.shape)
     }
 
   private[matches] def verifyDiscipline(row: Discipline, events: Vector[GrfEvent], dismissed: Int): Unit =

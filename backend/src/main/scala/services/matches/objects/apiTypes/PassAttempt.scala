@@ -5,7 +5,7 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
 final case class PassAttempt[Player](
   passer: Player, receiver: Option[Player], result: PassOutcome,
-  start: BallSample, finish: Option[BallSample]
+  start: BallSample, finish: Option[BallSample], nearbyOpponent: Boolean
 )
 
 object PassAttempt:

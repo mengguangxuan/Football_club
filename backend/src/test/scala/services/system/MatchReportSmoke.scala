@@ -33,13 +33,17 @@ private[system] object MatchReportSmoke:
       _ <- IO {
         val analysis = report.players
         assert(analysis.size == 23 && report.revision == finished.revision)
-        assert(report.schemaVersion == 5 && report.rulesVersion == 7 && report.build.nonEmpty)
+        assert(report.schemaVersion == 6 && report.rulesVersion == 8 && report.build.nonEmpty)
         assert(report.coverage("passes") == StatCoverage.Partial)
         assert(report.openPlayMs > 0 && report.openPlayMs == report.contestedMs + report.teams.map(_.controlledMs).sum)
         assert(report.teams.forall(_.passing.attempts > 0))
         assert(Vector("shotsOnTarget", "woodwork", "saves", "blocks").forall(report.coverage(_) == StatCoverage.Partial))
         assert(Vector("tackles", "interceptions", "clearances", "duels").forall(report.coverage(_) == StatCoverage.Partial))
         assert(report.teams.head.defense.duels == report.teams.last.defense.duels)
+        assert(analysis.exists(_.spatial.firstHalf.running.meters > 0))
+        assert(analysis.exists(_.spatial.secondHalf.carryMeters > 0))
+        assert(report.teams.forall(_.shape.firstHalf.widthMeters.exists(_ > 0)))
+        assert(report.teams.forall(t => t.passContext.nearby.attempts <= t.passing.attempts))
         report.teams.foreach { t =>
           assert(t.movement.network.map(_.completed).sum == t.passing.completed)
           assert(t.movement.turnovers.size == t.openPlayTurnovers)
