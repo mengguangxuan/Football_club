@@ -61,7 +61,7 @@ private[matches] object ManagerMatchEngine:
       require(response.snapshot.isDefined != finished && response.report.isDefined == finished)
       val eventEnd = nextEvent + response.events.size
       val nextSnapshot = response.snapshot.map { json =>
-        require(json.hcursor.get[String]("build").contains(response.build) && json.hcursor.get[Int]("version").contains(2))
+        require(json.hcursor.get[String]("build").contains(response.build) && json.hcursor.get[Int]("version").contains(snapshotVersion))
         Continuation(status.physicsTick, eventEnd, json).asJson.noSpaces
       }
       val plans = current.map(previous => applied.find(_.teamId == previous.teamId).getOrElse(previous))

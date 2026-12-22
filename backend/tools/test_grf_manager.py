@@ -249,7 +249,7 @@ class ManagerTest(unittest.TestCase):
                 final = worker.advance(dict(start=start, targetMs=5400000, snapshot=half["snapshot"],
                                             windowId=half["status"]["windowId"], changes=[]), self.path)
                 report = final["report"]
-                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (2, 3))
+                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (2, 4))
                 events = half["events"] + final["events"]
                 self.assertEqual(report["events"], events)
                 self.assertTrue(expected.issubset({e[0] for e in events}))
@@ -290,7 +290,7 @@ class ManagerTest(unittest.TestCase):
         start = fixture()
         result = worker.advance(dict(start=start, targetMs=9000), self.path)
         saved = result["snapshot"]
-        for key, value in [("build", "old"), ("version", -1), ("key", "other")]:
+        for key, value in [("build", "old"), ("version", 2), ("key", "other")]:
             with self.assertRaises(ValueError):
                 worker.advance(dict(start=start, targetMs=10000, snapshot={**saved, key: value}), self.path)
 
@@ -321,21 +321,21 @@ class ManagerTest(unittest.TestCase):
                        stdout=subprocess.PIPE, check=True, timeout=45)
         return json.loads(dst.read_text())
 
-    def replay_checkpoint(self, start, target, check):
+    def replay_checkpoints(self, start, checks):
         # The control match never saves or restores. The other match changes
         # worker process at the checkpoint and at each half-time boundary.
         control = self.game(start)._env
         request = dict(start=start)
         events = []
-        for until in sorted([target, 2700000, 5400000]):
+        for until in sorted([*checks, 2700000, 5400000]):
             expected = control.advance_manager(until, False)
             actual = self.run_worker(dict(request, targetMs=until))
             self.assertEqual(actual["status"], json.loads(json.dumps(expected)))
             events.extend(actual["events"])
             request = dict(start=start, snapshot=actual["snapshot"])
-            if until == target:
+            if until in checks:
                 before = control.manager_status(True)
-                check(before)
+                checks[until](before)
                 restored = self.game(start)
                 restored.set_state(base64.b64decode(actual["snapshot"]["state"], validate=True))
                 self.assertEqual(restored._env.manager_status(True), before)
@@ -347,18 +347,82 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual(actual["report"], json.loads(json.dumps(control.manager_report())))
         return actual["report"]
 
-    def test_offside_during_pass(self):
+    def test_control_confirmation_and_throw_in(self):
+        start = fixture(3)
+        live, loaded = self.game(start), self.game(start)
+        live._env.advance_manager(94140, False)
+        before = live._env.manager_status(True)
+        self.assertGreaterEqual(before["pendingPasser"], 0)
+        self.assertGreaterEqual(before["lastExclusive"], 0)
+        loaded.set_state(live.get_state({}))
+        for game in (live, loaded):
+            game._env.advance_manager(94320, False)
+            after = game._env.manager_status(True)
+            self.assertEqual(after["physicsTick"], before["physicsTick"] + 1)
+            self.assertEqual(after["pendingPasser"], -1)
+            self.assertEqual(after["lastExclusive"], before["lastExclusive"])
+        self.assertTrue(live.get_state({}) == loaded.get_state({}))
+
+        # A throw-in taker is also a ball retainer. The outgoing pass must
+        # already be closed before restart preparation attaches the ball.
+        live._env.advance_manager(1081080, False)
+        self.assertEqual(live._env.manager_status(True)["pendingPasser"], 2)
+        window = live._env.advance_manager(1081260, True)
+        self.assertEqual((window["reason"], window["restart"]), ("Restart", 5))
+        self.assertEqual(live._env.manager_status(True)["pendingPasser"], -1)
+        live._env.resume_manager(window["windowId"], [])
+        live._env.advance_manager(1081260, False)
+        throw = live._env.manager_status(True)
+        self.assertTrue(throw["retained"])
+        self.assertEqual(throw["lastExclusive"], -1)
+
+    def test_keeper_control(self):
+        start = fixture(6)
+        live, restored = self.game(start), self.game(start)
+        live._env.advance_manager(2313540, False)
+        before = live._env.manager_status(True)
+        self.assertFalse(before["retained"])
+        self.assertGreater(before["looseTicks"], 0)
+        restored.set_state(live.get_state({}))
+        for game in (live, restored):
+            step = game._env.advance_manager(2313720, True)
+            self.assertEqual(step["reason"], "TargetReached")
+            self.assertEqual(step["physicsTick"], before["physicsTick"] + 1)
+            after = game._env.manager_status(True)
+            info = game._env.get_info()
+            self.assertEqual((info.ball_owned_team, info.ball_owned_player), (1, 0))
+            self.assertTrue(after["retained"])
+            self.assertEqual(after["looseTicks"], 0)
+        self.assertTrue(live.get_state({}) == restored.get_state({}))
+
+    def test_contested_pass_and_offside(self):
+        def contested(state):
+            self.assertTrue(state["disputed"])
+            self.assertEqual((state["pendingPasser"], state["lastExclusive"]), (10, -1))
+
+        def receiving(state):
+            self.assertFalse(state["disputed"])
+            self.assertEqual((state["pendingPasser"], state["lastExclusive"]), (10, 9))
+
+        def confirmed(state):
+            self.assertEqual((state["pendingPasser"], state["lastExclusive"]), (-1, 9))
+
         def in_flight(state):
             self.assertEqual(state["pendingPasser"], 5)
             self.assertGreater(state["physicsTick"], state["releaseTick"])
             self.assertGreater(state["looseTicks"], 0)
 
-        report = self.replay_checkpoint(fixture(7), 4881600, in_flight)
+        report = self.replay_checkpoints(fixture(7), {
+            2935980: contested, 2950740: receiving, 2950920: confirmed, 4881600: in_flight
+        })
         offsides = [e for e in report["events"] if e[0] == "Offside"]
         self.assertEqual([e[1:3] for e in offsides], [[0, 9]])
         self.assertEqual(offsides[0][4], 4882140)
         passing = report["teams"][0]["passing"]
-        self.assertEqual((passing["completed"], passing["failed"], passing["unresolved"]), (19, 6, 1))
+        self.assertEqual((passing["completed"], passing["failed"], passing["unresolved"]), (20, 5, 1))
+        home = {p["squadIndex"]: p["passing"] for p in report["players"] if p["side"] == 0}
+        self.assertEqual((home[10]["completed"], home[10]["failed"]), (3, 1))
+        self.assertEqual((home[5]["failed"], home[5]["unresolved"]), (1, 0))
 
     @staticmethod
     def advantage_fixture(seed):
@@ -390,7 +454,7 @@ class ManagerTest(unittest.TestCase):
         # Seed 5 recalls play for a foul. Seed 9 plays on without a whistle.
         for seed, target, expected in [(5, 528120, [[0, 2, 9, 566280]]), (9, 104040, [])]:
             with self.subTest(seed=seed):
-                report = self.replay_checkpoint(self.advantage_fixture(seed), target, waiting)
+                report = self.replay_checkpoints(self.advantage_fixture(seed), {target: waiting})
                 self.assertEqual([e[1:5] for e in report["events"] if e[0] == "Foul"], expected)
                 self.assertEqual(sum(t["discipline"]["foulsCommitted"] for t in report["teams"]),
                                  len(expected))
