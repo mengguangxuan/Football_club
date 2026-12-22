@@ -14,7 +14,7 @@ object ManagerReportTableTest extends IOApp.Simple:
     val fixture = MatchId("same-fixture")
     val first = CareerId("first")
     val second = CareerId("second")
-    val one = MatchReport(7, 9, "test", 7, MatchResult(0, 0), MatchResult(0, 0),
+    val one = MatchReport(7, 10, "test", 7, MatchResult(0, 0), MatchResult(0, 0),
       MatchReport.expectedCoverage, Vector.empty, Vector.empty, 0, 0)
     val two = one.copy(build = "other")
     Resource.fromAutoCloseable(IO.blocking {
@@ -50,7 +50,7 @@ object ManagerReportTableTest extends IOApp.Simple:
         _ <- IO(assert(earlier == Right(None)))
         _ <- insert(CareerId("future"), one.copy(schemaVersion = 8))
         unsupported <- MatchReportTable.read(db, CareerId("future"), fixture)
-        _ <- insert(CareerId("old"), one.copy(rulesVersion = 8))
+        _ <- insert(CareerId("old"), one.copy(rulesVersion = 9))
         old <- MatchReportTable.read(db, CareerId("old"), fixture)
         _ <- insert(CareerId("incomplete"), one.copy(coverage = one.coverage - "offsides"))
         incomplete <- MatchReportTable.read(db, CareerId("incomplete"), fixture)

@@ -240,6 +240,19 @@ class ManagerTest(unittest.TestCase):
                     for key in ("squadIndex", "entered", "left", "playedMs", "fitness", "dismissed", "cards"):
                         self.assertEqual(p[key], q[key])
 
+    def test_take_on_without_tackle_animation(self):
+        def crossing(state):
+            self.assertEqual((state["physicsTick"], state["lastExclusive"], state["challenger"]),
+                             (9130, 28, -1))
+
+        report = self.replay_checkpoints(fixture(3), {1531800: crossing})
+        players = {(p["side"], p["squadIndex"]): p["defense"] for p in report["players"]}
+        self.assertEqual(players[1, 5]["takeOnsWon"], 1)
+        self.assertEqual(players[0, 4]["dribbledPast"], 1)
+        home, away = (team["defense"] for team in report["teams"])
+        self.assertEqual((away["takeOnsWon"], home["dribbledPast"]), (1, 1))
+        self.assertEqual((away["won"], home["lost"]), (0, 0))
+
     def test_defense_checkpoints(self):
         start = fixture(3)
         for team in start["teams"]:
@@ -401,7 +414,7 @@ class ManagerTest(unittest.TestCase):
                                             windowId=half["status"]["windowId"], changes=[]), self.path)
                 report = final["report"]
                 self.check_spatial(report)
-                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (7, 9))
+                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (7, 10))
                 events = half["events"] + final["events"]
                 self.assertEqual(report["events"], events)
                 self.assertTrue(expected.issubset({e[0] for e in events}))
@@ -443,8 +456,8 @@ class ManagerTest(unittest.TestCase):
                         self.assertEqual(defense[key], sum(p["defense"][key] for p in players))
                     for p in players:
                         d = p["defense"]
-                        self.assertLessEqual(d["tackles"] + d["takeOnsWon"], d["won"])
-                        self.assertLessEqual(d["dribbledPast"], d["lost"])
+                        self.assertLessEqual(d["tackles"], d["won"])
+                        self.assertGreaterEqual(min(d["takeOnsWon"], d["dribbledPast"]), 0)
                     shooting = team["shooting"]
                     opponent = report["teams"][1 - side]["shooting"]
                     self.assertEqual(shooting["blocks"], opponent["blocked"])

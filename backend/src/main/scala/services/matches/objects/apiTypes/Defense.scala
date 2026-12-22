@@ -3,7 +3,7 @@ package services.matches.objects.apiTypes
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
-// won/lost/unresolved refer to ground duels. Aerial first contacts are separate.
+// won/lost/unresolved refer to ground duels. Take-ons and aerial first contacts are independent.
 final case class Defense(
   tackles: Int,
   interceptions: Int,
@@ -21,8 +21,8 @@ final case class Defense(
 object Defense:
   given Encoder[Defense] = deriveEncoder
   given Decoder[Defense] = deriveDecoder[Defense].emap { d =>
-    Either.cond(d.tackles >= 0 && d.takeOnsWon >= 0 && d.tackles.toLong + d.takeOnsWon <= d.won && d.interceptions >= 0 &&
-      d.clearances >= 0 && d.dribbledPast >= 0 && d.dribbledPast <= d.lost &&
+    Either.cond(d.tackles >= 0 && d.takeOnsWon >= 0 && d.tackles <= d.won && d.interceptions >= 0 &&
+      d.clearances >= 0 && d.dribbledPast >= 0 && d.lost >= 0 &&
       d.aerialWon >= 0 && d.aerialLost >= 0 && d.unresolved >= 0, d, "Inconsistent defense totals")
   }
 

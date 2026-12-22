@@ -46,7 +46,7 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 从主项目根目录运行 `git submodule update --init -- backend/football`，检出主项目锁定的 [GRF Fork](https://github.com/mengguangxuan/football)。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh "$HOME/touchline-grf-statistics"`。此命令为新版指定独立目录。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf-manager`。
 
-构建脚本导出子模块的固定提交，在独立目录编译并运行原生规则测试。Scala 使用协议 10、快照格式 8，首次推进就检查引擎协议，续跑还校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](grf-manager-status.md)。
+构建脚本导出子模块的固定提交，在独立目录编译并运行原生规则测试。Scala 使用协议 11、快照格式 9，首次推进就检查引擎协议，续跑还校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](grf-manager-status.md)。
 
 在 Windows 上从 PowerShell 启动 Scala 时，设置下列环境变量。将 `<用户>` 替换为 WSL 的用户名。
 
@@ -89,9 +89,9 @@ sbt run
 
 `POST /api/getmatchplayers` 传入 `worldId`、`matchId`、`teamId` 和可选的 `revision`，返回当时的本队名单，含未上场替补。无详细名单返回 409，非参赛队返回 400。换人次数由本队非首发且有 `enteredMs` 的记录数确定。详赛 JSON 不再包含 `substitutionsHome`、`substitutionsAway`。犯规必须指定犯规者，受害者可缺省，移除坐标。
 
-赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。报告结构为 7，规则为 9。已确认的越位会使同队仍在等待接球的传球记为失败。球员和球队都有 `discipline`（犯规、黄牌、直接红牌、罚下、越位）和 `passing`（触球、尝试、成功、失败、未判定、关键传球、助攻）。球队另有 `cornersAwarded`、`controlledMs`、`openPlayTurnovers`。
+赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。报告结构为 7，规则为 10。已确认的越位会使同队仍在等待接球的传球记为失败。球员和球队都有 `discipline`（犯规、黄牌、直接红牌、罚下、越位）和 `passing`（触球、尝试、成功、失败、未判定、关键传球、助攻）。球队另有 `cornersAwarded`、`controlledMs`、`openPlayTurnovers`。
 
-球员与球队的 [Defense](../backend/src/main/scala/services/matches/objects/apiTypes/Defense.scala) 包含抢断成功 `tackles`、拦截 `interceptions`、解围 `clearances` 和地面对抗胜、负、未判定 `won`、`lost`、`unresolved`。对抗总数按三者之和计算，胜率只用已判定的对抗作分母。双方的胜负互相对应，未判定数相同。抢断成功不超过对抗胜场，拦截不超过对方失败传球数。过人成功 `takeOnsWon` 是地面对抗胜场的一部分，等于对手被过 `dribbledPast`。高球争抢先触球胜负 `aerialWon`、`aerialLost` 单列。覆盖字段 `takeOns`、`aerialDuels`、`tackles`、`interceptions`、`clearances`、`duels` 均为 `partial`。
+球员与球队的 [Defense](../backend/src/main/scala/services/matches/objects/apiTypes/Defense.scala) 包含抢断成功 `tackles`、拦截 `interceptions`、解围 `clearances` 和地面对抗胜、负、未判定 `won`、`lost`、`unresolved`。对抗总数按三者之和计算，胜率只用已判定的对抗作分母。双方的胜负互相对应，未判定数相同。抢断成功不超过对抗胜场，拦截不超过对方失败传球数。过人成功 `takeOnsWon` 按连续控球期间的近身超越独立计数，等于对手被过 `dribbledPast`。高球争抢先触球胜负 `aerialWon`、`aerialLost` 单列。覆盖字段 `takeOns`、`aerialDuels`、`tackles`、`interceptions`、`clearances`、`duels` 均为 `partial`。
 
 球员与球队共享 [Shooting](../backend/src/main/scala/services/matches/objects/apiTypes/Shooting.scala)。`shooting` 中的 `onTarget`、`offTarget`、`blocked`、`unresolved` 合计等于射门数。`woodwork` 单列，一脚射门最多记一次中框。防守方的 `blocks` 等于对手的 `blocked`。门将接住和拨出分别记为 `held`、`parried`，合计不超过对手射正数。`insideBox` 为禁区内射门数，覆盖为 `complete`。`multiDefender` 为射手遭至少两名对手干预的射门数，`goalLineBlocks` 为防守方在门线前一米内将球挡回场内的封堵次数。覆盖字段 `multiDefender`、`goalLineBlocks`、`shotsOnTarget`、`woodwork`、`blocks`、`saves` 均为 `partial`，请同时显示未判定数。
 

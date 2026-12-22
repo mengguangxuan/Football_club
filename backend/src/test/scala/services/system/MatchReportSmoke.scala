@@ -33,7 +33,7 @@ private[system] object MatchReportSmoke:
       _ <- IO {
         val analysis = report.players
         assert(analysis.size == 23 && report.revision == finished.revision)
-        assert(report.schemaVersion == 7 && report.rulesVersion == 9 && report.build.nonEmpty)
+        assert(report.schemaVersion == 7 && report.rulesVersion == 10 && report.build.nonEmpty)
         assert(report.coverage("passes") == StatCoverage.Partial)
         assert(report.openPlayMs > 0 && report.openPlayMs == report.contestedMs + report.teams.map(_.controlledMs).sum)
         assert(report.teams.forall(_.passing.attempts > 0))

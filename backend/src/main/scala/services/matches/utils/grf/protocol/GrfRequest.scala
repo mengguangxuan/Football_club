@@ -13,7 +13,7 @@ private[matches] final case class GrfRequest(
 )
 
 private[matches] object GrfRequest:
-  val protocolVersion = 10
+  val protocolVersion = 11
 
   enum Role:
     case GK, LB, CB, RB, DM, CM, AM, LM, RM, CF
