@@ -18,6 +18,7 @@ private[matches] object MatchReportTable:
 
   def insert(connection: Connection, world: CareerId, fixture: MatchId, report: MatchReport): IO[Unit] = IO.blocking {
     Using.resource(connection.prepareStatement(insertSql)) { statement =>
+      require(report.matchId == fixture, "Report belongs to another match")
       statement.setString(1, world.value)
       statement.setString(2, fixture.value)
       statement.setLong(3, report.revision)
@@ -36,9 +37,8 @@ private[matches] object MatchReportTable:
       Using.resource(statement.executeQuery()) { rows =>
         if !rows.next() then Right(None)
         else decode[MatchReport](rows.getString(1)) match
-          case Right(report) if report.schemaVersion == MatchReport.schemaVersion && report.rulesVersion == MatchReport.rulesVersion &&
-              report.coverage == MatchReport.expectedCoverage && report.revision == rows.getLong(2) &&
-              report.build.nonEmpty && report.build == rows.getString(3) && report.rulesVersion == rows.getInt(4) =>
+          case Right(report) if report.matchId == fixture && report.revision == rows.getLong(2) &&
+              report.build == rows.getString(3) && report.rulesVersion == rows.getInt(4) =>
             Right(Some(report))
           case _ => Left(CareerError.InvalidState("比赛报告版本不受支持或元数据不一致。"))
       }

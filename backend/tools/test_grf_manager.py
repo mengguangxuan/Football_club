@@ -460,7 +460,7 @@ class ManagerTest(unittest.TestCase):
                 report = final["report"]
                 self.check_spatial(report)
                 self.check_attacks(report)
-                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (8, 11))
+                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (9, 11))
                 events = half["events"] + final["events"]
                 self.assertEqual(report["events"], events)
                 self.assertTrue(expected.issubset({e[0] for e in events}))

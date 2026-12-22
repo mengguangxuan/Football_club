@@ -5,7 +5,7 @@ import io.circe.syntax.*
 import scala.util.Try
 import services.matches.objects.*
 import services.matches.utils.LineupRules
-import services.matches.utils.grf.{GrfRequestBuilder, GrfStateValidator}
+import services.matches.utils.grf.{GrfReportMapper, GrfRequestBuilder, GrfStateValidator}
 import services.matches.utils.grf.protocol.*
 import services.system.SmokeData.*
 
@@ -55,6 +55,22 @@ object GrfWireTest:
     assert(GrfContinuation.read(GrfContinuation.save(half, 7).get) == saved)
     assert(decode[GrfResponse](wire.replace("\"reason\":\"HalfTime\"", "\"reason\":\"Unsupported\"")).isLeft)
     val malformedReport = wire.replace("null}", "{}}")
-    assert(parse(malformedReport).isRight && decode[GrfResponse](malformedReport).isLeft)
+    val empty = decode[GrfResponse](malformedReport).toOption.get
+    assert(Try(GrfReportMapper.officialReport(empty, opening, 1)).isFailure)
+    assert(Try(GrfStateValidator.check(opening, half.copy(report = empty.report), detail)).isFailure)
+    val finished = half.copy(status = half.status.copy(phase = ManagerPhase.FullTime,
+      reason = GrfResponse.Reason.FullTime, matchTimeMs = 5400000, physicsTick = 246,
+      windowId = 0, restart = -1), snapshot = None,
+      events = Vector(GrfEvent(EventKind.FullTime, -1, -1, -1, 5400000, 246, 1)))
+    val resumed = continuing.copy(nextEvent = 1)
+    val raw = parse("""{"schemaVersion":9,"rulesVersion":11,"score":[0,0],"halfTime":[0,0],
+      "events":[["HalfTime",-1,-1,-1,2700000,123,0],["FullTime",-1,-1,-1,5400000,246,1]],"custom":{"value":[42,null]}}""").toOption.get.asObject.get
+    val report = GrfReportMapper.officialReport(finished.copy(report = Some(raw)), resumed, 1).get
+    assert(report.statistics.keys.toSet == Set("custom") && report.statistics("custom") == raw("custom"))
+    assert(report.teamIds == opening.teams && report.squads == opening.squads && report.matchId == fixture)
+    assert(Try(GrfReportMapper.officialReport(finished.copy(report = Some(raw)), opening, 1)).isFailure)
+    for bad <- Vector(raw.add("schemaVersion", 8.asJson), raw.add("score", Vector(1, 0).asJson),
+        raw.add("events", io.circe.Json.arr()), raw.remove("rulesVersion")) do
+      assert(Try(GrfReportMapper.officialReport(finished.copy(report = Some(bad)), resumed, 1)).isFailure)
     assert(decode[GrfResponse](wire.replace("\"AQ==\"", "17")).isLeft)
     println("GRF wire format, snapshot and window checks passed")

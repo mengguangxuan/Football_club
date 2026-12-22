@@ -1,6 +1,9 @@
 package services.matches
 
 import cats.effect.{IO, IOApp, Resource}
+import io.circe.{Json, JsonObject}
+import services.athlete.objects.AthleteId
+import services.squad.objects.TeamId
 import scala.util.Using
 import java.sql.DriverManager
 import services.career.objects.CareerId
@@ -14,8 +17,9 @@ object ManagerReportTableTest extends IOApp.Simple:
     val fixture = MatchId("same-fixture")
     val first = CareerId("first")
     val second = CareerId("second")
-    val one = MatchReport(8, 11, "test", 7, MatchResult(0, 0), MatchResult(0, 0),
-      MatchReport.expectedCoverage, Vector.empty, Vector.empty, 0, 0)
+    val one = MatchReport(fixture, 9, 11, "test", 7, MatchResult(0, 0), MatchResult(0, 0),
+      Vector(TeamId("home"), TeamId("away")), Vector(Vector(AthleteId("a")), Vector(AthleteId("b"))),
+      JsonObject("extension" -> Json.arr(Json.fromInt(7), Json.Null)))
     val two = one.copy(build = "other")
     Resource.fromAutoCloseable(IO.blocking {
       Class.forName("org.sqlite.JDBC")
@@ -38,6 +42,8 @@ object ManagerReportTableTest extends IOApp.Simple:
             }
           }
         }
+        wrong <- insert(first, one.copy(matchId = MatchId("other"))).attempt
+        _ <- IO(assert(wrong.isLeft))
         _ <- insert(first, one)
         absent <- MatchReportTable.read(db, second, fixture)
         _ <- IO(assert(absent == Right(None)))
@@ -48,11 +54,11 @@ object ManagerReportTableTest extends IOApp.Simple:
         _ <- IO(assert(duplicate.isLeft && a == Right(Some(one)) && b == Right(Some(two))))
         earlier <- MatchReportTable.read(db, first, fixture, 6)
         _ <- IO(assert(earlier == Right(None)))
-        _ <- insert(CareerId("future"), one.copy(schemaVersion = 9))
-        unsupported <- MatchReportTable.read(db, CareerId("future"), fixture)
+        _ <- insert(CareerId("previous-schema"), one.copy(schemaVersion = 8))
+        unsupported <- MatchReportTable.read(db, CareerId("previous-schema"), fixture)
         _ <- insert(CareerId("old"), one.copy(rulesVersion = 10))
         old <- MatchReportTable.read(db, CareerId("old"), fixture)
-        _ <- insert(CareerId("incomplete"), one.copy(coverage = one.coverage - "offsides"))
+        _ <- insert(CareerId("incomplete"), one.copy(statistics = JsonObject.empty))
         incomplete <- MatchReportTable.read(db, CareerId("incomplete"), fixture)
         _ <- IO(assert(unsupported.isLeft && old.isLeft && incomplete.isLeft))
         _ <- legacyColumn

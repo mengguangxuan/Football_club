@@ -1,12 +1,12 @@
 package services.matches.utils.grf.protocol
 
-import io.circe.Decoder
+import io.circe.{Decoder, JsonObject}
 import io.circe.generic.semiauto.deriveDecoder
 import services.matches.objects.{ManagerPhase, TeamInstructions}
 
 private[matches] final case class GrfResponse(
   status: GrfResponse.Status, build: String, events: Vector[GrfEvent], snapshot: Option[GrfSnapshot],
-  report: Option[GrfReport], confirmedMs: Option[Int], frames: Vector[GrfResponse.Sample]
+  report: Option[JsonObject], confirmedMs: Option[Int], frames: Vector[GrfResponse.Sample]
 )
 
 private[matches] object GrfResponse:

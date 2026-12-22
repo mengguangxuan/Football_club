@@ -292,7 +292,7 @@ A、B、C 是队友，D 是对手。下表是评审用例。假设这段时间�
 
 若③改为 D 控制球再被 C 抢回，两次控制转换会把原进攻切成多个回合。若只有①和④附近的五秒采样，两种过程都可能发生。此时应标示证据缺口，不能补造中间过程。
 
-[球员统计查询](../backend/src/main/scala/services/matches/api/analysis/GetPlayerMatchStatsMessage.scala) 组合进球关系、传球网络、控球与跑动结果，[MatchPlayerAnalysis](../backend/src/main/scala/services/matches/objects/apiTypes/MatchPlayerAnalysis.scala) 负责传输球员统计。完整采集下的零次、部分采集下的已记录次数和从未采集要能区分。换一套统计规则后应能用同一批事实重新计算。
+赛后统计通过 [GetMatchReportMessage](../backend/src/main/scala/services/matches/api/GetMatchReportMessage.scala) 返回一份 [MatchReport](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala)。GRF 负责事实判定和统计校验，Scala 保存报名对照和统计正文。查询时按 [报告协议](scala-backend.md) 区分已确认的零次、部分覆盖和未采集。
 
 ## GRF 对照与实施边界
 

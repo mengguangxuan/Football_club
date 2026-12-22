@@ -89,19 +89,23 @@ sbt run
 
 `POST /api/getmatchplayers` 传入 `worldId`、`matchId`、`teamId` 和可选的 `revision`，返回当时的本队名单，含未上场替补。无详细名单返回 409，非参赛队返回 400。换人次数由本队非首发且有 `enteredMs` 的记录数确定。详赛 JSON 不再包含 `substitutionsHome`、`substitutionsAway`。犯规必须指定犯规者，受害者可缺省，移除坐标。
 
-赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。报告结构为 8，规则为 11。已确认的越位会使同队仍在等待接球的传球记为失败。球员和球队都有 `discipline`（犯规、黄牌、直接红牌、罚下、越位）和 `passing`（触球、尝试、成功、失败、未判定、关键传球、助攻）。球队另有 `cornersAwarded`、`controlledMs`、`openPlayTurnovers`。
+赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId` 和可选的 `revision`。返回 [MatchReport](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala)，结构版本 9，统计规则 11。外层保留 `matchId`、`revision`、`build`、`schemaVersion`、`rulesVersion`、`score`、`halfTime`、`teamIds`、`squads` 和 `statistics`。旧版报告请用原版本查询。
 
-球员与球队的 [Defense](../backend/src/main/scala/services/matches/objects/apiTypes/Defense.scala) 包含抢断成功 `tackles`、拦截 `interceptions`、解围 `clearances` 和地面对抗胜、负、未判定 `won`、`lost`、`unresolved`。对抗总数按三者之和计算，胜率只用已判定的对抗作分母。双方的胜负互相对应，未判定数相同。抢断成功不超过对抗胜场，拦截不超过对方失败传球数。过人成功 `takeOnsWon` 按连续控球期间的近身超越独立计数，等于对手被过 `dribbledPast`。高球争抢先触球胜负 `aerialWon`、`aerialLost` 单列。覆盖字段 `takeOns`、`aerialDuels`、`tackles`、`interceptions`、`clearances`、`duels` 均为 `partial`。
+GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`coverage`、`openPlayMs`、`contestedMs` 都在这一层。球员行只包含实际出场者，使用 `playedMs`、`goals`、`shots` 和 `passing.keyPasses` 等原生字段。球队行的 `side` 为 0（主队）或 1（客队）。通过 `teamIds[side]` 和 `squads[side][squadIndex]` 取稳定 ID。报名顺序按开场阵型槽位再接替补，赛中换人和换位不改变此表。请勿使用 `players` 行号代替报名下标。
 
-球员与球队共享 [Shooting](../backend/src/main/scala/services/matches/objects/apiTypes/Shooting.scala)。`shooting` 中的 `onTarget`、`offTarget`、`blocked`、`unresolved` 合计等于射门数。`woodwork` 单列，一脚射门最多记一次中框。防守方的 `blocks` 等于对手的 `blocked`。门将接住和拨出分别记为 `held`、`parried`，合计不超过对手射正数。`insideBox` 为禁区内射门数，覆盖为 `complete`。`multiDefender` 为射手遭至少两名对手干预的射门数，`goalLineBlocks` 为防守方在门线前一米内将球挡回场内的封堵次数。覆盖字段 `multiDefender`、`goalLineBlocks`、`shotsOnTarget`、`woodwork`、`blocks`、`saves` 均为 `partial`，请同时显示未判定数。
+传球的 `passer`、`receiver`，射门的 `shooter` 和失权的 `lostBy` 使用当前队的报名下标。夺回者使用 `squads[1 - side][recoveredBy]`。处理缺失接球人时保留空值。已确认的越位会使同队仍在等待接球的传球记为失败。球员和球队都有 `discipline`（犯规、黄牌、直接红牌、罚下、越位）和 `passing`（触球、尝试、成功、失败、未判定、关键传球、助攻）。球队另有 `cornersAwarded`、`controlledMs`、`openPlayTurnovers`。
+
+球员与球队的 `defense` 包含抢断成功 `tackles`、拦截 `interceptions`、解围 `clearances` 和地面对抗胜、负、未判定 `won`、`lost`、`unresolved`。对抗总数按三者之和计算，胜率只用已判定的对抗作分母。双方的胜负互相对应，未判定数相同。抢断成功不超过对抗胜场，拦截不超过对方失败传球数。过人成功 `takeOnsWon` 按连续控球期间的近身超越独立计数，等于对手被过 `dribbledPast`。高球争抢先触球胜负 `aerialWon`、`aerialLost` 单列。覆盖字段 `takeOns`、`aerialDuels`、`tackles`、`interceptions`、`clearances`、`duels` 均为 `partial`。
+
+球员与球队共享 `shooting`。`shooting` 中的 `onTarget`、`offTarget`、`blocked`、`unresolved` 合计等于射门数。`woodwork` 单列，一脚射门最多记一次中框。防守方的 `blocks` 等于对手的 `blocked`。门将接住和拨出分别记为 `held`、`parried`，合计不超过对手射正数。`insideBox` 为禁区内射门数，覆盖为 `complete`。`multiDefender` 为射手遭至少两名对手干预的射门数，`goalLineBlocks` 为防守方在门线前一米内将球挡回场内的封堵次数。覆盖字段 `multiDefender`、`goalLineBlocks`、`shotsOnTarget`、`woodwork`、`blocks`、`saves` 均为 `partial`，请同时显示未判定数。
 
 球员 `spatial` 和球队 `shape` 按 `firstHalf`、`secondHalf` 分组，分别报告跑动、热图、带球及疲劳和球队宽度、纵深及防线高度。无样本时均值和峰速为空。球队和球员的 `passContext` 按出脚三区及两米内有对手分别统计全场尝试、成功和未决数。近身组与三区重叠，明细见 `movement.passes[].nearbyOpponent`。详见[统计口径](grf-manager-status.md#2026-12-22-跑动站位带球与传球环境)。
 
-球队和球员的 `passContext.crosses` 提供传中尝试、成功和未决数，传球明细 `cross` 标识单次传中。球队 `movement.shotAttempts` 含射手 ID、出脚采样、结果、中框及多人干预。结果 `Goal`、`Held`、`Parried` 计射正，另有 `Blocked`、`OffTarget` 和 `Unresolved`。可选 `phaseIndex` 指向本队 `movement.phases`，数组下标从零起，只在该场该队报告中有效。
+球队和球员的 `passContext.crosses` 提供传中尝试、成功和未决数，传球明细 `cross` 标识单次传中。球队 `movement.shotAttempts` 含射手报名下标、出脚采样、结果、中框及多人干预。结果 `Goal`、`Held`、`Parried` 计射正，另有 `Blocked`、`OffTarget` 和 `Unresolved`。可选 `phaseIndex` 指向本队 `movement.phases`，数组下标从零起，只在该场该队报告中有效。
 
 每个回合有 `start`、`finish`、`fromTurnover`、`shots`、`goal`、`counterAttack`。全队反击次数见 `movement.counterAttacks`。失权记录的 `opponentPhase` 指向对手回合，`shotsAgainst`、`goalAgainst`、`counterAttack` 直接给出该回合后果。详见[统计口径与样例](grf-manager-status.md#2026-12-22-射门明细传中球权回合与反击)。
 
-球队的 [movement](../backend/src/main/scala/services/matches/objects/apiTypes/BallMovement.scala) 提供传球和失权明细。所有球员均使用 `AthleteId`，坐标原点为中圈，主队向正 x 进攻。`xMeters`、`yMeters` 是场地米数，`matchMs` 为比赛时钟，`physicsTick` 为物理步。请与回放的 0–100 坐标分开使用。
+球队的 `movement` 提供传球和失权明细。坐标原点为中圈，主队向正 x 进攻。`xMeters`、`yMeters` 是场地米数，`matchMs` 为比赛时钟，`physicsTick` 为物理步。请与回放的 0–100 坐标分开使用。
 
 - `passes` 的 `start` 是出脚点，`finish` 是确认接管点。结果为成功 `Completed`、对手控制 `OpponentControl`、本人收回 `SelfRecovery`、出界 `Out`、越位 `Offside` 或未判定 `Unresolved`。仅成功时提供队友 `receiver`，后三种结果的 `finish` 为空。
 - `network` 以 `passer` 和 `receiver` 为有向球员对，`completed` 为成功次数。球员与球队 `passing` 增加 `forward`（净向前大于零）、`progressive`（净向前至少 10 米）、`finalThirdEntries` 和 `boxEntries`（从区外传入）。这些计数可以重叠。

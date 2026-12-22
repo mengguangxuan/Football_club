@@ -2,7 +2,7 @@
 
 ## 2026-12-22 Scala 与 GRF 的适配层
 
-[ManagerMatchEngine](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 按顺序准备请求、调用 GRF、校验回执并组织结果。请求、状态、事件、回放、快照和完整终场报告通过私有类型传递。旧 ManagerProtocol 和旧调用入口已删除。[模块索引与复测方法](grf-manager-status.md#scala-适配层)列出各文件职责。Python、C++、HTTP、数据库和版本号保持不变。
+[ManagerMatchEngine](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 按顺序准备请求、调用 GRF、校验回执并组织结果。请求、状态、事件、回放和快照通过私有类型传递。GRF 在 C++ 中验证统计，Scala 用单一 `MatchReport` 保存结构版本 9 的报告。旧 ManagerProtocol 和旧调用入口已删除。[模块索引与复测方法](grf-manager-status.md#scala-适配层)列出各文件职责。
 
 ## 2026-12-22 报名、出场与赛后结算
 

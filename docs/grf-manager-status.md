@@ -1,6 +1,6 @@
 # GRF 经理模式实施记录
 
-2026-12-22　[P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发) 已接入首批统计。经理协议 12，快照格式 10，报告结构 8，统计规则 11。未决传球、射门、对抗、拦截、解围、球权和累计统计随引擎保存。旧快照请用原程序与原构建续跑，旧报告请用原版本查询。新版拒绝旧报告，不补零。
+2026-12-22　[P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发) 已接入首批统计。经理协议 12，快照格式 10，报告结构 9，统计规则 11。未决传球、射门、对抗、拦截、解围、球权和累计统计随引擎保存。旧快照请用原程序与原构建续跑，旧报告请用原版本查询。新版拒绝旧报告，不补零。
 
 - C++ 从已确认判罚统计犯规、黄牌、直接红牌和越位，从实际离场状态统计罚下。两黄罚下记两黄、零直接红、一次罚下。角球按判给球队计数，开出与否不影响计数。
 - [传控规则](https://github.com/mengguangxuan/football/blob/a4f83c3fa156e17d21f7beb6d019f958fcd374cf/third_party/gfootball_engine/src/manager_possession.hpp)按报名身份跟踪，同一物理步同一人只计一次触球。传出后由另一名队友控制计成功，对手控制、本人重新控制、明确出界或同队接球越位计失败，中断时证据不足则保留未判定。接球队员在关联有效时射门，给传球人记关键传球，该射手直接进球再记助攻。运动战控制权易手记失权，射门后直接交给对手和死球重置除外。多人连续干预的归属仍需校准，传控类均标为 `partial`。
@@ -8,7 +8,7 @@
 
 ### 2026-12-22 射门明细、传中、球权回合与反击
 
-规则 11 接入精简版 P1、P2。[射门跟踪](https://github.com/mengguangxuan/football/blob/a4f83c3fa156e17d21f7beb6d019f958fcd374cf/third_party/gfootball_engine/src/manager_shots.hpp)在同一次结算中生成结果和汇总。[回合和传中规则](https://github.com/mengguangxuan/football/blob/a4f83c3fa156e17d21f7beb6d019f958fcd374cf/third_party/gfootball_engine/src/manager_movement.hpp)使用引擎物理步和球位，无需开启回放。Python 只传输，Scala 映射报名身份并交叉核对。
+规则 11 接入精简版 P1、P2。[射门跟踪](https://github.com/mengguangxuan/football/blob/a4f83c3fa156e17d21f7beb6d019f958fcd374cf/third_party/gfootball_engine/src/manager_shots.hpp)在同一次结算中生成结果和汇总。[回合和传中规则](https://github.com/mengguangxuan/football/blob/a4f83c3fa156e17d21f7beb6d019f958fcd374cf/third_party/gfootball_engine/src/manager_movement.hpp)使用引擎物理步和球位，无需开启回放。Python 只传输，Scala 保存开场报名映射。
 
 - 射门记录射手、出脚坐标、比赛时钟、物理步、结果、中框、多人干预和本方回合下标。直接进球、接住、拨出合计为射正。被封堵、偏出、未判定各自单列。所有已记录起脚都有位置，结果仍为部分覆盖。同一步越位等中断可产生没有回合下标的未判定射门，不强行归到上一回合。
 - 传中按出脚瞬间的既有球路判定。出脚在进攻三区，距中轴至少 20.15 米，未来两秒内出界前预计进入对方禁区且向中轴收进至少 5 米。地面和高球都可入选。采用原传球结果统计成功和未决，截断或越位仍保留尝试。此定义不能判断传球人意图。
@@ -109,7 +109,7 @@
 
 ## 当前入口
 
-后端新开的详赛统一使用 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](https://github.com/mengguangxuan/football/blob/a4f83c3fa156e17d21f7beb6d019f958fcd374cf/third_party/gfootball_engine/src/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。原 GRF 仓库保持在 `3d9e754720a95621bba6475c4d3b0d56fe919014`，修改通过构建脚本应用到独立副本。
+后端新开的详赛统一使用 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](https://github.com/mengguangxuan/football/blob/a4f83c3fa156e17d21f7beb6d019f958fcd374cf/third_party/gfootball_engine/src/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。引擎构建使用主仓库锁定的 Fork 提交。
 
 详赛现统一使用扁平的 DetailedMatch。旧格式请用原版本读取。前端尚未适配窗口确认。完整请求顺序见 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)。
 
@@ -126,23 +126,20 @@
 
 ## Scala 适配层
 
-2026-12-22　[AdvanceMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala) 在现有事务中读写续跑状态、坐标和报告。[ManagerMatchEngine](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 只组织一次推进。协议类型在 `utils/grf/protocol`，球队和球员的射门合计由 `GrfReportMapper` 核对。
+2026-12-22　[AdvanceMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala) 在现有事务中读写续跑状态、坐标和报告。[ManagerMatchEngine](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 只组织一次推进。协议类型在 `utils/grf/protocol`，正式报告只有一个 Scala 类型 [MatchReport](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala)。[C++ ReportCheck](https://github.com/mengguangxuan/football/blob/2b037677a3312f074143674f315ee6970472ba70/third_party/gfootball_engine/src/manager_report_check.hpp) 在导出前核对出场区间、事件、双方汇总、传球和失权、射门和回合、跑动和热图。判罚、传球网络、分区统计和失权后果直接由确认记录生成。校验失败时中止推进，保留上次提交。
 
 | 文件 | 职责 |
 | --- | --- |
-| [protocol](../backend/src/main/scala/services/matches/utils/grf/protocol) | 定义请求、响应、快照、事件和报告。GrfContinuation 编解码数据库中的游标与原生快照。事件仍使用七元数组 |
+| [protocol](../backend/src/main/scala/services/matches/utils/grf/protocol) | 定义请求、响应、快照和事件。原生报告随响应以 JsonObject 传递。GrfContinuation 编解码数据库中的游标与原生快照。事件仍使用七元数组 |
 | [GrfRequestBuilder](../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala) | 按开场名单绑定报名下标和能力，转换阵型、角色及调整差异 |
 | [GrfClient](../backend/src/main/scala/services/matches/utils/grf/GrfClient.scala) | 对请求编码，调用 Python，处理 45 秒超时与临时文件，解码响应 |
 | [GrfStateValidator](../backend/src/main/scala/services/matches/utils/grf/GrfStateValidator.scala) | 检查输入、阶段、时钟、窗口、事件顺序、构建和快照指纹一致性 |
 | [GrfEventMapper](../backend/src/main/scala/services/matches/utils/grf/GrfEventMapper.scala) | 核对换人，将引擎事件投影到公开比赛时间线 |
 | [GrfStateMapper](../backend/src/main/scala/services/matches/utils/grf/GrfStateMapper.scala) | 校验球员出场、阵容和比分，应用已确认的状态 |
 | [GrfPlaybackMapper](../backend/src/main/scala/services/matches/utils/grf/GrfPlaybackMapper.scala) | 校验采样时序并转换坐标和球员身份 |
-| [GrfSpatialValidator](../backend/src/main/scala/services/matches/utils/grf/GrfSpatialValidator.scala) | 核对运动战采样时间及球员、球队分区和近身传球与明细的一致性 |
-| [GrfAttackValidator](../backend/src/main/scala/services/matches/utils/grf/GrfAttackValidator.scala) | 核对射门事件、球员汇总、回合边界及失权后果 |
-| [GrfMovementMapper](../backend/src/main/scala/services/matches/utils/grf/GrfMovementMapper.scala) | 核对球员出场区间、传球连线和失权明细，将两队报名编号转换为球员 ID |
-| [GrfReportMapper](../backend/src/main/scala/services/matches/utils/grf/GrfReportMapper.scala) | 核对全场事件、球员和球队行及覆盖情况，生成 MatchReport |
+| [GrfReportMapper](../backend/src/main/scala/services/matches/utils/grf/GrfReportMapper.scala) | 核对版本、比分和事件流，附上固定报名表，以 JsonObject 保存 GRF 统计正文 |
 
-新增字段时先修改对应的协议类型与编解码，再改负责该信息的转换模块。Python 依赖字段是否存在来判断操作，未提供的窗口、快照、阵型或指令必须省略。见 [GrfWireTest](../backend/src/test/scala/services/matches/GrfWireTest.scala)。
+统计正文扩展无需增加 Scala 类型。变更操作协议时先修改对应的协议类型与编解码，再改负责该信息的转换模块。Python 依赖字段是否存在来判断操作，未提供的窗口、快照、阵型或指令必须省略。见 [GrfWireTest](../backend/src/test/scala/services/matches/GrfWireTest.scala)。
 
 ## 引擎版本管理
 
@@ -175,7 +172,7 @@ py="$HOME/touchline-grf-statistics/venv/bin/python"
 "$py" -B -m unittest -fv test_grf_manager test_grf_match
 ```
 
-构建先运行 [C++ 规则测试](https://github.com/mengguangxuan/football/blob/a4f83c3fa156e17d21f7beb6d019f958fcd374cf/third_party/gfootball_engine/src/tests/rules.cpp)。2026-12-22 复测通过 C++ 规则测试和 29 项 Python 测试，其中经理模式 25 项、旧事实处理 4 项。对照组覆盖重启和中场后的跨进程续跑、连续模拟、不同采样频率、统计与回放开关。此轮 WSL 构建标识为 `e2883046b90880329b78ebd0ad0f0e9b97e07c4328bfc08d45055ef087b8dcc5`，会随工具链或源文件改变。
+构建先运行 [C++ 规则测试](https://github.com/mengguangxuan/football/blob/2b037677a3312f074143674f315ee6970472ba70/third_party/gfootball_engine/src/tests/rules.cpp)。2026-12-22 复测通过 C++ 规则测试和 29 项 Python 测试，其中经理模式 25 项、旧事实处理 4 项。对照组覆盖重启和中场后的跨进程续跑、连续模拟、不同采样频率、统计与回放开关。此轮 WSL 构建标识为 `adb4e5ec66ec2860fd49b6b64930ec9e2cdcbb2464d227b9302997a7d7edb23b`，会随工具链或源文件改变。
 
 回到 Windows 的 `backend/`，将用户名换成本机 WSL 用户。各项测试可独立运行。未安装 sbt 命令时可用[交接文档](handoff.md)中的启动器替换。
 

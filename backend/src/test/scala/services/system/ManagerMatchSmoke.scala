@@ -118,14 +118,12 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO(assert(withoutReplay == full))
       report <- send[GetMatchReportMessage, MatchReport]("getmatchreport", GetMatchReportMessage(world, fixture))
       _ <- IO {
-        assert(report.players.size == 23 && report.players.forall(p => p.recordedShots >= 0))
-        assert(report.players.find(_.athleteId == substitute).exists(_.playedMs == 2700000))
-        assert(report.players.find(_.athleteId == homeRoster(10).id).exists(_.playedMs == 2700000))
+        val playedMs = MatchReportSmoke.durations(report)
+        assert(playedMs.size == 23 && playedMs(substitute) == 2700000 && playedMs(homeRoster(10).id) == 2700000)
         assert(full.events.map(_.clock.sequence) == (1 to full.events.size).toVector)
         assert(report.score == full.score)
-        assert(report.teams.map(_.shots).sum == report.players.map(_.recordedShots).sum)
         assert(report.halfTime == half.score)
-        println(s"Native report without replay: ${full.score}, ${report.players.size} appearances")
+        println(s"Native report without replay: ${full.score}, ${playedMs.size} appearances")
       }
       _ <- sql("DELETE FROM football_match_reports")
       _ <- reject("getmatchreport", GetMatchReportMessage(world, fixture), 409)

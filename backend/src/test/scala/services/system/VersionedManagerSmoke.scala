@@ -149,14 +149,14 @@ object VersionedManagerSmoke extends IOApp.Simple:
         assert(players.find(_.athleteId == substitute).exists(p => p.enteredMs.contains(2700000) && p.durationAt(5400000).contains(2700000)))
         assert(players.find(_.athleteId == homeRoster(10).id).exists(_.leftMs.contains(2700000)))
         assert(players.find(_.athleteId == awayBench).exists(_.enteredMs.isEmpty))
-        assert(full.appearances.size == 24 && report.players.size == 24)
+        assert(full.appearances.size == 24 && MatchReportSmoke.durations(report).size == 24)
         assert(report.score == full.score && report.revision == current.revision)
         assert(standings.count(_.played == 38) == 2)
         now.foreach { player =>
           val cost = if player.id == awayBench then 0 else if player.id == substitute || player.id == extra.id then 7 else 12
           assert(player.condition.fitness == registered.find(_.id == player.id).get.condition.fitness - cost)
         }
-        println(s"Versioned GRF verified: ${full.score}, ${report.players.size} appearances, rollback and retry")
+        println(s"Versioned GRF verified: ${full.score}, ${MatchReportSmoke.durations(report).size} appearances, rollback and retry")
       }
       _ <- ok(TransferAthleteMessage(write(saved, "after"), actor, substitute, away))
     yield ()
