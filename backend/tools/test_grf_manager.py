@@ -239,6 +239,31 @@ class ManagerTest(unittest.TestCase):
                     for key in ("squadIndex", "entered", "left", "playedMs", "fitness", "dismissed", "cards"):
                         self.assertEqual(p[key], q[key])
 
+    def test_shot_outcomes(self):
+        for seed, side, key in [(11, 1, "woodwork"), (13, 0, "blocks")]:
+            with self.subTest(seed=seed):
+                native = self.game(fixture(seed))._env
+                half = native.advance_manager(5400000, False)
+                native.resume_manager(half["windowId"], [])
+                native.advance_manager(5400000, False)
+                teams = native.manager_report()["teams"]
+                self.assertEqual(teams[side]["shooting"][key], 1)
+                if key == "blocks":
+                    self.assertEqual(teams[1]["shooting"]["blocked"], 1)
+
+        # Pause on the release tick of each shot, before its outcome is known.
+        def in_flight(count, tick):
+            def check(state):
+                self.assertEqual(state["physicsTick"], tick)
+                self.assertEqual(state["teams"][1]["shots"], count)
+            return check
+
+        report = self.replay_checkpoints(fixture(17), {
+            2301300: in_flight(1, 12985), 4413420: in_flight(2, 25159), 5037660: in_flight(3, 28627)})
+        home, away = report["teams"]
+        self.assertEqual((home["shooting"]["held"], home["shooting"]["parried"]), (1, 1))
+        self.assertEqual(away["shooting"]["onTarget"], 2)
+
     def test_referee_report(self):
         metrics = {"Foul": "foulsCommitted", "Yellow": "yellowCards",
                    "Red": "straightReds", "Offside": "offsides"}
@@ -249,7 +274,7 @@ class ManagerTest(unittest.TestCase):
                 final = worker.advance(dict(start=start, targetMs=5400000, snapshot=half["snapshot"],
                                             windowId=half["status"]["windowId"], changes=[]), self.path)
                 report = final["report"]
-                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (2, 4))
+                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (3, 5))
                 events = half["events"] + final["events"]
                 self.assertEqual(report["events"], events)
                 self.assertTrue(expected.issubset({e[0] for e in events}))
@@ -258,14 +283,27 @@ class ManagerTest(unittest.TestCase):
                 self.assertGreater(report["openPlayMs"], 0)
                 self.assertEqual(report["openPlayMs"], report["contestedMs"] +
                                  sum(t["controlledMs"] for t in report["teams"]))
-                self.assertEqual(report["coverage"]["passes"], "partial")
+                for key in ("passes", "shotsOnTarget", "saves", "blocks", "woodwork"):
+                    self.assertEqual(report["coverage"][key], "partial")
                 if seed == 7:
                     home, away = report["teams"]
+                    self.assertEqual(away["shooting"]["onTarget"], 3)
+                    self.assertEqual(home["shooting"]["parried"], 1)
                     self.assertGreater(home["passing"]["unresolved"], 0)
                     self.assertGreater(away["passing"]["assists"], 0)
                     self.assertGreater(away["openPlayTurnovers"], 0)
                 for side, team in enumerate(report["teams"]):
                     players = [p for p in report["players"] if p["side"] == side]
+                    shooting = team["shooting"]
+                    opponent = report["teams"][1 - side]["shooting"]
+                    self.assertEqual(shooting["blocks"], opponent["blocked"])
+                    self.assertLessEqual(shooting["held"] + shooting["parried"], opponent["onTarget"])
+                    for key in shooting:
+                        self.assertEqual(shooting[key], sum(p["shooting"][key] for p in players))
+                    for p in players:
+                        self.assertEqual(p["shots"], sum(p["shooting"][key] for key in
+                                         ("onTarget", "offTarget", "blocked", "unresolved")))
+                        self.assertLessEqual(p["shooting"]["woodwork"], p["shots"])
                     passes = team["passing"]
                     self.assertGreater(passes["attempts"], 0)
                     self.assertGreater(passes["completed"], 0)

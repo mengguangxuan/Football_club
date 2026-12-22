@@ -290,7 +290,7 @@ diff --git a/third_party/gfootball_engine/src/onthepitch/match.hpp b/third_party
 index 81d0893..9789fef 100755
 --- a/third_party/gfootball_engine/src/onthepitch/match.hpp
 +++ b/third_party/gfootball_engine/src/onthepitch/match.hpp
-@@ -63,4 +63,16 @@ class Match {
+@@ -63,4 +63,17 @@ class Match {
 
      void Exit();
 +    int physicsTick = 0, frameTicks = 0;
@@ -298,6 +298,7 @@ index 81d0893..9789fef 100755
 +    int halfScore[2] = {};
 +    manager::Totals totals[2];
 +    manager::Possession possession;
++    manager::ShotTracker shots;
 +    std::vector<manager::Event> timeline;
 +    int delivered = 0;
 +    void ManagerBoundary(bool stopAtRestart);
@@ -518,13 +519,26 @@ index a954fac..4a50a28 100755
 +      GetContext().colorCoords, kit, match->GetAnimCollection(), formation.lazy);
  }
 
-@@ -270,4 +266,7 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
+@@ -270,4 +266,20 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
    player->SetLastTouchTime_ms(match->GetActualTime_ms());
    player->SetLastTouchType(touchType);
    match->SetLastTouchTeamID(GetID(), touchType);
 +  if (kind && GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats &&
-+      match->IsInPlay() && !match->IsGoalScored())
-+    match->possession.contact(manager::Possession::id(GetID(), player->squadIndex), kind, match->physicsTick);
++      match->IsInPlay() && !match->IsGoalScored()) {
++    int actor = manager::Possession::id(GetID(), player->squadIndex);
++    match->possession.contact(actor, kind, match->physicsTick);
++    if (!strcmp(kind, "Pass")) match->shots.finish(false);
++    else if (match->shots.shooter >= 0 && strcmp(kind, "Shot")) {
++      using Shot = manager::ShotTracker;
++      auto action = Shot::Uncertain;
++      if (player->GetFormationEntry().role == e_PlayerRole_GK) {
++        if (match->GetBallRetainer() == player) action = Shot::Hold;
++        else if (player->GetCurrentFunctionType() == e_FunctionType_Deflect)
++          action = Shot::Parry;
++      } else if (touchType == e_TouchType_Accidental) action = Shot::Block;
++      match->shots.intervene(actor, action);
++    }
++  }
  }
 @@ -278,4 +277,5 @@ void Team::ResetSituation(const Vector3 &focusPos) {
 
@@ -608,3 +622,44 @@ diff --git a/third_party/gfootball_engine/src/onthepitch/AIsupport/mentalimage.c
 +    ballPredictions_mirrored = match->isBallMirrored();
    for (auto& b : ballPredictions) {
      if (state->getConfig()->reverse_team_processing &&
+diff --git a/third_party/gfootball_engine/src/onthepitch/ball.cpp b/third_party/gfootball_engine/src/onthepitch/ball.cpp
+--- a/third_party/gfootball_engine/src/onthepitch/ball.cpp
++++ b/third_party/gfootball_engine/src/onthepitch/ball.cpp
+@@ -159,4 +159,5 @@
+
+   bool firstTime = true;
++  bool woodwork = false;
+   bool use_cache = false;
+
+@@ -250,6 +251,4 @@
+     if (firstTime && woodwork_enabled) {
+       DO_VALIDATION;
+-
+-      bool woodwork = false;
+
+
+@@ -552,5 +551,7 @@
+   }
+
+-  return BallSpatialInfo(newMomentum, newRotation_ms);
++  BallSpatialInfo result(newMomentum, newRotation_ms);
++  result.woodwork = woodwork;
++  return result;
+ }
+
+@@ -573,4 +574,6 @@
+   DO_VALIDATION;
+   BallSpatialInfo spatialInfo = CalculatePrediction();
++  if (spatialInfo.woodwork && match->shots.shooter >= 0)
++    match->shots.hitFrame((positionBuffer.coords[0] > 0) != match->isBallMirrored() ? 0 : 1);
+   momentum = spatialInfo.momentum;
+   rotation_ms = spatialInfo.rotation_ms;
+diff --git a/third_party/gfootball_engine/src/onthepitch/ball.hpp b/third_party/gfootball_engine/src/onthepitch/ball.hpp
+--- a/third_party/gfootball_engine/src/onthepitch/ball.hpp
++++ b/third_party/gfootball_engine/src/onthepitch/ball.hpp
+@@ -35,4 +35,5 @@
+     this->rotation_ms = rotation_ms;
+   }
++  bool woodwork = false;
+   Vector3 momentum;
+   Quaternion rotation_ms;

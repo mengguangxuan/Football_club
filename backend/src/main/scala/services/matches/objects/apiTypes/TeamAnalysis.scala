@@ -12,6 +12,7 @@ final case class TeamAnalysis(
   attribution: StatCoverage,
   discipline: Discipline,
   cornersAwarded: Int,
+  shooting: Shooting,
   passing: Passing,
   controlledMs: Int,
   openPlayTurnovers: Int

@@ -1,7 +1,7 @@
 package services.matches.utils.grf
 
 import services.matches.objects.MatchResult
-import services.matches.objects.apiTypes.{Discipline, MatchPlayerAnalysis, MatchReport, Passing, StatCoverage, TeamAnalysis}
+import services.matches.objects.apiTypes.{Discipline, MatchPlayerAnalysis, MatchReport, Passing, Shooting, StatCoverage, TeamAnalysis}
 import services.matches.utils.grf.protocol.*
 import services.matches.utils.grf.GrfRequestBuilder.Prepared
 import services.matches.utils.grf.GrfStateValidator.validateEvents
@@ -52,11 +52,12 @@ private[matches] object GrfReportMapper:
       require(p.goals.contains(row.goals) && p.shots.contains(row.shots))
       require(row.goals == scoredBy.getOrElse((i, p.squadIndex), 0))
       require(row.shots == shotsByPlayer.getOrElse((i, p.squadIndex), 0))
+      require(row.shooting.attempts == row.shots, "Shot outcomes disagree with events")
       val discipline = row.discipline
       verifyDiscipline(discipline, byPlayer.getOrElse((i, p.squadIndex), Vector.empty), if p.dismissed then 1 else 0)
       val passing = row.passing
       MatchPlayerAnalysis(squads(i)(p.squadIndex), teams(i), p.playedMs, row.goals, row.shots,
-        discipline, passing)
+        discipline, row.shooting, passing)
     }
 
   private def teamRows(report: GrfReport, status: GrfResponse.Status, prepared: Prepared,
@@ -79,7 +80,11 @@ private[matches] object GrfReportMapper:
       val corners = row.cornersAwarded
       require(corners == all.count(e => e.side == i && e.kind == EventKind.CornerAwarded))
       val passing = row.passing
-      val players = analysis.filter(_.teamId == team).map(_.passing)
+      val members = analysis.filter(_.teamId == team)
+      val opponent = report.teams(1 - i).shooting
+      require(row.shooting == Shooting.sum(members.map(_.shooting)))
+      require(row.shooting.blocks == opponent.blocked && row.shooting.saves <= opponent.onTarget)
+      val players = members.map(_.passing)
       def sum(field: Passing => Int) = players.map(field).sum
       require(passing == Passing(sum(_.touches), sum(_.attempts), sum(_.completed), sum(_.failed),
         sum(_.unresolved), sum(_.keyPasses), sum(_.assists)))
@@ -88,7 +93,7 @@ private[matches] object GrfReportMapper:
       val losses = row.openPlayTurnovers
       require(controlled >= 0 && losses >= 0)
       TeamAnalysis(team, side.shots, side.ownGoalsFor, side.uncreditedGoals, attribution, discipline,
-        corners, passing, controlled, losses)
+        corners, row.shooting, passing, controlled, losses)
     }
 
   private[matches] def verifyDiscipline(row: Discipline, events: Vector[GrfEvent], dismissed: Int): Unit =

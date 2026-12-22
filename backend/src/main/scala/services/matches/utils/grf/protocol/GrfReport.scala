@@ -2,7 +2,7 @@ package services.matches.utils.grf.protocol
 
 import io.circe.Decoder
 import io.circe.generic.semiauto.deriveDecoder
-import services.matches.objects.apiTypes.{Discipline, Passing, StatCoverage}
+import services.matches.objects.apiTypes.{Discipline, Passing, Shooting, StatCoverage}
 
 private[matches] final case class GrfReport(
   schemaVersion: Int, rulesVersion: Int, score: Vector[Int], halfTime: Vector[Int],
@@ -12,12 +12,12 @@ private[matches] final case class GrfReport(
 
 private[matches] object GrfReport:
   final case class Player(side: Int, squadIndex: Int, playedMs: Int, goals: Int, shots: Int,
-      discipline: Discipline, passing: Passing)
+      discipline: Discipline, shooting: Shooting, passing: Passing)
   object Player:
     given Decoder[Player] = deriveDecoder
 
   final case class Team(side: Int, shots: Int, ownGoalsFor: Int, uncreditedGoals: Int,
-      attribution: StatCoverage, discipline: Discipline, cornersAwarded: Int, passing: Passing,
+      attribution: StatCoverage, discipline: Discipline, cornersAwarded: Int, shooting: Shooting, passing: Passing,
       controlledMs: Int, openPlayTurnovers: Int)
   object Team:
     given Decoder[Team] = deriveDecoder

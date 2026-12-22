@@ -12,7 +12,7 @@ import services.matches.utils.grf.GrfStateValidator.*
 import services.matches.utils.grf.GrfPlaybackMapper.playback
 import services.matches.utils.grf.GrfReportMapper
 import services.matches.utils.LineupRules
-import services.matches.objects.apiTypes.{Discipline, Passing}
+import services.matches.objects.apiTypes.{Discipline, Passing, Shooting}
 import services.system.SmokeData.*
 
 object ManagerProtocolTest:
@@ -95,6 +95,11 @@ object ManagerProtocolTest:
     assert(decode[Event]("""["HalfTime",-1,-1,-1,2700000,123,0]""").contains(event))
     val goal = Event(EventKind.Goal, 0, -1, -1, 100, 2, 0)
     validateEvents(Vector(goal), half, 0, 0, 0)
+    val shooting = Shooting(2, 1, 1, 1, 2, 1, 1, 0)
+    assert(shooting.asJson.as[Shooting].contains(shooting))
+    assert(shooting.copy(held = -1).asJson.as[Shooting].isLeft)
+    assert(shooting.copy(woodwork = 6).asJson.as[Shooting].isLeft)
+    assert(Shooting.sum(Vector(shooting, shooting)).attempts == 10)
     val passing = Passing(12, 9, 5, 3, 1, 2, 1)
     assert(passing.asJson.as[Passing].contains(passing))
     assert(passing.copy(attempts = 8).asJson.as[Passing].isLeft)
@@ -119,7 +124,7 @@ object ManagerProtocolTest:
     assert(restartKind(0).isEmpty && restartKind(-1).isEmpty)
     assert(Try(validate(half.copy(restart = 7), before, Vector(event), 5400000, 0, 0)).isFailure)
     assert(Try(validate(half.copy(restart = -1), before, Vector(event), 5400000, 0, 0)).isFailure)
-    assert(Try(validate(half.copy(protocol = 4), before, Vector(event), 5400000, 0, 0)).isFailure)
+    assert(Try(validate(half.copy(protocol = 5), before, Vector(event), 5400000, 0, 0)).isFailure)
     assert(Try(validate(half, before, Vector.empty, 5400000, 0, 0)).isFailure)
     assert(Try(validate(half.copy(windowId = 0), before, Vector(event), 5400000, 0, 0)).isFailure)
     assert(Try(validate(half, before, Vector(event), 1000, 0, 0)).isFailure)

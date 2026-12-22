@@ -11,8 +11,8 @@ from gfootball.env import config, football_env_core
 from gfootball_engine import e_PlayerRole, e_Team
 
 LEVEL = "gfootball.scenarios.manager_match"
-VERSION = 3
-PROTOCOL = 5
+VERSION = 4
+PROTOCOL = 6
 BUILD = Path(gfootball_engine.__file__).with_name("manager-build-id").read_text().strip()
 
 
