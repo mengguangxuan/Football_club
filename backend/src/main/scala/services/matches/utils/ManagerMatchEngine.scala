@@ -65,17 +65,16 @@ private[matches] object ManagerMatchEngine:
         Continuation(status.physicsTick, eventEnd, json).asJson.noSpaces
       }
       val plans = current.map(previous => applied.find(_.teamId == previous.teamId).getOrElse(previous))
-      val players = confirmedPlayers(fixture.id, detail, response, squads, plans)
+      val players = confirmedPlayers(detail, response, squads, plans)
       val dismissed = players.filter(_.status == LineupStatus.Dismissed).map(_.athleteId).toSet
       val newlyDismissed = dismissed -- detail.dismissed
       val waiting = if finished || confirm.isDefined then Vector.empty else detail.pending.filter { p =>
-        !LineupRules.players(p.lineup).exists(dismissed) && !players.exists(a =>
-          a.teamId == p.teamId && newlyDismissed(a.athleteId))
+        !p.lineup.athleteIds.exists(dismissed) && !squads(teams.indexOf(p.teamId)).exists(newlyDismissed)
       }
       val facts = timeline(response.events, detail, squads, current, applied)
       val result = detail.copy(clock = MatchClock(status.matchTimeMs, detail.events.size + facts.size),
         phase = status.phase, score = MatchResult(status.score.head, status.score.last),
-        players = players, windowId = Option.when(status.windowId > 0)(status.windowId),
+        playerStates = players, windowId = Option.when(status.windowId > 0)(status.windowId),
         pending = waiting, restart = restartKind(status.restart),
         events = detail.events ++ facts)
       teams.zip(status.teams).foreach { (team, side) =>
@@ -89,8 +88,8 @@ private[matches] object ManagerMatchEngine:
       CareerError.InvalidState("GRF 未确认本次推进，比赛进度已保留。")
     })
 
-  private def confirmedPlayers(matchId: MatchId, detail: DetailedMatch, response: Response,
-      squads: Vector[Vector[AthleteId]], plans: Vector[MatchPlan]): Vector[Player] =
+  private def confirmedPlayers(detail: DetailedMatch, response: Response,
+      squads: Vector[Vector[AthleteId]], plans: Vector[MatchPlan]): Vector[PlayerState] =
     val status = response.status
     val teams = plans.map(_.teamId)
     val finished = status.phase == ManagerPhase.FullTime
@@ -123,8 +122,10 @@ private[matches] object ManagerMatchEngine:
         val state = if slot >= 0 then LineupStatus.OnField(plan.tactic.formation.slots(slot).id)
           else if p.dismissed then LineupStatus.Dismissed
           else if entered then LineupStatus.Withdrawn else LineupStatus.Substitute
-        Player(matchId, teams(i), ids(p.squadIndex), p.squadIndex < 11, p.playedMs, state,
-          Option.when(entered)(p.entered), Option.when(p.left >= 0)(p.left), Some(p.fitness), Some(p.cards))
+        require(p.squadIndex >= 11 || p.entered == 0, "Missing starter confirmation")
+        require(!p.dismissed || p.left >= 0)
+        PlayerState(ids(p.squadIndex), state, Option.when(entered)(p.entered),
+          Option.when(p.left >= 0)(p.left), p.fitness, p.cards)
       }
     }
 

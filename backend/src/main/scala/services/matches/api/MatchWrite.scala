@@ -53,7 +53,7 @@ private[matches] object MatchWrite:
       EitherT(GetRegisteredSquadMessage(at, team, at.instant).plan(c))
 
     def matchSquad(team: TeamId, detail: DetailedMatch): Check[SquadAt] =
-      val registered = detail.players.iterator.filter(_.teamId == team).map(_.athleteId).toSet
+      val registered = detail.openingPlans.find(_.teamId == team).toVector.flatMap(_.lineup.athleteIds).toSet
       EitherT(GetRegisteredCoachMessage(at, team, at.instant).plan(c)).map(SquadAt(_, registered, registered))
 
     def athletes(ids: Set[AthleteId]): Check[Vector[Athlete]] = EitherT(GetAthletesMessage(at, ids).plan(c))

@@ -16,12 +16,13 @@ object ManagerProtocolTest:
     assert(roster(plan) == homeRoster.map(_.id))
     assert(LineupRules.managerFormation(plan).isRight)
     assert(LineupRules.managerFormation(plan.copy(lineup = a.lineup.copy(starters = a.lineup.starters.tail))).isLeft)
-    val player = Player(fixture, home, substitute, false, 1234, LineupStatus.Dismissed,
-      Some(10001), Some(11235), Some(0.8), Some(2))
-    assert(player.playedSeconds == 1 && player.asJson.as[Player].contains(player))
-    assert(!player.asJson.asObject.get.contains("playedSeconds"))
-    val zero = player.copy(playedMs = 0, leftMs = player.enteredMs)
-    assert(zero.asJson.as[Player].exists(p => p.enteredMs.isDefined && p.playedMs == 0))
+    val player = PlayerState(substitute, LineupStatus.Dismissed, Some(10001), Some(11235), 0.8, 2)
+    assert(player.durationAt(12000).contains(1234) && player.asJson.as[PlayerState].contains(player))
+    assert(player.asJson.asObject.get.keys.toSet == Set("athleteId", "status", "enteredMs", "leftMs", "fitness", "cards"))
+    val zero = player.copy(leftMs = player.enteredMs)
+    assert(zero.durationAt(12000).contains(0))
+    assert(player.copy(leftMs = Some(1)).asJson.as[PlayerState].isLeft)
+    assert(player.copy(status = LineupStatus.Substitute).asJson.as[PlayerState].isLeft)
     val changed = plan.copy(tactic = tactic.copy(version = 2, instructions = TeamInstructions(.85, .34)))
     assert(change(0, roster(plan), plan, plan.copy(lineup = a.lineup)).isEmpty)
     val delta = change(0, roster(plan), plan, changed).get.hcursor
@@ -35,24 +36,31 @@ object ManagerProtocolTest:
     val moved = changed.copy(tactic = changed.tactic.copy(formation = Formation(slots.updated(1, slots(1).copy(point = PitchPoint(21, 33))))))
     assert(change(0, roster(plan), plan, moved).get.hcursor.keys.get.toSet == Set("side", "slots", "formation", "tactics"))
     assert(Try(verifyInstructions(TeamInstructions.default, changed.tactic.instructions)).isFailure)
-    val before = DetailedMatch(MatchClock(0, 0), ManagerPhase.PreMatch, MatchResult(0, 0), Vector(plan),
-      homeRoster, Vector(player, zero.copy(athleteId = homeRoster.head.id, status = LineupStatus.Withdrawn)), Vector.empty)
-    assert(before.substitutions(home) == 2 && before.substitutions(away) == 0)
-    assert(!before.asJson.asObject.get.keys.exists(_.startsWith("substitutions")))
-    assert(before.dismissed == Set(substitute) && before.appearances.size == 2)
-    assert(decode[DetailedMatch](before.asJson.noSpaces).contains(before))
-    assert(!plan.asJson.asObject.get.contains("effectiveAt"))
-    assert(before.asJson.mapObject(_.add("plans", Vector(plan).asJson)).as[DetailedMatch].isLeft)
     val fixtureData = Match(fixture, season, home, away, kickoff, MatchState.Scheduled)
-    val opening = LineupRules.start(fixtureData, Vector(plan), homeRoster).state.asInstanceOf[MatchState.Playing].detail
-    val playing = opening.copy(phase = ManagerPhase.FirstHalf)
+    val before = LineupRules.start(fixtureData, Vector(plan), homeRoster).state.asInstanceOf[MatchState.Playing].detail
+    val starters = plan.lineup.starters.map(p =>
+      PlayerState(p.athleteId, LineupStatus.OnField(p.slotId), Some(0), None, 0.9, 0))
+    val unused = PlayerState(substitute, LineupStatus.Substitute, None, None, 1, 0)
+    val playing = before.copy(clock = MatchClock(12000, 0), phase = ManagerPhase.FirstHalf, playerStates = starters :+ unused)
+    val observed = playing.copy(playerStates = starters.updated(0,
+      starters.head.copy(status = LineupStatus.Withdrawn, leftMs = player.enteredMs)) :+ player)
+    assert(observed.substitutions(home) == 1 && observed.substitutions(away) == 0)
+    assert(!observed.asJson.asObject.get.keys.exists(_.startsWith("substitutions")))
+    assert(observed.dismissed == Set(substitute) && observed.appearances.size == 12)
+    assert(decode[DetailedMatch](observed.asJson.noSpaces).contains(observed))
+    assert(playing.copy(playerStates = starters).asJson.as[DetailedMatch].isLeft)
+    assert(playing.copy(playerStates = starters :+ starters.head).asJson.as[DetailedMatch].isLeft)
+    assert(observed.copy(clock = MatchClock(11000, 0)).asJson.as[DetailedMatch].isLeft)
+    assert(!plan.asJson.asObject.get.contains("effectiveAt"))
+    for legacy <- List("plans", "players") do
+      assert(before.asJson.mapObject(_.add(legacy, Vector(plan).asJson)).as[DetailedMatch].isLeft)
     val registered = homeRoster.map(_.id).toSet
     val rosterAt = services.squad.objects.apiTypes.SquadAt(None, registered, registered)
     val reordered = LineupRules.change(fixtureData, playing, plan, tactic, a.lineup, rosterAt).toOption.get
     assert(reordered.state == MatchState.Playing(playing))
     val ten = a.lineup.copy(starters = a.lineup.starters.dropRight(1))
-    val red = playing.copy(players = playing.players.map(p =>
-      if p.athleteId == homeRoster(10).id then p.copy(status = LineupStatus.Dismissed) else p))
+    val red = playing.copy(playerStates = playing.playerStates.map(p =>
+      if p.athleteId == homeRoster(10).id then p.copy(status = LineupStatus.Dismissed, leftMs = Some(100)) else p))
     val reducedPlan = plan.copy(lineup = ten)
     assert(LineupRules.change(fixtureData, red, plan, tactic, ten, rosterAt).isRight)
     val confirmed = red.copy(events = Vector(Timed(MatchClock(100, 1), reducedPlan)))
@@ -60,7 +68,8 @@ object ManagerProtocolTest:
     assert(LineupRules.change(fixtureData, confirmed, reducedPlan, revised, ten, rosterAt).isRight)
     val refill = ten.copy(starters = ten.starters :+ LineupAssignment("s10", substitute), substitutes = Vector.empty)
     assert(LineupRules.change(fixtureData, confirmed, reducedPlan, revised, refill, rosterAt).isLeft)
-    val finalDetail = before.copy(phase = ManagerPhase.FullTime)
+    val finalDetail = playing.copy(phase = ManagerPhase.FullTime, clock = MatchClock(5400000, 0),
+      playerStates = starters.map(_.copy(leftMs = Some(5400000))) :+ unused)
     val invalid: MatchState = MatchState.Finished(MatchResult(1, 0), Some(finalDetail))
     assert(invalid.asJson.as[MatchState].isLeft)
     assert(decode[ManagerPhase]("\"extra\"").isLeft)

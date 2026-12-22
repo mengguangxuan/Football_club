@@ -1,4 +1,6 @@
-package services.matches.objects
+package services.matches.objects.apiTypes
+
+import services.matches.objects.{LineupStatus, MatchId}
 
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
@@ -18,6 +20,7 @@ final case class Player(
   fitness: Option[Double] = None,
   cards: Option[Int] = None
 ):
+  private[matches] def playingTime: PlayingTime = PlayingTime(athleteId, started, enteredMs.map(_ => playedMs))
   def playedSeconds: Int = playedMs / 1000
 
 object Player:

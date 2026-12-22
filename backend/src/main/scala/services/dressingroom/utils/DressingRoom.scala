@@ -4,7 +4,7 @@ import services.career.objects.CareerError
 import java.time.Instant
 import services.career.objects.CareerError.{InvalidInput, Missing}
 import services.dressingroom.objects.{CoachConversation, ConversationSpeaker}
-import services.matches.objects.Player
+import services.matches.objects.apiTypes.PlayingTime
 import services.athlete.objects.{Athlete, AthleteId}
 import services.squad.objects.{Coach, CoachControl, TeamId}
 import services.squad.objects.apiTypes.SquadAt
@@ -25,7 +25,7 @@ private[dressingroom] object DressingRoom:
       CoachConversation(appointment, athlete, at, statement, reply)
 
   private[dressingroom] def talk(
-    at: Instant, athletes: Vector[Athlete], known: Boolean, roster: SquadAt, teamId: TeamId, athleteId: AthleteId, text: String, latest: Option[Player]
+    at: Instant, athletes: Vector[Athlete], known: Boolean, roster: SquadAt, teamId: TeamId, athleteId: AthleteId, text: String, latest: Option[PlayingTime]
   ): Either[CareerError, CoachConversation] =
     for
       _ <- requireThat(text.trim.nonEmpty && text.length <= 4000, "请填写 1–4000 字的谈话内容")
@@ -37,7 +37,7 @@ private[dressingroom] object DressingRoom:
       val response = reply(known, player, text, roster.available.contains(athleteId), latest)
       CoachConversation(coach, athleteId, at, response, text, Some(ConversationSpeaker.Coach))
 
-  private def reply(known: Boolean, player: Athlete, text: String, available: Boolean, latest: Option[Player]): String =
+  private def reply(known: Boolean, player: Athlete, text: String, available: Boolean, latest: Option[PlayingTime]): String =
     val lower = text.toLowerCase(Locale.ROOT)
     def refersTo(words: String*): Boolean = words.exists(lower.contains)
     val started = latest.exists(_.started)

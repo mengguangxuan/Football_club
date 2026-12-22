@@ -13,7 +13,7 @@ final case class DetailedMatch(
   score: MatchResult,
   openingPlans: Vector[MatchPlan],
   participants: Vector[Athlete],
-  players: Vector[Player],
+  playerStates: Vector[PlayerState],
   events: Vector[Timed[TimelineFact]],
   windowId: Option[Int] = None,
   restart: Option[RestartKind] = None,
@@ -25,19 +25,23 @@ final case class DetailedMatch(
     }.orElse(openingPlans.find(_.teamId == team))
 
   def substitutions(team: TeamId): Int =
-    players.count(p => p.teamId == team && !p.started && p.enteredMs.isDefined)
+    val bench = openingPlans.find(_.teamId == team).toVector.flatMap(_.lineup.substitutes).toSet
+    playerStates.count(p => bench(p.athleteId) && p.enteredMs.isDefined)
 
-  def appearances: Vector[Player] = players.filter(_.enteredMs.isDefined)
-  def dismissed: Set[AthleteId] = players.collect {
+  def appearances: Vector[PlayerState] = playerStates.filter(_.enteredMs.isDefined)
+  def dismissed: Set[AthleteId] = playerStates.collect {
     case p if p.status == LineupStatus.Dismissed => p.athleteId
   }.toSet
 
 object DetailedMatch:
   val incompatible = "此存档使用已停用的比赛格式。请保留原库并用原版本读取，或使用新库开局。"
   given Encoder[DetailedMatch] = deriveEncoder
-  private val read = deriveDecoder[DetailedMatch]
+  private val read = deriveDecoder[DetailedMatch].emap { detail =>
+    Either.cond(PlayerState.consistent(detail.openingPlans, detail.playerStates, detail.phase, detail.clock.matchTimeMs),
+      detail, "Player observations disagree with registration or match clock")
+  }
   given Decoder[DetailedMatch] = Decoder.instance { cursor =>
-    if cursor.keys.exists(_.exists(Set("plans", "manager", "frames", "appearances", "simulation"))) then
+    if cursor.keys.exists(_.exists(Set("players", "plans", "manager", "frames", "appearances", "simulation"))) then
       Left(io.circe.DecodingFailure(incompatible, cursor.history))
     else read(cursor)
   }

@@ -2,6 +2,8 @@
 
 审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](grf-refactor-implementation-plan.md)。下文清单描述审计基线及目标。
 
+**2026-12-22 报名与出场**　以 `e785b91` 为起点。开场阵容确定报名和首发，GRF 确认真正的入退场、在场位置、罚下及场内体能和牌数。赛前不生成球员回执。球员持久化字段从 10 个减为 6 个。名单、近期用人、终场体能共用版本表的出场读取逻辑。matches 主代码 77 → 79 个文件，matchplay 仍为 27 个，apiTypes 从 5 个变为 7 个。新增的两个查询结果分别面向名单展示和跨服务时长判断，不写入比赛版本。
+
 **2026-12-21 战术历史**　以 `569c6e5` 为起点。开场方案固定 GRF 名单顺序，后续生效方案直接记录为带时钟的 MatchPlan 事件。删除 PlanApplied、planIndex 和 MatchPlan.effectiveAt。草稿没有生效时钟。更新第 3.1 节和下方类型表。matches 主代码 78 → 77 个文件，objects 38 → 37 个文件。详见[实施记录](backend-refactor-status.md)。
 
 **2026-12-21 比赛事实与报告**　以 `430ad4e` 为起点。删除重复保存的主客队换人次数、犯规坐标、原生报告列、MatchWrite.Change 和延迟写入回调。TimelineFact 的编解码与联合类型放在一起。保留独立的进球、换人、判罚和阶段事实。GRF 事件在协议边界解码为带字段名的私有记录，射门用于核验报告。matches 主代码从 79 个文件降至 78 个，objects 从 39 个降至 38 个，api 仍为 23 个。文件数包含编解码文件，不能直接当作领域类型数。旧库限制见[后端说明](scala-backend.md)。
@@ -87,7 +89,7 @@ GRF 原生对象已经具备清晰的边界。下列文件路径均相对于 `ba
 - `Match` 继续保存比赛 ID、赛季 ID、双方、开球日历时间和 `MatchState`。保留 Scheduled、Playing、Finished；简略赛果无详细报告。正式开赛及结算权限由比赛 API 验证。
 - `DetailedMatch` 成为实际单场状态，保留正式比分、已生效计划、冻结报名、双方实际出场、阶段、操作窗口、换人名额、待确认计划与关键事件。取消 `manager: Option[ManagerProgress]`、`simulation`、`shotTrackingComplete`、`contactTrackingComplete` 和 `frames`。进度在唯一一处表达。
 - `MatchClock` 以原生比赛毫秒和同一时间内的事件顺序为准；显示分钟和秒由其推导。物理步仅用于回执校验、诊断及必要排序。兼容性不再需要三套时间字段。生涯版本与比赛时钟各有用途。
-- `Player` 保留 matchId、teamId、athleteId、started、实际状态、enteredMs 与 leftMs。以原生确认时刻计算 playedMs；界面秒数由其派生。状态区分未上场、在场（带槽位）、换下、罚下。不要从战术方案重新计算名单，用额从原生回执取得。比赛内体能如需显示，从原生 status 读取并映射。生涯体能结算通过 athlete API；不能直接写 Athlete。
+- `PlayerState` 记录球员 ID、GRF 确认的状态、入退场毫秒、场内体能和牌数。按 ID 关联开场名单。出场时长由退场时间（仍在场时取当前时钟）减入场时间得到，与原生 playedMs 校验。罚下和正常换下分开记。开场报名含未出场替补，草稿不能改变出场记录。
 - 复用 `Athlete` 作为开赛时冻结的报名资料，不新增第二套球员能力类。冻结资料只保存于比赛域，后续转会或训练不影响这场比赛。首发和替补顺序固定后才能组成原生输入。2026-12-21 已迁至 `services.athlete.objects`，各服务引用同一个类型。
 - 保留 `Timed[A]` 与一套精简的 `TimelineFact`，它只表示经理界面和业务所需的正式事件。比赛阶段与 HalfTime/FullTime 时间线事实用途分别为当前状态与发生时刻，继续共用原生证据。关键事实不能从画面反推。射门等高频统计事件留原生统计报告，只有产品需要单条展示时才投影。
 - 原生 build、snapshot version、输入指纹、物理步与事件序号由私有续跑存储或适配器持有。它们与单场业务状态同事务提交，不能向玩家传递快照内容。将 `ManagerProtocol` 的字符串/整数错误提前约束在解码处。用最小私有 DTO 对应原生返回值，避免把七元组暴露到领域 API。
@@ -101,7 +103,7 @@ final case class DetailedMatch(
   score: MatchResult,
   openingPlans: Vector[MatchPlan],
   participants: Vector[Athlete],
-  players: Vector[Player],
+  playerStates: Vector[PlayerState],
   events: Vector[Timed[TimelineFact]],
   windowId: Option[Int],
   restart: Option[RestartKind],
@@ -171,7 +173,9 @@ final case class MatchFrame(
 | `MatchPlan` | 保留 | 队、教练任期、战术版本和阵容。生效时钟由 Timed 记录。 |
 | `MatchSelection` | 保留 | 提交的战术 ID、版本及名单。它的输入语义与已生效 MatchPlan 不同。 |
 | `PlanApplied` | 已删除 | 确认后直接写入 `Timed[MatchPlan]`，同毫秒用事件序号区分。 |
-| `Player` | 精简修正 | 本场球员身份、实际入退场区间和状态。playedSeconds 改为精确毫秒派生值。 |
+| `PlayerState` | 存储 | GRF 回执。没有回执时为空列表。 |
+| `Player` | 名单查询 | 保留原单场球队名单接口的字段，按查询版本计算首发和时长。 |
+| `PlayingTime` | 跨服务查询 | 球员 ID、首发标记和可选的出场毫秒。未出场与零毫秒出场分开表达。 |
 | `Substitution` | 保留 | 同一次确认的出场及退场集合，不随草稿扣名额，也不凭换位猜换人。 |
 
 ### 动作与裁判（18）

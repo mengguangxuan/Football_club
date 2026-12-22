@@ -93,7 +93,7 @@ sbt run
 
 详赛中的 `openingPlans` 保存开场方案。`pending` 是待确认草稿。场中改阵生效后，`events` 中的 `fact.MatchPlan` 直接包含整份方案，时间和顺序取同一条记录的 `clock`。按球队从后向前查找最后一次改阵，未改阵的球队使用开场方案。旧的 `plans`、`PlanApplied` 和方案内的 `effectiveAt` 已移除。
 
-含旧 `plans` 的详赛无法继续读取或推进。旧的嵌套经理进度、分钟时钟和回放分块格式均已停用。继续旧格式详赛请使用原程序、原库和对应的 GRF 构建。
+含旧 `plans` 或 `detail.players` 的详赛无法继续读取或推进。旧的嵌套经理进度、分钟时钟和回放分块格式均已停用。继续旧格式详赛请使用原程序、原库和对应的 GRF 构建。
 
 创建时提供 `worldId`、`operationId` 和 `setup`。之后的写操作在 `write` 字段里传存档 ID、预期版本和本次操作 ID。例如：
 
@@ -155,7 +155,7 @@ sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-202
 
 首次推进前可在报名名单内调整首发。开球后由 GRF 记录实际出场区间、牌和体能。临场调整先写入草稿，死球和中场停窗时读取 `detail.windowId` 以及待执行的重启类型 `restart`。下次推进用 `confirmWindow` 确认。操作顺序见[经理协议](grf-manager-status.md)。
 
-`events` 保存进球、犯规、出牌、换人、战术生效和半场、终场事件。原生射门计入正式报告，不生成触球。时钟只保存 `matchTimeMs` 与 `sequence`，公开事件序号不含原生统计事件。球员实际出场看 `players` 中的 `enteredMs`，时长为 `playedMs`。
+`events` 保存进球、犯规、出牌、换人、战术生效和半场、终场事件。原生射门计入正式报告，不生成触球。时钟只保存 `matchTimeMs` 与 `sequence`，公开事件序号不含原生统计事件。球员实际出场看 `playerStates` 中的 `enteredMs`。赛前该数组为空，报名信息在 `openingPlans`。首发、球队与出场时长由 `getmatchplayers` 按版本返回。已上场但时长为零的球员有 `enteredMs`，未上场的球员没有。场内体能和牌数保留 GRF 回执值。
 
 `advancematch` 的 `recordPlayback` 默认关闭。设为 true 时仅为本次推进采样，间隔为 5000 比赛毫秒，另保留开场、窗口确认和停点的原生采样。坐标与比赛状态分表、同事务写入。球员编号映射为生涯 ID，坐标换算到球场 0–100 展示坐标系，球出界时允许越界。
 

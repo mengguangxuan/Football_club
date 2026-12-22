@@ -74,7 +74,7 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       _ <- IO {
         assert(full.openingPlans.exists(p => p.teamId == home && p.tactic == first) && full.currentPlan(home).exists(_.tactic == second))
         assert(full.phase == ManagerPhase.FullTime && full.substitutions(home) == 0)
-        assert(report.players.size == 22 && full.players.count(_.enteredMs.isDefined) == 22)
+        assert(report.players.size == 22 && full.playerStates.count(_.enteredMs.isDefined) == 22)
         println(s"GRF tactics confirmed at ${waiting.clock.matchTimeMs} ms, no substitutions, historical plans retained")
       }
     yield ()

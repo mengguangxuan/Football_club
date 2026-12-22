@@ -3,7 +3,8 @@ package services.dressingroom.utils
 import java.time.Duration
 import java.time.Instant
 import services.dressingroom.objects.{AthleteAction, AthleteActionKind, PublicStatement, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipPerson, RivalryFocus}
-import services.matches.objects.{MatchId, Player as MatchPlayer}
+import services.matches.objects.MatchId
+import services.matches.objects.apiTypes.PlayingTime
 import services.athlete.objects.{Athlete, AthleteId, Position}
 import services.squad.objects.{Coach, CoachAppointment, CoachControl, CoachId, TeamId}
 import services.squad.objects.apiTypes.SquadAt
@@ -54,7 +55,7 @@ private[dressingroom] object RelationshipRules:
     }.nextOption()
 
   private[dressingroom] def afterMatch(relationships: Vector[Relationship], at: Instant, active: CoachAppointment,
-    recent: Vector[(MatchId, Vector[MatchPlayer])]): (Vector[Relationship], Vector[AthleteAction]) =
+    recent: Vector[(MatchId, Vector[PlayingTime])]): (Vector[Relationship], Vector[AthleteAction]) =
     val team = active.teamId
     val target = RelationshipPerson.Coach(active.coachId)
     val latest = recent.headOption.toVector.flatMap(_._2)

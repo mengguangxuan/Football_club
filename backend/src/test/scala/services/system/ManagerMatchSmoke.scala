@@ -36,7 +36,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
     def draft(v: WorldUpdate, name: String, selection: MatchSelection) =
       send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan", ChangeMatchPlanMessage(write(v, name), world.value, fixture, home, selection))
 
-    for
+    def firstHalf = for
       scheduled <- CareerSmoke.prepare(routes)
       reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(scheduled, "kickoff"), world.value, kickoff))
       start <- send[StartMatchMessage, WorldUpdate]("startmatch", StartMatchMessage(write(reached, "start"), world.value, fixture, a, b.copy(tacticId = TacticId("opening-away"))))
@@ -63,17 +63,22 @@ object ManagerMatchSmoke extends IOApp.Simple:
       atHalf <- advance(first)
       duplicate <- advance(first)
       half <- current
-      window = half.windowId.get
       _ <- IO {
         assert(duplicate == atHalf && half.phase == ManagerPhase.HalfTime)
         assert(half.events.last.fact == HalfTime)
-        assert(half.players.size == 24 && half.substitutions(away) == 0)
+        assert(half.playerStates.size == 24 && half.substitutions(away) == 0)
         assert(half.events.exists {
           case Timed(clock, plan: MatchPlan) => clock.matchTimeMs == restart.clock.matchTimeMs && plan.teamId == home
           case _ => false
         })
       }
       _ <- reject("getmatchreport", GetMatchReportMessage(world, fixture), 409)
+    yield (atHalf, half)
+
+    for
+      interval <- firstHalf
+      (atHalf, half) = interval
+      window = half.windowId.get
       pending <- draft(atHalf, "draft", a.copy(lineup = changedLineup))
       waiting <- current
       _ <- IO(assert(waiting.pending.size == 1 && waiting.substitutions(home) == 0 && waiting.events.count(_.fact.isInstanceOf[MatchPlan]) == 1))
@@ -84,7 +89,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO {
         assert(active.restart.isEmpty)
         assert(active.substitutions(home) == 1 && active.pending.isEmpty)
-        assert(active.players.find(_.athleteId == substitute).exists(_.status == LineupStatus.OnField("s10")))
+        assert(active.playerStates.find(_.athleteId == substitute).exists(_.status == LineupStatus.OnField("s10")))
         assert(active.events.count(_.fact.isInstanceOf[Substitution]) == 1)
       }
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(resumed, "return"), world.value, fixture, home, a), 400)

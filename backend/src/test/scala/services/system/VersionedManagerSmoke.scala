@@ -41,7 +41,7 @@ object VersionedManagerSmoke extends IOApp.Simple:
       starters = change.lineup.starters.updated(9, LineupAssignment("s9", extra.id))))
     def draft(v: WorldUpdate, name: String, selection: MatchSelection) =
       ChangeMatchPlanMessage(write(v, name), world.value, fixture, home, selection)
-    for
+    def prepare = for
       _ <- db.initialize(VersionedStore.initialize)
       created <- ok(CreateVersionedCareerMessage(WorldWrite(world, -1, "open"), actor, opening))
       early = StartMatchMessage(write(created, "early"), world.value, fixture, initial, opponent)
@@ -61,35 +61,45 @@ object VersionedManagerSmoke extends IOApp.Simple:
       _ <- reject(draft(opened, "other-side", opponent).copy(teamId = away))
       corrected <- ok(draft(opened, "correct", change))
       restored <- ok(draft(corrected, "restore", initial))
-      firstAdvance = AdvanceMatchMessage(write(restored, "ten"), world.value, fixture, Some(10000), recordPlayback = Some(true))
-      // Advance once without sampling, roll back, then repeat the same segment with sampling.
-      withoutSampling <- db.runTransaction[Match, Unit] { c =>
-        firstAdvance.copy(recordPlayback = Some(false)).plan(c).flatMap { result =>
-          require(result.isRight)
-          ResolveRevisionMessage(world).plan(c).flatMap { revision =>
-            GetMatchMessage(revision.toOption.get, fixture).plan(c).map(game => Left(game.toOption.get))
+    yield (base, restored)
+
+    def playback(restored: WorldUpdate) =
+      val firstAdvance = AdvanceMatchMessage(write(restored, "ten"), world.value, fixture, Some(10000), recordPlayback = Some(true))
+      for
+        // Advance once without sampling, roll back, then repeat the same segment with sampling.
+        withoutSampling <- db.runTransaction[Match, Unit] { c =>
+          firstAdvance.copy(recordPlayback = Some(false)).plan(c).flatMap { result =>
+            require(result.isRight)
+            ResolveRevisionMessage(world).plan(c).flatMap { revision =>
+              GetMatchMessage(revision.toOption.get, fixture).plan(c).map(game => Left(game.toOption.get))
+            }
           }
         }
-      }
-      ten <- ok(firstAdvance)
-      atTen <- read
-      sampled <- ok(GetMatchMessage(atTen, fixture))
-      _ <- IO(assert(withoutSampling == Left(sampled)))
-      tenAgain <- ok(firstAdvance)
-      _ <- reject(firstAdvance.copy(recordPlayback = Some(false)))
-      twenty <- ok(AdvanceMatchMessage(write(ten, "twenty"), world.value, fixture, Some(20000), recordPlayback = Some(true)))
-      firstFrames <- ok(GetMatchPlaybackMessage(world, fixture, restored.revision, ten.revision))
-      laterFrames <- ok(GetMatchPlaybackMessage(world, fixture, ten.revision, twenty.revision))
-      allFrames <- ok(GetMatchPlaybackMessage(world, fixture, restored.revision, twenty.revision))
-      otherFrames <- ok(GetMatchPlaybackMessage(world, MatchId("other"), restored.revision, twenty.revision))
-      _ <- reject(GetMatchPlaybackMessage(world, fixture, twenty.revision, ten.revision))
-      _ <- IO {
-        assert(ten == tenAgain && firstFrames.nonEmpty && laterFrames.nonEmpty && otherFrames.isEmpty)
-        assert(firstFrames.head.clock.matchTimeMs == 0 && firstFrames.last.clock.matchTimeMs < laterFrames.head.clock.matchTimeMs)
-        assert(firstFrames ++ laterFrames == allFrames && allFrames.map(_.ball).distinct.size > 1)
-        assert(allFrames.forall(f => f.players.size == 22 && f.ballHeight.isDefined &&
-          f.players.map(_.athleteId).toSet == (initial.lineup.starters ++ opponent.lineup.starters).map(_.athleteId).toSet))
-      }
+        ten <- ok(firstAdvance)
+        atTen <- read
+        sampled <- ok(GetMatchMessage(atTen, fixture))
+        _ <- IO(assert(withoutSampling == Left(sampled)))
+        tenAgain <- ok(firstAdvance)
+        _ <- reject(firstAdvance.copy(recordPlayback = Some(false)))
+        twenty <- ok(AdvanceMatchMessage(write(ten, "twenty"), world.value, fixture, Some(20000), recordPlayback = Some(true)))
+        firstFrames <- ok(GetMatchPlaybackMessage(world, fixture, restored.revision, ten.revision))
+        laterFrames <- ok(GetMatchPlaybackMessage(world, fixture, ten.revision, twenty.revision))
+        allFrames <- ok(GetMatchPlaybackMessage(world, fixture, restored.revision, twenty.revision))
+        otherFrames <- ok(GetMatchPlaybackMessage(world, MatchId("other"), restored.revision, twenty.revision))
+        _ <- reject(GetMatchPlaybackMessage(world, fixture, twenty.revision, ten.revision))
+        _ <- IO {
+          assert(ten == tenAgain && firstFrames.nonEmpty && laterFrames.nonEmpty && otherFrames.isEmpty)
+          assert(firstFrames.head.clock.matchTimeMs == 0 && firstFrames.last.clock.matchTimeMs < laterFrames.head.clock.matchTimeMs)
+          assert(firstFrames ++ laterFrames == allFrames && allFrames.map(_.ball).distinct.size > 1)
+          assert(allFrames.forall(f => f.players.size == 22 && f.ballHeight.isDefined &&
+            f.players.map(_.athleteId).toSet == (initial.lineup.starters ++ opponent.lineup.starters).map(_.athleteId).toSet))
+        }
+      yield twenty
+
+    for
+      setup <- prepare
+      (base, restored) = setup
+      twenty <- playback(restored)
       preview <- ok(draft(twenty, "preview", change))
       cancelled <- ok(draft(preview, "cancel", initial))
       requested <- ok(draft(cancelled, "request", first))
@@ -122,7 +132,7 @@ object VersionedManagerSmoke extends IOApp.Simple:
       current <- read
       game <- ok(GetMatchMessage(current, fixture))
       full = game.state.asInstanceOf[MatchState.Finished].detail.get
-      players = full.players
+      players = full.playerStates
       report <- ok(GetMatchReportMessage(current, fixture))
       _ <- reject(GetMatchReportMessage(halfAt, fixture))
       original <- ok(GetMatchMessage(base, fixture))
@@ -135,8 +145,8 @@ object VersionedManagerSmoke extends IOApp.Simple:
         assert(full.participants.toSet == registered.toSet && past.toSet == registered.toSet)
         assert(full.substitutions(home) == 2 && full.events.count(_.fact.isInstanceOf[MatchPlan]) == 2)
         assert(players.find(_.athleteId == extra.id).exists(p => p.enteredMs.contains(waiting.clock.matchTimeMs)
-          && p.playedMs == 5400000 - waiting.clock.matchTimeMs && p.fitness.isDefined && p.cards.isDefined))
-        assert(players.find(_.athleteId == substitute).exists(p => p.enteredMs.contains(2700000) && p.playedMs == 2700000))
+          && p.durationAt(5400000).contains(5400000 - waiting.clock.matchTimeMs) && p.fitness.isFinite && p.cards >= 0))
+        assert(players.find(_.athleteId == substitute).exists(p => p.enteredMs.contains(2700000) && p.durationAt(5400000).contains(2700000)))
         assert(players.find(_.athleteId == homeRoster(10).id).exists(_.leftMs.contains(2700000)))
         assert(players.find(_.athleteId == awayBench).exists(_.enteredMs.isEmpty))
         assert(full.appearances.size == 24 && report.players.size == 24)

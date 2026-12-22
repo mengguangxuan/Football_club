@@ -4,7 +4,7 @@ import services.system.api.APIRoute.atRevision
 import services.career.objects.apiTypes.WorldUpdate
 import services.matches.api.*
 import services.matches.objects.*
-import services.matches.objects.apiTypes.MatchReport
+import services.matches.objects.apiTypes.{MatchReport, Player}
 import services.system.api.APIRoute
 
 object MatchRoutes:

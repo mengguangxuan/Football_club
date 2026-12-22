@@ -4,6 +4,7 @@ import cats.effect.IO
 import io.circe.syntax.*
 import scala.util.Using
 import services.matches.objects.*
+import services.matches.objects.apiTypes.Player
 import services.career.objects.CareerError
 import services.career.objects.apiTypes.WorldUpdate
 import services.matches.api.*
@@ -93,7 +94,7 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
         assert(registered.forall(p => p.playedSeconds == 0 && !p.started))
         assert(registered.exists(p => p.athleteId == homeRoster(10).id && p.status == LineupStatus.Substitute))
         assert(registered.exists(p => p.athleteId == substitute && p.status == LineupStatus.OnField("s10")))
-        assert(detail.events.isEmpty && detail.openingPlans.size == 2 && detail.appearances.isEmpty)
+        assert(detail.events.isEmpty && detail.openingPlans.size == 2 && detail.playerStates.isEmpty)
         assert(detail.substitutions(home) == 0 && detail.openingPlans.head.lineup.substitutes == Vector(homeRoster(10).id))
       }
       restored <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",

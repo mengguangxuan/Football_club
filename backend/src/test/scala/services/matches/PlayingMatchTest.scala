@@ -19,16 +19,67 @@ object PlayingMatchTest extends IOApp.Simple:
       val other = CareerId("other")
       val coach = setup.appointments.head
       val plan = MatchPlan(home, Some(coach), tactic, a.lineup)
-      val player = Player(fixture, home, substitute, false, 0, LineupStatus.Substitute)
+      val rival = MatchPlan(away, None, tactic, b.lineup)
       val detail = DetailedMatch(MatchClock(0, 0), ManagerPhase.PreMatch, MatchResult(0, 0),
-        Vector(plan), Vector.empty, Vector(player, player.copy(teamId = away)), Vector.empty)
+        Vector(plan, rival), athletes, Vector.empty, Vector.empty)
+      def confirmed(lineup: Lineup) =
+        lineup.starters.map(p => PlayerState(p.athleteId, LineupStatus.OnField(p.slotId),
+          Some(0), Some(5400000), 0.7, 0)) ++ lineup.substitutes.map(id =>
+          PlayerState(id, LineupStatus.Substitute, None, None, 1.0, 0))
       val scheduled = Match(fixture, season, home, away, kickoff, MatchState.Scheduled)
       val active = scheduled.copy(state = MatchState.Playing(detail))
-      val full = detail.copy(clock = MatchClock(5400000, 1), phase = ManagerPhase.FullTime)
+      val full = detail.copy(clock = MatchClock(5400000, 1), phase = ManagerPhase.FullTime,
+        playerStates = confirmed(a.lineup) ++ confirmed(b.lineup))
       val finished = scheduled.copy(state = MatchState.Finished(full.score, Some(full)))
       val summary = scheduled.copy(id = MatchId("summary"), kickoff = kickoff.plusSeconds(1),
         state = MatchState.Finished(full.score, None))
       def recent(r: Long) = GetRecentMatchPlayersMessage(at(r), home, Some(coach)).plan(c)
+      val latest = MatchId("latest")
+      def checkFinalTick: IO[Unit] =
+        val id = MatchId("final-tick")
+        val changed = full.copy(playerStates = full.playerStates.reverse.map { p =>
+          if p.athleteId == substitute then p.copy(status = LineupStatus.OnField("s10"),
+            enteredMs = Some(5400000), leftMs = Some(5400000))
+          else if p.athleteId == homeRoster(10).id then p.copy(status = LineupStatus.Withdrawn)
+          else if p.athleteId == homeRoster(9).id then p.copy(status = LineupStatus.Dismissed, leftMs = Some(1234))
+          else p
+        })
+        val game = finished.copy(id = id, kickoff = kickoff.plusSeconds(3),
+          state = MatchState.Finished(changed.score, Some(changed)))
+        for
+          _ <- MatchVersionTable.append(c, world, 6, Vector(game))
+          team <- GetMatchPlayersMessage(at(6), id, home).plan(c)
+          history <- recent(6)
+          fatigue <- GetSettledPlayersMessage(at(6), id).plan(c)
+          _ <- IO {
+            val players = team.toOption.get
+            assert(players.map(_.athleteId) == a.lineup.athleteIds)
+            assert(players(9).started && players(9).status == LineupStatus.Dismissed && players(9).playedMs == 1234)
+            assert(players(10).started && players(10).status == LineupStatus.Withdrawn)
+            assert(!players.last.started && players.last.enteredMs.contains(5400000) && players.last.playedMs == 0)
+            assert(history.map(_._1) == Vector(id, latest) && history.head._2.last.durationMs.contains(0))
+            assert(fatigue.exists(ps => ps.size == 23 && ps.contains(history.head._2.last)))
+          }
+        yield ()
+
+      def checkRoster: IO[Unit] = for
+        before <- HasPlayingMatchMessage(at(1)).plan(c)
+        during <- HasPlayingMatchMessage(at(2)).plan(c)
+        after <- HasPlayingMatchMessage(at(3)).plan(c)
+        isolated <- GetMatchMessage(at(4).copy(worldId = other), fixture).plan(c)
+        roster <- GetMatchPlayersMessage(at(2), fixture, home).plan(c)
+        missing <- GetMatchPlayersMessage(at(1), fixture, home).plan(c)
+        wrongTeam <- GetMatchPlayersMessage(at(3), fixture, services.squad.objects.TeamId("other")).plan(c)
+        settled <- GetSettledPlayersMessage(at(3), fixture).plan(c)
+        stale <- GetSettledPlayersMessage(at(4), fixture).plan(c)
+        _ <- IO {
+          assert(!before && during && !after && isolated.contains(active))
+          assert(roster.exists(ps => ps.map(_.athleteId) == a.lineup.athleteIds && ps.forall(_.enteredMs.isEmpty)))
+          assert(missing.isLeft && wrongTeam.isLeft && stale.isLeft)
+          assert(settled.exists(ps => ps.size == 22 && ps.forall(p => p.started && p.durationMs.contains(5400000))))
+        }
+      yield ()
+
       for
         _ <- InitializeMatchesMessage.plan(c)
         _ <- InitializeMatchesMessage.plan(c)
@@ -37,26 +88,21 @@ object PlayingMatchTest extends IOApp.Simple:
         _ <- MatchVersionTable.append(c, world, 3, Vector(finished))
         _ <- MatchVersionTable.append(c, world, 4, Vector(summary))
         _ <- MatchVersionTable.append(c, other, 1, Vector(active))
-        latest = MatchId("latest")
         _ <- MatchVersionTable.append(c, world, 5, Vector(finished.copy(id = latest, kickoff = kickoff.plusSeconds(2))))
+        _ <- checkRoster
+        _ <- checkFinalTick
         streak <- recent(5)
         last <- GetRecentMatchPlayersMessage(at(5), home, None).plan(c)
         isolatedHistory <- GetRecentMatchPlayersMessage(at(5).copy(worldId = other), home, None).plan(c)
-        before <- HasPlayingMatchMessage(at(1)).plan(c)
-        during <- HasPlayingMatchMessage(at(2)).plan(c)
-        after <- HasPlayingMatchMessage(at(3)).plan(c)
-        isolated <- GetMatchMessage(at(4).copy(worldId = other), fixture).plan(c)
-        roster <- GetMatchPlayersMessage(at(2), fixture, home).plan(c)
-        missing <- GetMatchPlayersMessage(at(1), fixture, home).plan(c)
         earlier <- recent(2)
         played <- recent(3)
         interrupted <- recent(4)
         different <- GetRecentMatchPlayersMessage(at(3), home, Some(coach.copy(startsAt = kickoff))).plan(c)
         _ <- IO {
-          assert(!before && during && !after && isolated.contains(active))
-          assert(roster.contains(Vector(player)) && missing.isLeft)
-          assert(earlier.isEmpty && played == Vector(fixture -> Vector(player)))
-          assert(streak == Vector(latest -> Vector(player)) && last == streak && isolatedHistory.isEmpty)
+          assert(earlier.isEmpty && played.map(_._1) == Vector(fixture))
+          val team = played.head._2
+          assert(team.map(_.athleteId) == a.lineup.athleteIds && team.last.durationMs.isEmpty)
+          assert(streak == Vector(latest -> team) && last == streak && isolatedHistory.isEmpty)
           assert(interrupted.isEmpty && different.isEmpty)
         }
       yield ()
