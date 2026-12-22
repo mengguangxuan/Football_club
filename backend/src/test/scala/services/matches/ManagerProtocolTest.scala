@@ -113,7 +113,7 @@ object ManagerProtocolTest:
     assert(restartKind(0).isEmpty && restartKind(-1).isEmpty)
     assert(Try(validate(half.copy(restart = 7), before, Vector(event), 5400000, 0, 0)).isFailure)
     assert(Try(validate(half.copy(restart = -1), before, Vector(event), 5400000, 0, 0)).isFailure)
-    assert(Try(validate(half.copy(protocol = 1), before, Vector(event), 5400000, 0, 0)).isFailure)
+    assert(Try(validate(half.copy(protocol = 3), before, Vector(event), 5400000, 0, 0)).isFailure)
     assert(Try(validate(half, before, Vector.empty, 5400000, 0, 0)).isFailure)
     assert(Try(validate(half.copy(windowId = 0), before, Vector(event), 5400000, 0, 0)).isFailure)
     assert(Try(validate(half, before, Vector(event), 1000, 0, 0)).isFailure)

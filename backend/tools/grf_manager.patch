@@ -410,25 +410,30 @@ index 687e287..28dee19 100755
 +  if (GetScenarioConfig().ManagerMode()) match->RefreshSelection();
    match->GetTeam(match->FirstTeam())
        ->GetController()
-@@ -342,4 +354,7 @@ void Referee::BallTouched() {
+@@ -342,4 +354,9 @@ void Referee::BallTouched() {
            buffer.restartPos = ballOwner->GetPitchPosition();
            buffer.teamID = 1 - lastTouchTeamID;
            buffer.active = true;
-+          if (GetScenarioConfig().ManagerMode())
++          if (GetScenarioConfig().ManagerMode()) {
++            match->possession.offside(lastTouchTeamID);
 +            match->timeline.push_back({"Offside", lastTouchTeamID, ballOwner->squadIndex, -1,
 +                                       int(match->GetMatchTime_ms()), match->physicsTick});
++          }
            match->SpamMessage("offside!");
 diff --git a/third_party/gfootball_engine/src/onthepitch/referee.hpp b/third_party/gfootball_engine/src/onthepitch/referee.hpp
 index 5b3b79b..503a8d0 100755
 --- a/third_party/gfootball_engine/src/onthepitch/referee.hpp
 +++ b/third_party/gfootball_engine/src/onthepitch/referee.hpp
-@@ -63,4 +63,8 @@ class Referee {
+@@ -63,4 +63,11 @@ class Referee {
 
      void Process();
 +    bool ReadyToPrepare() const;
 +    void ScheduleInterval();
 +    void FinishMatch();
 +    bool prepared = false;
++    bool PendingAdvantage() const {
++      return foul.foulType != 0 && foul.advantage && !foul.hasBeenProcessed;
++    }
 
      void PrepareSetPiece(e_GameMode setPiece);
 diff --git a/third_party/gfootball_engine/src/onthepitch/team.cpp b/third_party/gfootball_engine/src/onthepitch/team.cpp
@@ -589,3 +594,17 @@ index c97095f..f97c39f 100755
 +  }
 
    setPieceType = e_GameMode_Normal;
+diff --git a/third_party/gfootball_engine/src/onthepitch/AIsupport/mentalimage.cpp b/third_party/gfootball_engine/src/onthepitch/AIsupport/mentalimage.cpp
+--- a/third_party/gfootball_engine/src/onthepitch/AIsupport/mentalimage.cpp
++++ b/third_party/gfootball_engine/src/onthepitch/AIsupport/mentalimage.cpp
+@@ -78,5 +78,10 @@ void MentalImage::ProcessState(EnvState* state, Match* match) {
+   size = ballPredictions.size();
+   state->process(size);
+   ballPredictions.resize(size);
++  // Match mirrors the ball and existing images before loading. Newly
++  // allocated history entries missed that step and must use the same
++  // coordinate frame before decoding their predictions.
++  if (state->getConfig()->ManagerMode() && state->Load())
++    ballPredictions_mirrored = match->isBallMirrored();
+   for (auto& b : ballPredictions) {
+     if (state->getConfig()->reverse_team_processing &&

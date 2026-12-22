@@ -249,7 +249,7 @@ class ManagerTest(unittest.TestCase):
                 final = worker.advance(dict(start=start, targetMs=5400000, snapshot=half["snapshot"],
                                             windowId=half["status"]["windowId"], changes=[]), self.path)
                 report = final["report"]
-                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (2, 2))
+                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (2, 3))
                 events = half["events"] + final["events"]
                 self.assertEqual(report["events"], events)
                 self.assertTrue(expected.issubset({e[0] for e in events}))
@@ -320,6 +320,80 @@ class ManagerTest(unittest.TestCase):
         subprocess.run([sys.executable, "-B", worker.__file__, str(src), str(dst)],
                        stdout=subprocess.PIPE, check=True, timeout=45)
         return json.loads(dst.read_text())
+
+    def replay_checkpoint(self, start, target, check):
+        # The control match never saves or restores. The other match changes
+        # worker process at the checkpoint and at each half-time boundary.
+        control = self.game(start)._env
+        request = dict(start=start)
+        events = []
+        for until in sorted([target, 2700000, 5400000]):
+            expected = control.advance_manager(until, False)
+            actual = self.run_worker(dict(request, targetMs=until))
+            self.assertEqual(actual["status"], json.loads(json.dumps(expected)))
+            events.extend(actual["events"])
+            request = dict(start=start, snapshot=actual["snapshot"])
+            if until == target:
+                before = control.manager_status(True)
+                check(before)
+                restored = self.game(start)
+                restored.set_state(base64.b64decode(actual["snapshot"]["state"], validate=True))
+                self.assertEqual(restored._env.manager_status(True), before)
+                self.assertEqual(worker.frame(restored._env, before), worker.frame(control, before))
+            if until == 2700000:
+                control.resume_manager(expected["windowId"], [])
+                request.update(windowId=expected["windowId"], changes=[])
+        self.assertEqual(events, json.loads(json.dumps(control.take_manager_events())))
+        self.assertEqual(actual["report"], json.loads(json.dumps(control.manager_report())))
+        return actual["report"]
+
+    def test_offside_during_pass(self):
+        def in_flight(state):
+            self.assertEqual(state["pendingPasser"], 5)
+            self.assertGreater(state["physicsTick"], state["releaseTick"])
+            self.assertGreater(state["looseTicks"], 0)
+
+        report = self.replay_checkpoint(fixture(7), 4881600, in_flight)
+        offsides = [e for e in report["events"] if e[0] == "Offside"]
+        self.assertEqual([e[1:3] for e in offsides], [[0, 9]])
+        self.assertEqual(offsides[0][4], 4882140)
+        passing = report["teams"][0]["passing"]
+        self.assertEqual((passing["completed"], passing["failed"], passing["unresolved"]), (19, 6, 1))
+
+    @staticmethod
+    def advantage_fixture(seed):
+        # Low balance makes a standing tackle cause a fall in these fixtures.
+        start = fixture(seed)
+        for team in start["teams"]:
+            for player in team["squad"]:
+                player["physical_balance"] = .05
+        return start
+
+    def test_reversed_prediction_history(self):
+        # An immediate round trip used to match byte for byte while the
+        # restored AI looked at a mirrored prediction on the next tick.
+        start = self.advantage_fixture(5)
+        original = self.game(start)
+        self.assertTrue(original._env.config.reverse_team_processing)
+        original._env.advance_manager(528120, False)
+        restored = self.game(start)
+        restored.set_state(original.get_state({}))
+        for game in (original, restored):
+            self.assertEqual(game._env.advance_manager(528300, False)["physicsTick"], 3135)
+        self.assertTrue(original.get_state({}) == restored.get_state({}),
+                        "Native match states diverged one tick after loading")
+
+    def test_pending_advantage(self):
+        def waiting(state):
+            self.assertTrue(state["pendingAdvantage"])
+
+        # Seed 5 recalls play for a foul. Seed 9 plays on without a whistle.
+        for seed, target, expected in [(5, 528120, [[0, 2, 9, 566280]]), (9, 104040, [])]:
+            with self.subTest(seed=seed):
+                report = self.replay_checkpoint(self.advantage_fixture(seed), target, waiting)
+                self.assertEqual([e[1:5] for e in report["events"] if e[0] == "Foul"], expected)
+                self.assertEqual(sum(t["discipline"]["foulsCommitted"] for t in report["teams"]),
+                                 len(expected))
 
     def test_full_match(self):
         start = fixture()

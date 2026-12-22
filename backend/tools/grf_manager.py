@@ -12,7 +12,7 @@ from gfootball_engine import e_PlayerRole, e_Team
 
 LEVEL = "gfootball.scenarios.manager_match"
 VERSION = 2
-PROTOCOL = 3
+PROTOCOL = 4
 BUILD = Path(gfootball_engine.__file__).with_name("manager-build-id").read_text().strip()
 
 

@@ -8,7 +8,7 @@ import services.athlete.objects.{AthleteId, Position}
 
 /** Private transport for the native engine. Squad indices stay inside this adapter. */
 private[matches] object ManagerProtocol:
-  val protocolVersion = 3
+  val protocolVersion = 4
   final case class Continuation(physicsTick: Int, nextEvent: Int, snapshot: Json)
   object Continuation:
     given Decoder[Continuation] = deriveDecoder

@@ -46,7 +46,7 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 将 [GRF 源码](https://github.com/google-research/football) 克隆到 `backend/football/`。已验证的上游提交为 `3d9e754720a95621bba6475c4d3b0d56fe919014`。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh "$HOME/touchline-grf-statistics"`。此命令为新版指定独立目录。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf-manager`。
 
-构建脚本在独立副本上应用事实采集和经理模式补丁。Scala 使用协议 3，校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](grf-manager-status.md)。
+构建脚本在独立副本上应用事实采集和经理模式补丁。Scala 使用协议 4，首次推进就检查引擎协议，续跑还校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](grf-manager-status.md)。
 
 在 Windows 上从 PowerShell 启动 Scala 时，设置下列环境变量。将 `<用户>` 替换为 WSL 的用户名。
 
@@ -89,7 +89,7 @@ sbt run
 
 `POST /api/getmatchplayers` 传入 `worldId`、`matchId`、`teamId` 和可选的 `revision`，返回当时的本队名单，含未上场替补。无详细名单返回 409，非参赛队返回 400。换人次数由本队非首发且有 `enteredMs` 的记录数确定。详赛 JSON 不再包含 `substitutionsHome`、`substitutionsAway`。犯规必须指定犯规者，受害者可缺省，移除坐标。
 
-赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。报告结构和规则均为版本 2。球员和球队都有 `discipline`（犯规、黄牌、直接红牌、罚下、越位）和 `passing`（触球、尝试、成功、失败、未判定、关键传球、助攻）。球队另有 `cornersAwarded`、`controlledMs`、`openPlayTurnovers`。
+赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId`。报告含终场与半场比分、球员出场毫秒与进球和射门、球队射门和进球归属情况，另含构建标识、结构和规则版本、提交版本及覆盖情况。报告结构为 2，规则为 3。已确认的越位会使同队仍在等待接球的传球记为失败。球员和球队都有 `discipline`（犯规、黄牌、直接红牌、罚下、越位）和 `passing`（触球、尝试、成功、失败、未判定、关键传球、助攻）。球队另有 `cornersAwarded`、`controlledMs`、`openPlayTurnovers`。
 
 传控覆盖为 `partial`。报告给出原始计数。展示传球成功率时用 `completed / (completed + failed)`，另列 `unresolved`。控球率用本队控制时间除以两队控制时间之和。两项分母为零时均显示未知。两队 `controlledMs` 加 `contestedMs` 等于 `openPlayMs`，均按引擎每步 10 毫秒计，不能与 90 分钟比赛时钟直接相除。射正标记为 `notCollected`。未完赛、简略赛果、缺失报告和不兼容的旧报告返回 409。删除回放不影响正式报告查询。
 
