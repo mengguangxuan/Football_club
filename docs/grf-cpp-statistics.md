@@ -1,6 +1,8 @@
 # 在 GRF 内用 C++ 完成单场统计
 
-**设计评审稿 · 尚未实施**　项目基线 `5f0cc43`，GRF [`3d9e754`](https://github.com/google-research/football/tree/3d9e754720a95621bba6475c4d3b0d56fe919014/third_party/gfootball_engine)。需求来自本地 `docs/statics.md`。下文的源码行号指未打补丁的上游版本，项目已有扩展另见 [grf_facts.patch](../backend/tools/grf_facts.patch)。
+**2026-12-22 进度**　基础统计和原生快照已经落地。后续统计复用经理模式的报名身份、出场记录和终场报告。本文第 4.1 节的分段映射与第 6.1 节的旧接口已被取代。开发请从[联合实施计划 P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发)开始。
+
+**初版设计评审稿**　项目基线 `5f0cc43`，GRF [`3d9e754`](https://github.com/google-research/football/tree/3d9e754720a95621bba6475c4d3b0d56fe919014/third_party/gfootball_engine)。需求来自本地 `docs/statics.md`。下文的源码行号指未打补丁的上游版本，项目已有扩展另见 [grf_facts.patch](../backend/tools/grf_facts.patch)。
 
 **建议让每个 GRF `Match` 持有一个可关闭的 `MatchStatistics`。** 比赛执行动作、确认判罚和更新位置时，直接用已有球员、球队、球和裁判对象更新计数。中场随引擎保存累计量，终场一次导出。第一批只证明一场含换人的比赛能在关闭回放后产出可信的比分、个人进球和射门。
 

@@ -202,6 +202,43 @@ class ManagerTest(unittest.TestCase):
                                worker.frame(restored._env, status)))
         self.assertTrue(all(track == tracks[0] for track in tracks))
 
+    def test_full_match_statistics_independence(self):
+        # Same decisions, including a substitute and a snapshot across half-time.
+        def play(enabled):
+            start = dict(fixture(42), statistics=enabled)
+            first = worker.advance(dict(start=start, targetMs=5400000, sampleMs=5000), self.path)
+            self.assertEqual(first["status"]["phase"], "HalfTime")
+            slots = list(range(11))
+            slots[8] = 11
+            last = worker.advance(dict(start=start, targetMs=5400000, sampleMs=5000,
+                                       snapshot=first["snapshot"], windowId=first["status"]["windowId"],
+                                       changes=[dict(side=0, slots=slots)]), self.path)
+            self.assertEqual(last["status"]["phase"], "FullTime")
+            self.assertEqual(last["report"] is not None, enabled)
+            events = first["events"] + last["events"]
+            self.assertEqual(any(e[0] == "Shot" for e in events), enabled)
+            if enabled:
+                self.assertEqual(events, last["report"]["events"])
+            # Shot events advance the private sequence only when statistics are enabled.
+            common = [e[:-1] for e in events if e[0] != "Shot"]
+            return first["frames"] + last["frames"], common, first["status"], last["status"]
+
+        measured = play(True)
+        baseline = play(False)
+        self.assertEqual(len(measured[0]), len(baseline[0]))
+        for frame, expected in zip(measured[0], baseline[0], strict=True):
+            self.assertEqual(frame, expected)
+        self.assertEqual(measured[1], baseline[1])
+        for actual, expected in zip(measured[2:], baseline[2:], strict=True):
+            for key in ("score", "halfTime", "matchTimeMs", "physicsTick", "windowId"):
+                self.assertEqual(actual[key], expected[key])
+            for team, other in zip(actual["teams"], expected["teams"], strict=True):
+                for key in ("slots", "used", "tactics"):
+                    self.assertEqual(team[key], other[key])
+                for p, q in zip(team["players"], other["players"], strict=True):
+                    for key in ("squadIndex", "entered", "left", "playedMs", "fitness", "dismissed", "cards"):
+                        self.assertEqual(p[key], q[key])
+
     def test_snapshot_guard(self):
         start = fixture()
         result = worker.advance(dict(start=start, targetMs=9000), self.path)
