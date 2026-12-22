@@ -5,7 +5,8 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
 final case class BallMovement[Player](
   passes: Vector[PassAttempt[Player]], network: Vector[PassLink[Player]],
-  turnovers: Vector[Turnover[Player]]
+  turnovers: Vector[Turnover[Player]], shotAttempts: Vector[ShotAttempt[Player]],
+  phases: Vector[PossessionPhase], counterAttacks: Int
 )
 
 object BallMovement:

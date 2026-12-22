@@ -33,10 +33,13 @@ private[system] object MatchReportSmoke:
       _ <- IO {
         val analysis = report.players
         assert(analysis.size == 23 && report.revision == finished.revision)
-        assert(report.schemaVersion == 7 && report.rulesVersion == 10 && report.build.nonEmpty)
+        assert(report.schemaVersion == 8 && report.rulesVersion == 11 && report.build.nonEmpty)
         assert(report.coverage("passes") == StatCoverage.Partial)
         assert(report.openPlayMs > 0 && report.openPlayMs == report.contestedMs + report.teams.map(_.controlledMs).sum)
         assert(report.teams.forall(_.passing.attempts > 0))
+        assert(report.coverage("shotLocations") == StatCoverage.Complete)
+        assert(Vector("crosses", "possessionPhases", "counterAttacks", "turnoverConsequences")
+          .forall(report.coverage(_) == StatCoverage.Partial))
         assert(report.coverage("insideBox") == StatCoverage.Complete)
         assert(Vector("aerialDuels", "takeOns", "multiDefender", "goalLineBlocks").forall(report.coverage(_) == StatCoverage.Partial))
         assert(Vector("shotsOnTarget", "woodwork", "saves", "blocks").forall(report.coverage(_) == StatCoverage.Partial))
@@ -51,6 +54,10 @@ private[system] object MatchReportSmoke:
           assert(t.movement.turnovers.size == t.openPlayTurnovers)
           assert(t.movement.passes.size == t.passing.attempts)
           val ids = analysis.filter(_.teamId == t.teamId).map(_.athleteId).toSet
+          assert(t.movement.shotAttempts.size == t.shots)
+          assert(t.movement.shotAttempts.forall(s => ids(s.shooter)))
+          assert(t.movement.counterAttacks == t.movement.phases.count(_.counterAttack))
+          assert(t.passContext.crosses.attempts == t.movement.passes.count(_.cross))
           assert(t.movement.passes.forall(p => ids(p.passer) && p.receiver.forall(ids)))
           assert(t.movement.turnovers.forall(v => ids(v.lostBy) && !ids(v.recoveredBy)))
         }

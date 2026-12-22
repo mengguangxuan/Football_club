@@ -240,6 +240,47 @@ class ManagerTest(unittest.TestCase):
                     for key in ("squadIndex", "entered", "left", "playedMs", "fitness", "dismissed", "cards"):
                         self.assertEqual(p[key], q[key])
 
+    def test_attack_across_snapshots(self):
+        def in_flight(state):
+            self.assertEqual(state["pendingPasser"], 33)
+
+        def shot(state):
+            self.assertEqual(state["physicsTick"], 6640)
+
+        report = self.replay_checkpoints(fixture(1), {1103040: in_flight, 1159200: shot})
+        self.check_attacks(report)
+        home, away = report["teams"]
+        self.assertEqual(away["passContext"]["crosses"], dict(attempts=3, completed=2, unresolved=0))
+        attacks = away["movement"]
+        self.assertEqual([p["result"] for p in attacks["passes"] if p["cross"]],
+                         ["Completed", "Completed", "Offside"])
+        attempt = attacks["shotAttempts"][0]
+        self.assertEqual((attempt["shooter"], attempt["result"], attempt["phaseIndex"]), (5, "Goal", 4))
+        self.assertEqual(attempt["start"], dict(xMeters=-46.784, yMeters=11.053,
+                                               matchMs=1159020, physicsTick=6640))
+        loss = next(t for t in home["movement"]["turnovers"] if t["opponentPhase"] == 4)
+        self.assertEqual((loss["shotsAgainst"], loss["goalAgainst"], loss["counterAttack"]), (1, True, True))
+
+    def check_attacks(self, report):
+        for side, team in enumerate(report["teams"]):
+            data = team["movement"]
+            phases = data["phases"]
+            self.assertEqual(data["counterAttacks"], sum(p["counterAttack"] for p in phases))
+            self.assertEqual(len(data["shotAttempts"]), team["shots"])
+            counts = Counter(s["phaseIndex"] for s in data["shotAttempts"])
+            for i, phase in enumerate(phases):
+                self.assertEqual(counts[i], phase["shots"])
+                self.assertLessEqual(phase["start"]["physicsTick"], phase["finish"]["physicsTick"])
+                if phase["counterAttack"]:
+                    self.assertTrue(phase["fromTurnover"])
+            opponent = report["teams"][1-side]["movement"]["phases"]
+            self.assertEqual([t["opponentPhase"] for t in data["turnovers"]],
+                             [i for i, p in enumerate(opponent) if p["fromTurnover"]])
+            for t in data["turnovers"]:
+                p = opponent[t["opponentPhase"]]
+                self.assertEqual((t["recovery"], t["shotsAgainst"], t["goalAgainst"], t["counterAttack"]),
+                                 (p["start"], p["shots"], p["goal"], p["counterAttack"]))
+
     def test_take_on_without_tackle_animation(self):
         def crossing(state):
             self.assertEqual((state["physicsTick"], state["lastExclusive"], state["challenger"]),
@@ -392,10 +433,14 @@ class ManagerTest(unittest.TestCase):
             for row in [team, *players]:
                 all_passes = team["movement"]["passes"]
                 passes = [p for p in all_passes if p["passer"] == row.get("squadIndex", p["passer"])]
-                groups = {key: [] for key in ("defensive", "middle", "attacking", "nearby")}
+                groups = {key: [] for key in ("defensive", "middle", "attacking", "nearby", "crosses")}
                 for attempt in passes:
                     x = direction * attempt["start"]["xMeters"]
                     groups["defensive" if x < -55/3 else "middle" if x < 55/3 else "attacking"].append(attempt)
+                    if attempt["cross"]:
+                        self.assertGreaterEqual(x, 55 / 3)
+                        self.assertGreaterEqual(abs(attempt["start"]["yMeters"]), 20.15)
+                        groups["crosses"].append(attempt)
                     if attempt["nearbyOpponent"]:
                         groups["nearby"].append(attempt)
                 for key, group in groups.items():
@@ -414,16 +459,18 @@ class ManagerTest(unittest.TestCase):
                                             windowId=half["status"]["windowId"], changes=[]), self.path)
                 report = final["report"]
                 self.check_spatial(report)
-                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (7, 10))
+                self.check_attacks(report)
+                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (8, 11))
                 events = half["events"] + final["events"]
                 self.assertEqual(report["events"], events)
                 self.assertTrue(expected.issubset({e[0] for e in events}))
-                for key in (*metrics.values(), "dismissals", "cornersAwarded", "insideBox"):
+                for key in (*metrics.values(), "dismissals", "cornersAwarded", "insideBox", "shotLocations"):
                     self.assertEqual(report["coverage"][key], "complete")
                 self.assertGreater(report["openPlayMs"], 0)
                 self.assertEqual(report["openPlayMs"], report["contestedMs"] +
                                  sum(t["controlledMs"] for t in report["teams"]))
-                for key in ("aerialDuels", "takeOns", "multiDefender", "goalLineBlocks",
+                for key in ("counterAttacks", "crosses", "possessionPhases", "turnoverConsequences",
+                            "aerialDuels", "takeOns", "multiDefender", "goalLineBlocks",
                             "passes", "shotsOnTarget", "saves", "blocks", "woodwork",
                             "tackles", "interceptions", "duels", "clearances",
                             "running", "positionHeat", "carries", "teamShape", "simulatedFatigue",

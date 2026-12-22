@@ -7,7 +7,8 @@ final case class PassContext(
   defensive: PassGroup,
   middle: PassGroup,
   attacking: PassGroup,
-  nearby: PassGroup
+  nearby: PassGroup,
+  crosses: PassGroup
 )
 
 object PassContext:

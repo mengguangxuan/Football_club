@@ -5,7 +5,8 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
 final case class Turnover[Player](
   lostBy: Player, recoveredBy: Player, cause: TurnoverCause,
-  loss: BallSample, recovery: BallSample, highRecovery: Boolean
+  loss: BallSample, recovery: BallSample, highRecovery: Boolean,
+  opponentPhase: Int, shotsAgainst: Int, goalAgainst: Boolean, counterAttack: Boolean
 )
 
 object Turnover:

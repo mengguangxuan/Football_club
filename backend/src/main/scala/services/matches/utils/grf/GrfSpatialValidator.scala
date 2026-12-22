@@ -31,4 +31,4 @@ private[matches] object GrfSpatialValidator:
     val (defensive, rest) = passes.partition(_.start.xMeters * direction < -55.0 / 3)
     val (middle, attacking) = rest.partition(_.start.xMeters * direction < 55.0 / 3)
     require(context == PassContext(count(defensive), count(middle), count(attacking),
-      count(passes.filter(_.nearbyOpponent))), "GRF pass groups disagree with release samples")
+      count(passes.filter(_.nearbyOpponent)), count(passes.filter(_.cross))), "GRF pass groups disagree with release samples")
