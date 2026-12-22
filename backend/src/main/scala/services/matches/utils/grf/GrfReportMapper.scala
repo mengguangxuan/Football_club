@@ -91,13 +91,15 @@ private[matches] object GrfReportMapper:
       val players = members.map(_.passing)
       def sum(field: Passing => Int) = players.map(field).sum
       require(passing == Passing(sum(_.touches), sum(_.attempts), sum(_.completed), sum(_.failed),
-        sum(_.unresolved), sum(_.keyPasses), sum(_.assists)))
+        sum(_.unresolved), sum(_.keyPasses), sum(_.assists), sum(_.forward), sum(_.progressive),
+        sum(_.finalThirdEntries), sum(_.boxEntries)))
       require(passing.assists <= side.players.flatMap(_.goals).sum && passing.keyPasses <= side.shots)
       val controlled = row.controlledMs
       val losses = row.openPlayTurnovers
       require(controlled >= 0 && losses >= 0)
       TeamAnalysis(team, side.shots, side.ownGoalsFor, side.uncreditedGoals, attribution, discipline,
-        corners, row.defense, row.shooting, passing, controlled, losses)
+        corners, row.defense, row.shooting, passing, controlled, losses,
+        GrfMovementMapper.map(row, report, status, prepared.squads))
     }
 
   private[matches] def verifyDiscipline(row: Discipline, events: Vector[GrfEvent], dismissed: Int): Unit =

@@ -2,6 +2,7 @@ package services.matches.objects.apiTypes
 
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
+import services.athlete.objects.AthleteId
 import services.squad.objects.TeamId
 
 final case class TeamAnalysis(
@@ -16,7 +17,8 @@ final case class TeamAnalysis(
   shooting: Shooting,
   passing: Passing,
   controlledMs: Int,
-  openPlayTurnovers: Int
+  openPlayTurnovers: Int,
+  movement: BallMovement[AthleteId]
 )
 
 object TeamAnalysis:

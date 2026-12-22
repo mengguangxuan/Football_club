@@ -1,5 +1,6 @@
 """Run with the native manager build. Each test creates its own match."""
 import base64
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -299,6 +300,41 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual((home["shooting"]["held"], home["shooting"]["parried"]), (1, 1))
         self.assertEqual(away["shooting"]["onTarget"], 2)
 
+    def check_movement(self, team, players):
+        movement = team["movement"]
+        direction = 1 if team["side"] == 0 else -1
+        passes, turnovers = movement["passes"], movement["turnovers"]
+        self.assertEqual(len(passes), team["passing"]["attempts"])
+        self.assertEqual(len(turnovers), team["openPlayTurnovers"])
+        pairs = Counter((p["passer"], p["receiver"]) for p in passes if p["result"] == "Completed")
+        self.assertEqual(movement["network"], [
+            dict(passer=a, receiver=b, completed=count) for (a, b), count in sorted(pairs.items())])
+        self.assertEqual([(p["passer"], p["start"], p["finish"]) for p in passes
+                          if p["result"] == "OpponentControl"],
+                         [(t["lostBy"], t["loss"], t["recovery"]) for t in turnovers
+                          if t["cause"] in ("Interception", "FailedPass")])
+        for t in turnovers:
+            self.assertEqual(t["highRecovery"], -direction * t["recovery"]["xMeters"] > 0)
+            self.assertLessEqual(t["loss"]["physicsTick"], t["recovery"]["physicsTick"])
+        for player in players:
+            attempts = [p for p in passes if p["passer"] == player["squadIndex"]]
+            self.assertEqual(len(attempts), player["passing"]["attempts"])
+            counts = Counter()
+            for p in attempts:
+                a, b = p["start"], p["finish"]
+                self.assertEqual(p["receiver"] is not None, p["result"] == "Completed")
+                self.assertEqual(b is None, p["result"] in ("Out", "Offside", "Unresolved"))
+                if p["result"] != "Completed":
+                    continue
+                x, y = direction * a["xMeters"], direction * b["xMeters"]
+                counts["forward"] += y > x
+                counts["progressive"] += round(y - x, 3) >= 10
+                counts["finalThirdEntries"] += x < 55 / 3 <= y
+                counts["boxEntries"] += (y >= 38.5 and abs(b["yMeters"]) <= 20.15 and
+                                         (x < 38.5 or abs(a["yMeters"]) > 20.15))
+            for key in ("forward", "progressive", "finalThirdEntries", "boxEntries"):
+                self.assertEqual(player["passing"][key], counts[key])
+
     def test_referee_report(self):
         metrics = {"Foul": "foulsCommitted", "Yellow": "yellowCards",
                    "Red": "straightReds", "Offside": "offsides"}
@@ -309,7 +345,7 @@ class ManagerTest(unittest.TestCase):
                 final = worker.advance(dict(start=start, targetMs=5400000, snapshot=half["snapshot"],
                                             windowId=half["status"]["windowId"], changes=[]), self.path)
                 report = final["report"]
-                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (4, 6))
+                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (5, 7))
                 events = half["events"] + final["events"]
                 self.assertEqual(report["events"], events)
                 self.assertTrue(expected.issubset({e[0] for e in events}))
@@ -319,7 +355,8 @@ class ManagerTest(unittest.TestCase):
                 self.assertEqual(report["openPlayMs"], report["contestedMs"] +
                                  sum(t["controlledMs"] for t in report["teams"]))
                 for key in ("passes", "shotsOnTarget", "saves", "blocks", "woodwork",
-                            "tackles", "interceptions", "duels", "clearances"):
+                            "tackles", "interceptions", "duels", "clearances",
+                            "passNetwork", "passLocations", "progressivePasses", "turnoverLocations"):
                     self.assertEqual(report["coverage"][key], "partial")
                 if seed == 3:
                     home, away = report["teams"]
@@ -353,6 +390,10 @@ class ManagerTest(unittest.TestCase):
                         self.assertEqual(p["shots"], sum(p["shooting"][key] for key in
                                          ("onTarget", "offTarget", "blocked", "unresolved")))
                         self.assertLessEqual(p["shooting"]["woodwork"], p["shots"])
+                    causes = Counter(t["cause"] for t in team["movement"]["turnovers"])
+                    self.assertEqual(causes["Interception"], other["defense"]["interceptions"])
+                    self.assertEqual(causes["Tackle"], other["defense"]["tackles"])
+                    self.check_movement(team, players)
                     passes = team["passing"]
                     self.assertGreater(passes["attempts"], 0)
                     self.assertGreater(passes["completed"], 0)
@@ -482,6 +523,26 @@ class ManagerTest(unittest.TestCase):
             self.assertEqual(after["looseTicks"], 0)
         self.assertTrue(live.get_state({}) == restored.get_state({}))
 
+    def test_movement_coordinates(self):
+        # At release the action timestamp precedes the clock increment.
+        # Control is sampled after the step. The public observation uses
+        # field scales from defines.hpp and the last committed position.
+        native = self.game(fixture(7))._env
+        samples = []
+        for target in (71460, 85680, 682560):
+            state = native.advance_manager(target, False)
+            info = native.get_info()
+            samples.append((state["physicsTick"], info.ball_position[0] * 54.4,
+                            info.ball_position[1] * -83.6))
+        half = native.advance_manager(5400000, False)
+        native.resume_manager(half["windowId"], [])
+        native.advance_manager(5400000, False)
+        home, away = (t["movement"]["passes"][0] for t in native.manager_report()["teams"])
+        for row, (tick, x, y) in zip((away["start"], away["finish"], home["start"]), samples, strict=True):
+            self.assertEqual(row["physicsTick"], tick)
+            self.assertAlmostEqual(row["xMeters"], x, delta=0.00051)
+            self.assertAlmostEqual(row["yMeters"], y, delta=0.00051)
+
     def test_contested_pass_and_offside(self):
         def contested(state):
             self.assertTrue(state["disputed"])
@@ -505,7 +566,11 @@ class ManagerTest(unittest.TestCase):
         offsides = [e for e in report["events"] if e[0] == "Offside"]
         self.assertEqual([e[1:3] for e in offsides], [[0, 9]])
         self.assertEqual(offsides[0][4], 4882140)
+        movement = report["teams"][0]["movement"]
+        self.assertEqual(len(movement["network"]), 19)
+        self.assertEqual([p["passer"] for p in movement["passes"] if p["result"] == "Offside"], [5])
         passing = report["teams"][0]["passing"]
+        self.assertEqual((passing["forward"], passing["progressive"]), (9, 2))
         self.assertEqual((passing["completed"], passing["failed"], passing["unresolved"]), (20, 5, 1))
         home = {p["squadIndex"]: p["passing"] for p in report["players"] if p["side"] == 0}
         self.assertEqual((home[10]["completed"], home[10]["failed"]), (3, 1))

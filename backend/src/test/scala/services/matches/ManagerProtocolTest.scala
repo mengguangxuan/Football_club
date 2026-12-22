@@ -10,9 +10,9 @@ import services.matches.utils.grf.protocol.GrfResponse.*
 import services.matches.utils.grf.GrfRequestBuilder.{change, roster}
 import services.matches.utils.grf.GrfStateValidator.*
 import services.matches.utils.grf.GrfPlaybackMapper.playback
-import services.matches.utils.grf.GrfReportMapper
+import services.matches.utils.grf.{GrfReportMapper, GrfMovementMapper}
 import services.matches.utils.LineupRules
-import services.matches.objects.apiTypes.{Defense, Discipline, Passing, Shooting}
+import services.matches.objects.apiTypes.{BallMovement, BallSample, Defense, Discipline, PassAttempt, PassLink, PassOutcome, Passing, Shooting, Turnover, TurnoverCause}
 import services.system.SmokeData.*
 
 object ManagerProtocolTest:
@@ -105,8 +105,21 @@ object ManagerProtocolTest:
     assert(shooting.copy(held = -1).asJson.as[Shooting].isLeft)
     assert(shooting.copy(woodwork = 6).asJson.as[Shooting].isLeft)
     assert(Shooting.sum(Vector(shooting, shooting)).attempts == 10)
-    val passing = Passing(12, 9, 5, 3, 1, 2, 1)
+    val passing = Passing(12, 9, 5, 3, 1, 2, 1, 4, 3, 2, 1)
     assert(passing.asJson.as[Passing].contains(passing))
+    assert(passing.copy(progressive = 5).asJson.as[Passing].isLeft)
+    val start = BallSample(-10, 5, 180, 1)
+    val end = BallSample(12, 5, 1800, 10)
+    val successful = PassAttempt(1, Some(11), PassOutcome.Completed, start, Some(end))
+    val failed = PassAttempt[Int](11, None, PassOutcome.OpponentControl, end, Some(end))
+    val movement = BallMovement(Vector(successful, failed), Vector(PassLink(1, 11, 1)),
+      Vector(Turnover(11, 3, TurnoverCause.Interception, end, end, false)))
+    assert(movement.asJson.as[BallMovement[Int]].contains(movement))
+    GrfMovementMapper.verifyNetwork(movement)
+    assert(Try(GrfMovementMapper.verifyNetwork(movement.copy(network = Vector(PassLink(1, 11, 2))))).isFailure)
+    assert(Try(GrfMovementMapper.verifyNetwork(movement.copy(turnovers = Vector.empty))).isFailure)
+    assert(Try(GrfMovementMapper.verifyNetwork(movement.copy(passes = Vector(successful.copy(finish = None))))).isFailure)
+    assert(start.copy(physicsTick = -1).asJson.as[BallSample].isLeft)
     assert(passing.copy(attempts = 8).asJson.as[Passing].isLeft)
     assert(passing.copy(assists = 3).asJson.as[Passing].isLeft)
     val corner = goal.copy(kind = EventKind.CornerAwarded)
@@ -129,7 +142,7 @@ object ManagerProtocolTest:
     assert(restartKind(0).isEmpty && restartKind(-1).isEmpty)
     assert(Try(validate(half.copy(restart = 7), before, Vector(event), 5400000, 0, 0)).isFailure)
     assert(Try(validate(half.copy(restart = -1), before, Vector(event), 5400000, 0, 0)).isFailure)
-    assert(Try(validate(half.copy(protocol = 6), before, Vector(event), 5400000, 0, 0)).isFailure)
+    assert(Try(validate(half.copy(protocol = 7), before, Vector(event), 5400000, 0, 0)).isFailure)
     assert(Try(validate(half, before, Vector.empty, 5400000, 0, 0)).isFailure)
     assert(Try(validate(half.copy(windowId = 0), before, Vector(event), 5400000, 0, 0)).isFailure)
     assert(Try(validate(half, before, Vector(event), 1000, 0, 0)).isFailure)
