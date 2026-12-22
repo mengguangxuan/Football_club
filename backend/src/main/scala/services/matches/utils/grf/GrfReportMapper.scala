@@ -85,6 +85,8 @@ private[matches] object GrfReportMapper:
       val other = report.teams(1 - i)
       require(row.defense == Defense.sum(members.map(_.defense)))
       require(row.defense.won == other.defense.lost && row.defense.unresolved == other.defense.unresolved)
+      require(row.defense.takeOnsWon == other.defense.dribbledPast &&
+        row.defense.aerialWon == other.defense.aerialLost)
       require(row.defense.interceptions <= other.passing.failed)
       val opponent = other.shooting
       require(row.shooting == Shooting.sum(members.map(_.shooting)))

@@ -1,6 +1,6 @@
 # 在 GRF 内用 C++ 完成单场统计
 
-**2026-12-22 进度**　基础统计和原生快照已经落地。[跑动、站位、带球与传球环境](grf-manager-status.md#2026-12-22-跑动站位带球与传球环境)已接入规则 8。[地面对抗、抢断、拦截和解围](grf-manager-status.md#2026-12-22-抢断拦截对抗与解围)已接入。射正、中框、封堵与门将接住和拨出按部分覆盖提供，见[已实现口径与测试](grf-manager-status.md#2026-12-22-射门与防守)。后续统计复用经理模式的报名身份、出场记录和终场报告。本文第 4.1 节的分段映射与第 6.1 节的旧接口已被取代。开发请从[联合实施计划 P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发)开始。
+**2026-12-22 进度**　基础统计和原生快照已经落地。[跑动、站位、带球与传球环境](grf-manager-status.md#2026-12-22-跑动站位带球与传球环境)已接入规则 8。规则 9 新增高球争抢、过人和被过、禁区内起脚、多人干预与门线封堵，详见下列对抗与射门记录。[地面对抗、抢断、拦截和解围](grf-manager-status.md#2026-12-22-抢断拦截对抗与解围)已接入。射正、中框、封堵与门将接住和拨出按部分覆盖提供，见[已实现口径与测试](grf-manager-status.md#2026-12-22-射门与防守)。后续统计复用经理模式的报名身份、出场记录和终场报告。本文第 4.1 节的分段映射与第 6.1 节的旧接口已被取代。开发请从[联合实施计划 P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发)开始。
 
 **初版设计评审稿**　项目基线 `5f0cc43`，GRF [`3d9e754`](https://github.com/google-research/football/tree/3d9e754720a95621bba6475c4d3b0d56fe919014/third_party/gfootball_engine)。需求来自本地 `docs/statics.md`。下文的源码行号指未打补丁的上游版本，项目已有扩展另见 [grf_facts.patch](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch)。
 
