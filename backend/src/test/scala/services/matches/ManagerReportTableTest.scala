@@ -14,8 +14,8 @@ object ManagerReportTableTest extends IOApp.Simple:
     val fixture = MatchId("same-fixture")
     val first = CareerId("first")
     val second = CareerId("second")
-    val one = MatchReport(1, 1, "test", 7, MatchResult(0, 0), MatchResult(0, 0),
-      MatchReport.coverageV1, Vector.empty, Vector.empty)
+    val one = MatchReport(2, 2, "test", 7, MatchResult(0, 0), MatchResult(0, 0),
+      MatchReport.expectedCoverage, Vector.empty, Vector.empty, 0, 0)
     val two = one.copy(build = "other")
     Resource.fromAutoCloseable(IO.blocking {
       Class.forName("org.sqlite.JDBC")
@@ -48,16 +48,20 @@ object ManagerReportTableTest extends IOApp.Simple:
         _ <- IO(assert(duplicate.isLeft && a == Right(Some(one)) && b == Right(Some(two))))
         earlier <- MatchReportTable.read(db, first, fixture, 6)
         _ <- IO(assert(earlier == Right(None)))
-        _ <- insert(CareerId("future"), one.copy(schemaVersion = 2))
+        _ <- insert(CareerId("future"), one.copy(schemaVersion = 3))
         unsupported <- MatchReportTable.read(db, CareerId("future"), fixture)
-        _ <- IO(assert(unsupported.isLeft))
+        _ <- insert(CareerId("old"), one.copy(schemaVersion = 1, rulesVersion = 1))
+        old <- MatchReportTable.read(db, CareerId("old"), fixture)
+        _ <- insert(CareerId("incomplete"), one.copy(coverage = one.coverage - "offsides"))
+        incomplete <- MatchReportTable.read(db, CareerId("incomplete"), fixture)
+        _ <- IO(assert(unsupported.isLeft && old.isLeft && incomplete.isLeft))
         _ <- legacyColumn
         refused <- MatchReportTableInitializer.initialize(db).attempt
         _ <- IO.blocking {
           assert(refused.left.exists(_.getMessage.contains("FOOTBALL_DB_PATH")))
           Using.resource(db.createStatement()) { q =>
             Using.resource(q.executeQuery("SELECT COUNT(native_report) FROM football_match_reports")) { rows =>
-              assert(rows.next() && rows.getInt(1) == 3)
+              assert(rows.next() && rows.getInt(1) == 5)
             }
           }
         }

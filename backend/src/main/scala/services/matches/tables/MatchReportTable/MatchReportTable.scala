@@ -36,8 +36,8 @@ private[matches] object MatchReportTable:
       Using.resource(statement.executeQuery()) { rows =>
         if !rows.next() then Right(None)
         else decode[MatchReport](rows.getString(1)) match
-          case Right(report) if report.schemaVersion == 1 && report.rulesVersion == 1 &&
-              report.coverage == MatchReport.coverageV1 && report.revision == rows.getLong(2) &&
+          case Right(report) if report.schemaVersion == MatchReport.schemaVersion && report.rulesVersion == MatchReport.rulesVersion &&
+              report.coverage == MatchReport.expectedCoverage && report.revision == rows.getLong(2) &&
               report.build.nonEmpty && report.build == rows.getString(3) && report.rulesVersion == rows.getInt(4) =>
             Right(Some(report))
           case _ => Left(CareerError.InvalidState("比赛报告版本不受支持或元数据不一致。"))

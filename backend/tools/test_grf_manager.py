@@ -239,6 +239,53 @@ class ManagerTest(unittest.TestCase):
                     for key in ("squadIndex", "entered", "left", "playedMs", "fitness", "dismissed", "cards"):
                         self.assertEqual(p[key], q[key])
 
+    def test_referee_report(self):
+        metrics = {"Foul": "foulsCommitted", "Yellow": "yellowCards",
+                   "Red": "straightReds", "Offside": "offsides"}
+        for seed, expected in [(3, {"Foul", "Yellow"}), (7, {"Offside", "CornerAwarded"})]:
+            with self.subTest(seed=seed):
+                start = fixture(seed)
+                half = worker.advance(dict(start=start, targetMs=5400000), self.path)
+                final = worker.advance(dict(start=start, targetMs=5400000, snapshot=half["snapshot"],
+                                            windowId=half["status"]["windowId"], changes=[]), self.path)
+                report = final["report"]
+                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (2, 2))
+                events = half["events"] + final["events"]
+                self.assertEqual(report["events"], events)
+                self.assertTrue(expected.issubset({e[0] for e in events}))
+                for key in (*metrics.values(), "dismissals", "cornersAwarded"):
+                    self.assertEqual(report["coverage"][key], "complete")
+                self.assertGreater(report["openPlayMs"], 0)
+                self.assertEqual(report["openPlayMs"], report["contestedMs"] +
+                                 sum(t["controlledMs"] for t in report["teams"]))
+                self.assertEqual(report["coverage"]["passes"], "partial")
+                if seed == 7:
+                    home, away = report["teams"]
+                    self.assertGreater(home["passing"]["unresolved"], 0)
+                    self.assertGreater(away["passing"]["assists"], 0)
+                    self.assertGreater(away["openPlayTurnovers"], 0)
+                for side, team in enumerate(report["teams"]):
+                    players = [p for p in report["players"] if p["side"] == side]
+                    passes = team["passing"]
+                    self.assertGreater(passes["attempts"], 0)
+                    self.assertGreater(passes["completed"], 0)
+                    self.assertEqual(passes["attempts"], passes["completed"] + passes["failed"] + passes["unresolved"])
+                    self.assertLessEqual(passes["keyPasses"], team["shots"])
+                    self.assertLessEqual(passes["assists"], sum(p["goals"] for p in players))
+                    for key in passes:
+                        self.assertEqual(passes[key], sum(p["passing"][key] for p in players))
+                    decisions = [e for e in events if e[1] == side]
+                    self.assertEqual(team["cornersAwarded"], sum(e[0] == "CornerAwarded" for e in decisions))
+                    for p in players:
+                        actor = p["squadIndex"]
+                        status = final["status"]["teams"][side]["players"][actor]
+                        self.assertEqual(p["discipline"]["dismissals"], int(status["dismissed"]))
+                        for kind, key in metrics.items():
+                            self.assertEqual(p["discipline"][key],
+                                             sum(e[0] == kind and e[2] == actor for e in decisions))
+                    for key in (*metrics.values(), "dismissals"):
+                        self.assertEqual(team["discipline"][key], sum(p["discipline"][key] for p in players))
+
     def test_snapshot_guard(self):
         start = fixture()
         result = worker.advance(dict(start=start, targetMs=9000), self.path)

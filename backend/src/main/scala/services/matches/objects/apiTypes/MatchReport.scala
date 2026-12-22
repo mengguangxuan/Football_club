@@ -14,11 +14,18 @@ final case class MatchReport(
   halfTime: MatchResult,
   coverage: Map[String, StatCoverage],
   players: Vector[MatchPlayerAnalysis],
-  teams: Vector[TeamAnalysis]
+  teams: Vector[TeamAnalysis],
+  openPlayMs: Int,
+  contestedMs: Int
 )
 
 object MatchReport:
-  private[matches] val coverageV1 = Map("goals" -> StatCoverage.Complete,
-    "shots" -> StatCoverage.Complete, "shotsOnTarget" -> StatCoverage.NotCollected)
+  private[matches] val schemaVersion = 2
+  private[matches] val rulesVersion = 2
+  private[matches] val expectedCoverage = Vector("goals", "shots", "foulsCommitted", "yellowCards",
+    "straightReds", "dismissals", "offsides", "cornersAwarded").map(_ -> StatCoverage.Complete).toMap
+    .updated("shotsOnTarget", StatCoverage.NotCollected) ++
+    Vector("touches", "passes", "keyPasses", "assists", "possession", "openPlayTurnovers")
+      .map(_ -> StatCoverage.Partial)
   given Encoder[MatchReport] = deriveEncoder
   given Decoder[MatchReport] = deriveDecoder

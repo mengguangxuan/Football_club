@@ -5,7 +5,8 @@ import io.circe.syntax.*
 import scala.util.Try
 import services.matches.objects.*
 import services.matches.utils.ManagerProtocol.*
-import services.matches.utils.LineupRules
+import services.matches.utils.{LineupRules, ManagerMatchEngine}
+import services.matches.objects.apiTypes.{Discipline, Passing}
 import services.system.SmokeData.*
 
 object ManagerProtocolTest:
@@ -88,6 +89,21 @@ object ManagerProtocolTest:
     assert(decode[Event]("""["HalfTime",-1,-1,-1,2700000,123,0]""").contains(event))
     val goal = Event(EventKind.Goal, 0, -1, -1, 100, 2, 0)
     validateEvents(Vector(goal), half, 0, 0, 0)
+    val passing = Passing(12, 9, 5, 3, 1, 2, 1)
+    assert(passing.asJson.as[Passing].contains(passing))
+    assert(passing.copy(attempts = 8).asJson.as[Passing].isLeft)
+    assert(passing.copy(assists = 3).asJson.as[Passing].isLeft)
+    val corner = goal.copy(kind = EventKind.CornerAwarded)
+    validateEvents(Vector(corner), half, 0, 0, 0)
+    assert(Try(validateEvents(Vector(corner.copy(actor = 0)), half, 0, 0, 0)).isFailure)
+    assert(Try(validateEvents(Vector(goal.copy(kind = EventKind.Offside)), half, 0, 0, 0)).isFailure)
+    val yellow = goal.copy(kind = EventKind.Yellow, actor = 0)
+    val twoYellows = Vector(yellow, yellow.copy(sequence = 1))
+    ManagerMatchEngine.verifyDiscipline(Discipline(0, 2, 0, 1, 0), twoYellows, 1)
+    ManagerMatchEngine.verifyDiscipline(Discipline(0, 0, 1, 1, 0), Vector(yellow.copy(kind = EventKind.Red)), 1)
+    assert(Try(ManagerMatchEngine.verifyDiscipline(Discipline(0, 2, 1, 1, 0), twoYellows, 1)).isFailure)
+    assert(Try(ManagerMatchEngine.verifyDiscipline(Discipline(0, 2, 0, 1, 0), twoYellows, 0)).isFailure)
+    assert(Discipline(-1, 0, 0, 0, 0).asJson.as[Discipline].isLeft)
     assert(Try(validateEvents(Vector(goal.copy(side = 2)), half, 0, 0, 0)).isFailure)
     assert(Try(validateEvents(Vector(goal.copy(kind = EventKind.Foul)), half, 0, 0, 0)).isFailure)
     assert(Try(validateEvents(Vector(goal, goal.copy(sequence = 1, ms = 99)), half, 0, 0, 0)).isFailure)

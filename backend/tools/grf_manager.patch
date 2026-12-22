@@ -290,13 +290,14 @@ diff --git a/third_party/gfootball_engine/src/onthepitch/match.hpp b/third_party
 index 81d0893..9789fef 100755
 --- a/third_party/gfootball_engine/src/onthepitch/match.hpp
 +++ b/third_party/gfootball_engine/src/onthepitch/match.hpp
-@@ -63,4 +63,15 @@ class Match {
+@@ -63,4 +63,16 @@ class Match {
 
      void Exit();
 +    int physicsTick = 0, frameTicks = 0;
 +    int windowId = 0, windowSerial = 0;
 +    int halfScore[2] = {};
 +    manager::Totals totals[2];
++    manager::Possession possession;
 +    std::vector<manager::Event> timeline;
 +    int delivered = 0;
 +    void ManagerBoundary(bool stopAtRestart);
@@ -369,7 +370,17 @@ index 687e287..28dee19 100755
 +          if (GetScenarioConfig().ManagerMode()) buffer.teamID = buffer.setpiece_team->GetID();
          } else if ((ballPos.coords[0] > 0 && lastSide > 0) ||
                     (ballPos.coords[0] < 0 && lastSide < 0)) {
-@@ -224,5 +225,7 @@ void Referee::Process() {
+@@ -219,4 +220,9 @@ void Referee::Process() {
+     CheckFoul();
++    // The sideline and foul checks above can supersede an initial corner.
++    if (GetScenarioConfig().ManagerMode() && buffer.active &&
++        buffer.desiredSetPiece == e_GameMode_Corner && !match->IsInPlay())
++      match->timeline.push_back({"CornerAwarded", buffer.teamID, -1, -1,
++                                 int(match->GetMatchTime_ms()), match->physicsTick});
+
+   } else {  // not in play, maybe something needs to happen?
+
+@@ -224,5 +230,7 @@ void Referee::Process() {
        DO_VALIDATION;
 
 -      if (buffer.prepareTime == match->GetActualTime_ms()) {
@@ -378,7 +389,7 @@ index 687e287..28dee19 100755
 +        prepared = true;
          DO_VALIDATION;
          if (buffer.endPhase == true) {
-@@ -238,5 +241,7 @@ void Referee::Process() {
+@@ -238,5 +246,7 @@ void Referee::Process() {
        }
 
 -      if (buffer.startTime == match->GetActualTime_ms()) {
@@ -387,18 +398,26 @@ index 687e287..28dee19 100755
 +          buffer.startTime == match->GetActualTime_ms()) {
          DO_VALIDATION;
          // blow whistle and wait for set piece taker to touch the ball
-@@ -253,4 +258,5 @@ void Referee::Process() {
+@@ -253,4 +263,5 @@ void Referee::Process() {
          (buffer.taker->TouchAnim() && !buffer.taker->TouchPending())) {
        DO_VALIDATION;
 +      prepared = false;
        buffer.active = false;
        match->StopSetPiece();
-@@ -284,4 +290,5 @@ void Referee::PrepareSetPiece(e_GameMode setPiece) {
+@@ -284,4 +295,5 @@ void Referee::PrepareSetPiece(e_GameMode setPiece) {
                              : buffer.restartPos);
 
 +  if (GetScenarioConfig().ManagerMode()) match->RefreshSelection();
    match->GetTeam(match->FirstTeam())
        ->GetController()
+@@ -342,4 +354,7 @@ void Referee::BallTouched() {
+           buffer.restartPos = ballOwner->GetPitchPosition();
+           buffer.teamID = 1 - lastTouchTeamID;
+           buffer.active = true;
++          if (GetScenarioConfig().ManagerMode())
++            match->timeline.push_back({"Offside", lastTouchTeamID, ballOwner->squadIndex, -1,
++                                       int(match->GetMatchTime_ms()), match->physicsTick});
+           match->SpamMessage("offside!");
 diff --git a/third_party/gfootball_engine/src/onthepitch/referee.hpp b/third_party/gfootball_engine/src/onthepitch/referee.hpp
 index 5b3b79b..503a8d0 100755
 --- a/third_party/gfootball_engine/src/onthepitch/referee.hpp
@@ -494,7 +513,15 @@ index a954fac..4a50a28 100755
 +      GetContext().colorCoords, kit, match->GetAnimCollection(), formation.lazy);
  }
 
-@@ -278,4 +274,5 @@ void Team::ResetSituation(const Vector3 &focusPos) {
+@@ -270,4 +266,7 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
+   player->SetLastTouchTime_ms(match->GetActualTime_ms());
+   player->SetLastTouchType(touchType);
+   match->SetLastTouchTeamID(GetID(), touchType);
++  if (kind && GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats &&
++      match->IsInPlay() && !match->IsGoalScored())
++    match->possession.contact(manager::Possession::id(GetID(), player->squadIndex), kind, match->physicsTick);
+ }
+@@ -278,4 +277,5 @@ void Team::ResetSituation(const Vector3 &focusPos) {
 
    designatedTeamPossessionPlayer = players.at(0);
 +  if (GetScenarioConfig().ManagerMode()) RefreshSelection();

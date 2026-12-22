@@ -33,12 +33,21 @@ private[system] object MatchReportSmoke:
       _ <- IO {
         val analysis = report.players
         assert(analysis.size == 23 && report.revision == finished.revision)
-        assert(report.schemaVersion == 1 && report.rulesVersion == 1 && report.build.nonEmpty)
+        assert(report.schemaVersion == 2 && report.rulesVersion == 2 && report.build.nonEmpty)
+        assert(report.coverage("passes") == StatCoverage.Partial)
+        assert(report.openPlayMs > 0 && report.openPlayMs == report.contestedMs + report.teams.map(_.controlledMs).sum)
+        assert(report.teams.forall(_.passing.attempts > 0))
         assert(report.coverage("shotsOnTarget") == StatCoverage.NotCollected)
         assert(report.teams.map(_.teamId) == Vector(home, away))
         report.teams.zip(Vector(report.score.homeGoals, report.score.awayGoals)).foreach { (team, goals) =>
           val squad = analysis.filter(_.teamId == team.teamId)
           assert(team.shots == squad.map(_.recordedShots).sum)
+          assert(team.discipline.foulsCommitted == squad.map(_.discipline.foulsCommitted).sum)
+          assert(team.discipline.yellowCards == squad.map(_.discipline.yellowCards).sum)
+          assert(team.discipline.straightReds == squad.map(_.discipline.straightReds).sum)
+          assert(team.discipline.dismissals == squad.map(_.discipline.dismissals).sum)
+          assert(team.discipline.offsides == squad.map(_.discipline.offsides).sum)
+          assert(team.cornersAwarded >= 0)
           assert(goals == squad.map(_.recordedGoals).sum + team.uncreditedGoals + team.ownGoalsFor)
         }
         val byPlayer = analysis.map(player => player.athleteId -> player).toMap

@@ -10,7 +10,7 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Using
 import services.career.objects.{CareerError, CareerId}
 import services.matches.objects.*
-import services.matches.objects.apiTypes.{MatchPlayerAnalysis, MatchReport, StatCoverage, TeamAnalysis}
+import services.matches.objects.apiTypes.{Discipline, MatchPlayerAnalysis, MatchReport, Passing, StatCoverage, TeamAnalysis}
 import services.athlete.objects.AthleteId
 import ManagerProtocol.*
 
@@ -61,7 +61,7 @@ private[matches] object ManagerMatchEngine:
       require(response.snapshot.isDefined != finished && response.report.isDefined == finished)
       val eventEnd = nextEvent + response.events.size
       val nextSnapshot = response.snapshot.map { json =>
-        require(json.hcursor.get[String]("build").contains(response.build) && json.hcursor.get[Int]("version").contains(1))
+        require(json.hcursor.get[String]("build").contains(response.build) && json.hcursor.get[Int]("version").contains(2))
         Continuation(status.physicsTick, eventEnd, json).asJson.noSpaces
       }
       val plans = current.map(previous => applied.find(_.teamId == previous.teamId).getOrElse(previous))
@@ -133,7 +133,8 @@ private[matches] object ManagerMatchEngine:
       score: MatchResult, teams: Vector[services.squad.objects.TeamId], squads: Vector[Vector[AthleteId]]): MatchReport =
     val status = response.status
     val cursor = json.hcursor
-    require(cursor.get[Int]("schemaVersion").contains(1) && cursor.get[Int]("rulesVersion").contains(1))
+    require(cursor.get[Int]("schemaVersion").contains(MatchReport.schemaVersion))
+    require(cursor.get[Int]("rulesVersion").contains(MatchReport.rulesVersion))
     require(cursor.get[Vector[Int]]("score").contains(status.score) && cursor.get[Vector[Int]]("halfTime").contains(status.halfTime))
     val all = cursor.get[Vector[Event]]("events").fold(throw _, identity)
     require(all.size == nextEvent + response.events.size && all.drop(nextEvent) == response.events)
@@ -144,6 +145,10 @@ private[matches] object ManagerMatchEngine:
     val shots = all.filter(_.kind == EventKind.Shot)
     require(shots.size == status.teams.map(_.shots).sum)
     val shotsByPlayer = shots.groupMapReduce(e => (e.side, e.actor))(_ => 1)(_ + _)
+    val decisions = all.filter(e => e.kind == EventKind.Foul || e.kind == EventKind.Yellow ||
+      e.kind == EventKind.Red || e.kind == EventKind.Offside)
+    require(decisions.forall(e => status.teams(e.side).players(e.actor).entered >= 0))
+    val byPlayer = decisions.groupBy(e => (e.side, e.actor))
     val rows = cursor.get[Vector[Json]]("players").fold(throw _, identity)
     val expected = status.teams.zipWithIndex.flatMap { (side, i) =>
       side.players.filter(_.entered >= 0).map(p => (i, p))
@@ -156,7 +161,11 @@ private[matches] object ManagerMatchEngine:
       require(p.goals.contains(field("goals")) && p.shots.contains(field("shots")))
       require(field("goals") == scoredBy.getOrElse((i, p.squadIndex), 0))
       require(field("shots") == shotsByPlayer.getOrElse((i, p.squadIndex), 0))
-      MatchPlayerAnalysis(squads(i)(p.squadIndex), teams(i), p.playedMs, field("goals"), field("shots"))
+      val discipline = c.get[Discipline]("discipline").fold(throw _, identity)
+      verifyDiscipline(discipline, byPlayer.getOrElse((i, p.squadIndex), Vector.empty), if p.dismissed then 1 else 0)
+      val passing = c.get[Passing]("passing").fold(throw _, identity)
+      MatchPlayerAnalysis(squads(i)(p.squadIndex), teams(i), p.playedMs, field("goals"), field("shots"),
+        discipline, passing)
     }
     val teamRows = cursor.get[Vector[Json]]("teams").fold(throw _, identity)
     require(teamRows.size == 2)
@@ -170,12 +179,37 @@ private[matches] object ManagerMatchEngine:
         c.get[Int]("uncreditedGoals").contains(side.uncreditedGoals))
       val attribution = c.get[StatCoverage]("attribution").fold(throw _, identity)
       require(attribution == (if side.uncreditedGoals > 0 then StatCoverage.Partial else StatCoverage.Complete))
-      TeamAnalysis(team, side.shots, side.ownGoalsFor, side.uncreditedGoals, attribution)
+      val discipline = c.get[Discipline]("discipline").fold(throw _, identity)
+      verifyDiscipline(discipline, decisions.filter(_.side == i), side.players.count(_.dismissed))
+      val corners = c.get[Int]("cornersAwarded").fold(throw _, identity)
+      require(corners == all.count(e => e.side == i && e.kind == EventKind.CornerAwarded))
+      val passing = c.get[Passing]("passing").fold(throw _, identity)
+      val players = analysis.filter(_.teamId == team).map(_.passing)
+      def sum(field: Passing => Int) = players.map(field).sum
+      require(passing == Passing(sum(_.touches), sum(_.attempts), sum(_.completed), sum(_.failed),
+        sum(_.unresolved), sum(_.keyPasses), sum(_.assists)))
+      require(passing.assists <= side.players.flatMap(_.goals).sum && passing.keyPasses <= side.shots)
+      val controlled = c.get[Int]("controlledMs").fold(throw _, identity)
+      val losses = c.get[Int]("openPlayTurnovers").fold(throw _, identity)
+      require(controlled >= 0 && losses >= 0)
+      TeamAnalysis(team, side.shots, side.ownGoalsFor, side.uncreditedGoals, attribution, discipline,
+        corners, passing, controlled, losses)
     }
     val coverage = cursor.get[Map[String, StatCoverage]]("coverage").fold(throw _, identity)
-    require(coverage == MatchReport.coverageV1)
+    require(coverage == MatchReport.expectedCoverage)
     val half = MatchResult(status.halfTime.head, status.halfTime.last)
-    MatchReport(1, 1, response.build, revision, score, half, coverage, analysis, totals)
+    val openPlay = cursor.get[Int]("openPlayMs").fold(throw _, identity)
+    val contested = cursor.get[Int]("contestedMs").fold(throw _, identity)
+    require(contested >= 0 && openPlay.toLong == contested + totals.map(_.controlledMs.toLong).sum)
+    MatchReport(MatchReport.schemaVersion, MatchReport.rulesVersion, response.build, revision,
+      score, half, coverage, analysis, totals, openPlay, contested)
+
+  private[matches] def verifyDiscipline(row: Discipline, events: Vector[Event], dismissed: Int): Unit =
+    require(row.foulsCommitted == events.count(_.kind == EventKind.Foul) &&
+      row.yellowCards == events.count(_.kind == EventKind.Yellow) &&
+      row.straightReds == events.count(_.kind == EventKind.Red) &&
+      row.offsides == events.count(_.kind == EventKind.Offside) && row.dismissals == dismissed,
+      "GRF discipline disagrees with confirmed events or player status")
 
   private def timeline(events: Vector[Event], detail: DetailedMatch,
       squads: Vector[Vector[AthleteId]], current: Vector[MatchPlan], applied: Vector[MatchPlan]): Vector[Timed[TimelineFact]] =
@@ -207,7 +241,7 @@ private[matches] object ManagerMatchEngine:
         case EventKind.Foul => Some(Foul(teams(side), player, Option.when(other >= 0)(opponent(other))))
         case EventKind.Yellow => Some(CardShown(player, CardColor.Yellow))
         case EventKind.Red => Some(CardShown(player, CardColor.Red))
-        case EventKind.In | EventKind.Out | EventKind.Shot => None
+        case EventKind.In | EventKind.Out | EventKind.Shot | EventKind.Offside | EventKind.CornerAwarded => None
       fact.map(Timed(MatchClock(time, 0), _))
     }
     (changes ++ recorded).zipWithIndex.map { (entry, index) =>

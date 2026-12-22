@@ -8,14 +8,14 @@ import services.athlete.objects.{AthleteId, Position}
 
 /** Private transport for the native engine. Squad indices stay inside this adapter. */
 private[matches] object ManagerProtocol:
-  val protocolVersion = 2
+  val protocolVersion = 3
   final case class Continuation(physicsTick: Int, nextEvent: Int, snapshot: Json)
   object Continuation:
     given Decoder[Continuation] = deriveDecoder
     given Encoder[Continuation] = deriveEncoder
 
   enum EventKind:
-    case In, Out, Goal, OwnGoal, Shot, Foul, Yellow, Red, HalfTime, FullTime
+    case In, Out, Goal, OwnGoal, Shot, Foul, Yellow, Red, Offside, CornerAwarded, HalfTime, FullTime
 
   final case class Event(kind: EventKind, side: Int, actor: Int, other: Int, ms: Int, tick: Int, sequence: Int):
     def boundary: Boolean = kind == EventKind.HalfTime || kind == EventKind.FullTime
@@ -156,7 +156,10 @@ private[matches] object ManagerProtocol:
       if event.boundary then require(event.side == -1 && event.actor == -1 && event.other == -1)
       else
         require(status.teams.indices.contains(event.side))
-        val actorSide = if event.kind == EventKind.OwnGoal then 1 - event.side else event.side
-        require((event.goal && event.actor == -1) || status.teams(actorSide).players.indices.contains(event.actor))
-        require(event.other == -1 || status.teams(1 - event.side).players.indices.contains(event.other))
+        if event.kind == EventKind.CornerAwarded then require(event.actor == -1 && event.other == -1)
+        else
+          val actorSide = if event.kind == EventKind.OwnGoal then 1 - event.side else event.side
+          require((event.goal && event.actor == -1) || status.teams(actorSide).players.indices.contains(event.actor))
+          require(event.other == -1 || status.teams(1 - event.side).players.indices.contains(event.other))
+          if event.kind == EventKind.Offside then require(event.other == -1)
     }

@@ -9,7 +9,12 @@ final case class TeamAnalysis(
   shots: Int,
   ownGoalsFor: Int,
   uncreditedGoals: Int,
-  attribution: StatCoverage
+  attribution: StatCoverage,
+  discipline: Discipline,
+  cornersAwarded: Int,
+  passing: Passing,
+  controlledMs: Int,
+  openPlayTurnovers: Int
 )
 
 object TeamAnalysis:

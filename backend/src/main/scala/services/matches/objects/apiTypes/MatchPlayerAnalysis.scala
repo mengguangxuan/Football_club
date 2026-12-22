@@ -10,7 +10,9 @@ final case class MatchPlayerAnalysis(
   teamId: TeamId,
   playedMs: Int,
   recordedGoals: Int,
-  recordedShots: Int
+  recordedShots: Int,
+  discipline: Discipline,
+  passing: Passing
 )
 
 object MatchPlayerAnalysis:
