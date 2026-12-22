@@ -96,7 +96,7 @@ Scala 校验并在同一事务写库 ←── 赛果、统计、回放、续跑
 
 | 阶段 | 工作与主要入口 | 做完如何判断 |
 | --- | --- | --- |
-| 0　固定基线 | 阅读 [grf_match.py](../backend/tools/grf_match.py)、[原生补丁](../backend/tools/grf_facts.patch)、[MatchReport](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala) 及现有测试。列出现有页面和导出所需字段、来源、缺失值和版本 | 留下同一场比赛的新旧对照样本及字段表。GRF 当前配置不保证重复模拟一致，比较必须使用同一次运行的输出 |
+| 0　固定基线 | 阅读 [grf_match.py](../backend/tools/grf_match.py)、[原生补丁](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch)、[MatchReport](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala) 及现有测试。列出现有页面和导出所需字段、来源、缺失值和版本 | 留下同一场比赛的新旧对照样本及字段表。GRF 当前配置不保证重复模拟一致，比较必须使用同一次运行的输出 |
 | 1　最小闭环 | 先利用已有进球、射门、比分与阵容映射，增加中场累计、终场报告、SQLite 表及独立读取测试。暂时保留旧页面的数据来源 | 换人前后的进球和射门分别归属。重启后不加载回放可以读回这些字段。重试、写入失败回滚和跨生涯隔离测试通过 |
 | 2　迁移已有统计 | 按传球与助攻、控球与失权、位置与跑动、门将和裁判分批迁移。每批记录旧口径与新结果的差异 | 现有三个页面和 JSON 导出的字段都有来源。差异能解释，未知值不伪装成零。通过数据量与推进耗时对比 |
 | 3　补原生证据 | 对仍缺证据的指标集中调整原生导出。优先真实触球分支、直接控制变化、判罚与重启，再评估射正、扑救、抢断和对抗 | 每个新增指标有正例、反例和证据不足样例。开关采集不改变相同初始条件下的模拟行为。未经验证的指标不阻塞已覆盖项切换 |

@@ -3,12 +3,12 @@
 2026-12-22　[P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发) 已接入首批统计。经理协议 7，快照格式 5，报告结构 4，统计规则 6。未决传球、射门、对抗、拦截、解围、球权和累计统计随引擎保存。旧快照请用原程序与原构建续跑，旧报告请用原版本查询。新版拒绝旧报告，不补零。
 
 - C++ 从已确认判罚统计犯规、黄牌、直接红牌和越位，从实际离场状态统计罚下。两黄罚下记两黄、零直接红、一次罚下。角球按判给球队计数，开出与否不影响计数。
-- [传控规则](../backend/tools/grf/manager_possession.hpp)按报名身份跟踪，同一物理步同一人只计一次触球。传出后由另一名队友控制计成功，对手控制、本人重新控制、明确出界或同队接球越位计失败，中断时证据不足则保留未判定。接球队员在关联有效时射门，给传球人记关键传球，该射手直接进球再记助攻。运动战控制权易手记失权，射门后直接交给对手和死球重置除外。多人连续干预的归属仍需校准，传控类均标为 `partial`。
+- [传控规则](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_possession.hpp)按报名身份跟踪，同一物理步同一人只计一次触球。传出后由另一名队友控制计成功，对手控制、本人重新控制、明确出界或同队接球越位计失败，中断时证据不足则保留未判定。接球队员在关联有效时射门，给传球人记关键传球，该射手直接进球再记助攻。运动战控制权易手记失权，射门后直接交给对手和死球重置除外。多人连续干预的归属仍需校准，传控类均标为 `partial`。
 - 实测使用测试夹具、关闭回放、中场不换人。种子 3 客队一次犯规、一张黄牌。种子 7 主队一次越位，26 次传球中 20 次成功、5 次失败、1 次未判定，客队获两个角球、两次助攻。种子 11 双方控制时间分别为 213600 和 61620 毫秒，加上 23230 毫秒争抢及未归属时间，合计 298450 毫秒运动战物理时间。
 
 ### 2026-12-22 抢断、拦截、对抗与解围
 
-[防守规则](../backend/tools/grf/manager_defense.hpp)复用 [Possession](../backend/tools/grf/manager_possession.hpp) 的控球确认和报名身份。以下四项均为 `partial`。
+[防守规则](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_defense.hpp)复用 [Possession](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_possession.hpp) 的控球确认和报名身份。以下四项均为 `partial`。
 
 - 对抗限于最近 300 毫秒有已确认持球人的地面争抢。对方球员在距球 3 米内开始实际干扰或滑铲动画，或在这种动作中真正触球时开始关联。每次对抗双方各记一次。抢球人触球后己方接管算抢断成功。对手重新控制或动作结束时原持球人仍稳定控制，防守方记负。多人介入、犯规候选、未决时中断或超过 1.5 秒记未判定。未覆盖空中争顶或所有一对一突破，不能用对抗失利次数推算被过。
 - 传球在途时没有持球人。对手主动切断传球，随后该方确认控球，记给最先主动触球者一次拦截。单纯身体碰撞不算主动拦截。出界、越位、传球队重新控制均不记拦截。
@@ -17,7 +17,7 @@
 
 ### 2026-12-22 射门与防守
 
-[射门规则](../backend/tools/grf/manager_shots.hpp)按报名身份关联一脚射门。出脚后读取 GRF 已有球路，每 10 毫秒检查一次，最远 2990 毫秒。按进攻方向插值到整球过线平面，排除距门柱或横梁不足 18 厘米的边缘球。预测用于判断干预前的威胁。门框只在 `Ball::Process` 提交实际碰撞时登记，中框入网仍可射正。
+[射门规则](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_shots.hpp)按报名身份关联一脚射门。出脚后读取 GRF 已有球路，每 10 毫秒检查一次，最远 2990 毫秒。按进攻方向插值到整球过线平面，排除距门柱或横梁不足 18 厘米的边缘球。预测用于判断干预前的威胁。门框只在 `Ball::Process` 提交实际碰撞时登记，中框入网仍可射正。
 
 - 同一射手直接进球确认射正。未受干预出界或中框弹出记偏出。明确射向门内时，门将接住或拨出计射正和扑救，非门将造成碰撞改向计被封堵和防守方封堵。后续进球优先于尚未结算的干预。补射另起一次。
 - 无明确过线证据的干预、多人折射、乌龙和被哨声中断的在途射门保留未判定。暂不细分门线解围、关键扑救。四类指标均为 `partial`。字段见[报告说明](scala-backend.md)。
@@ -25,7 +25,7 @@
 
 ### 2026-12-22 争抢与折射
 
-[每步采集](../backend/tools/grf/manager.cpp)在两队都更新完后读取双方的 `HasPossession()`。个人的 `HasUniquePossession()` 在队伍依次更新时可能读到对手上一步的状态。GRF 依据距离、速度等条件判断接近球的程度，双方可以同时满足。
+[每步采集](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp)在两队都更新完后读取双方的 `HasPossession()`。个人的 `HasUniquePossession()` 在队伍依次更新时可能读到对手上一步的状态。GRF 依据距离、速度等条件判断接近球的程度，双方可以同时满足。
 
 - 双方同时满足时，等待期间的散球和当前争抢计入 `contestedMs`，保留未决传球。仅发生折射不确认接球或失权。
 - 普通接球要求最后触球者连续两个运动战物理步持球，期间对方不满足持球条件。第二步确认时计入第一步的控制时间。换成另一人持球、出现争抢或失去持球信号会打断连续性。两步（20 毫秒）是初始校准值。快照新增上一步独占球员的报名身份。
@@ -36,7 +36,7 @@
 
 ### 2026-12-22 定点续跑
 
-[经理模式补丁](../backend/tools/grf_manager.patch)修正了反向处理两队时的球路恢复。GRF 在读入快照前先镜像已有对象，加载时新建的历史观测没有经历这一步，导致 AI 读到方向相反的历史预测。旧实现即使立即重新保存也能得到相同字节，但种子 5 到下一物理步就出现差异，随后漏掉犯规。现在读入每份历史观测时先与球的镜像状态对齐。该镜像修复本身未增加快照字段。接球越位导致的传球失败从规则 3 起计入。
+[历史球路恢复](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/onthepitch/AIsupport/mentalimage.cpp)修正了反向处理两队时的球路恢复。GRF 在读入快照前先镜像已有对象，加载时新建的历史观测没有经历这一步，导致 AI 读到方向相反的历史预测。旧实现即使立即重新保存也能得到相同字节，但种子 5 到下一物理步就出现差异，随后漏掉犯规。现在读入每份历史观测时先与球的镜像状态对齐。该镜像修复本身未增加快照字段。接球越位导致的传球失败从规则 3 起计入。
 
 [回归用例](../backend/tools/test_grf_manager.py)用独立进程在中场和指定时刻保存、恢复，对照不读档的整场比赛。检查存档点状态与坐标、后续阶段状态、全部事件和终场报告。下表时间均为比赛毫秒，球员编号均为队内报名下标。
 
@@ -56,7 +56,7 @@
 
 ## 当前入口
 
-后端新开的详赛统一使用 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](../backend/tools/grf/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。原 GRF 仓库保持在 `3d9e754720a95621bba6475c4d3b0d56fe919014`，修改通过构建脚本应用到独立副本。
+后端新开的详赛统一使用 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。原 GRF 仓库保持在 `3d9e754720a95621bba6475c4d3b0d56fe919014`，修改通过构建脚本应用到独立副本。
 
 详赛现统一使用扁平的 DetailedMatch。旧格式请用原版本读取。前端尚未适配窗口确认。完整请求顺序见 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)。
 
@@ -88,11 +88,30 @@
 
 新增字段时先修改对应的协议类型与编解码，再改负责该信息的转换模块。Python 依赖字段是否存在来判断操作，未提供的窗口、快照、阵型或指令必须省略。见 [GrfWireTest](../backend/src/test/scala/services/matches/GrfWireTest.scala)。
 
+## 引擎版本管理
+
+2026-12-22　[独立 GRF 仓库](https://github.com/mengguangxuan/football) 从 Google 上游 `3d9e754` 分出。原有九次引擎改动按顺序迁入 [master 历史](https://github.com/mengguangxuan/football/commits/master/)，每次提交链接到主项目原记录。子模块 `backend/football` 锁定版本，迁移时为 [bbf98e7](https://github.com/mengguangxuan/football/commit/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11)。主项目保留 Python 通信、Scala 适配和集成测试，旧补丁及复制步骤已移除。
+
+从主项目根目录初始化并查看实际版本和引擎历史。
+
+```bash
+git submodule update --init -- backend/football
+git submodule status -- backend/football
+git -C backend/football log --oneline -12
+```
+
+新克隆可直接使用 `git clone --recurse-submodules https://github.com/mengguangxuan/Football_club.git`。原先单独克隆了 Google 源码的工作区应先保存本地工作，将旧目录移出项目，再初始化子模块。本次迁移使用的工作区已完成转换。
+
+修改引擎前检查子模块工作树和分支。Git 默认检出固定提交，开发时先从该提交建立工作分支或切到已同步的 `master`。需要跟踪官方更新时，添加 `upstream` 指向 `https://github.com/google-research/football.git`。先在子模块提交，在主项目根目录执行 `git add backend/football`，再运行下方构建和测试。通过验证后，先推送并核对 Fork 的 `master`，再推送主项目。构建脚本从 Git 索引读取子模块提交并校验子模块 HEAD，通过 `git archive` 导出，未提交的引擎文件不会进入构建。
+
+构建标识包含引擎提交、编译器与 Python 版本、构建脚本和 Python 适配器。迁移保持协议与统计规则版本不变，但构建标识改变。在途旧比赛需用原构建续跑，已经结算的兼容报告可以继续读取。
+
 ## 复测顺序
 
 以下命令从 `backend/` 开始，使用独立运行目录和测试库。WSL 中需已有 GRF 构建依赖和指定版本的 `backend/football`。如无旧 Python 环境，可省略 `GRF_DEPENDENCY_PYTHON`，让脚本安装依赖。
 
 ```bash
+git submodule update --init -- football
 unset PYTHONPATH
 GRF_DEPENDENCY_PYTHON="$HOME/touchline-grf/venv/bin/python" bash tools/build_grf_linux.sh "$HOME/touchline-grf-statistics"
 cd tools
@@ -100,7 +119,7 @@ py="$HOME/touchline-grf-statistics/venv/bin/python"
 "$py" -B -m unittest -fv test_grf_manager test_grf_match
 ```
 
-构建先运行 [C++ 规则测试](../backend/tools/grf/tests/rules.cpp)。2026-12-22 复测通过 C++ 规则测试和 25 项 Python 测试，其中经理模式 21 项、旧事实处理 4 项。对照组覆盖重启和中场后的跨进程续跑、连续模拟、不同采样频率、统计与回放开关。此轮 WSL 构建标识为 `2d5e551fad04a70d01f7cae829482ae9cba30877eb910162a23d50e1138fff41`，会随工具链或源文件改变。
+构建先运行 [C++ 规则测试](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/tests/rules.cpp)。2026-12-22 复测通过 C++ 规则测试和 25 项 Python 测试，其中经理模式 21 项、旧事实处理 4 项。对照组覆盖重启和中场后的跨进程续跑、连续模拟、不同采样频率、统计与回放开关。此轮 WSL 构建标识为 `85204dc42511eb45a5bf236df3c35f6963a9178c6fe65b9c1324dc9cf808b16c`，会随工具链或源文件改变。
 
 回到 Windows 的 `backend/`，将用户名换成本机 WSL 用户。各项测试可独立运行。未安装 sbt 命令时可用[交接文档](handoff.md)中的启动器替换。
 

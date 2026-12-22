@@ -1,6 +1,6 @@
 # GRF 的足球领域模型与基本事实采集草案
 
-评审稿 · 2026-12-17 · 项目基线 `ef29c56` · [GRF 上游源码 3d9e754](https://github.com/google-research/football/tree/3d9e754720a95621bba6475c4d3b0d56fe919014/third_party/gfootball_engine/src) 加[项目采集补丁](../backend/tools/grf_facts.patch)
+评审稿 · 2026-12-17 · 项目基线 `ef29c56` · [GRF 上游源码 3d9e754](https://github.com/google-research/football/tree/3d9e754720a95621bba6475c4d3b0d56fe919014/third_party/gfootball_engine/src) 加[项目采集补丁](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch)
 
 **建议保留原始动作发生的证据和控球变化，在 Scala 中构造接球、易主及其后果，最后再决定个人归属。** 首先需要评审的是哪些信息一旦离开引擎就无法恢复。下文的“建议采集”均未实施，示例不规定 Scala 类名、字段布局或存档格式。
 
@@ -82,7 +82,7 @@
 
 | 环节 | 已经保留 | 当前限制 |
 | --- | --- | --- |
-| [C++ 补丁](../backend/tools/grf_facts.patch) | `RecordedFact` 保存种类、球队、球员槽位、另一人、触球分类与平面位置 | 多个触球路径默认写成 `Touch`，短传、长传和高传合并为 `Pass`。缺少物理步和触球前后球速 |
+| [C++ 补丁](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch) | `RecordedFact` 保存种类、球队、球员槽位、另一人、触球分类与平面位置 | 多个触球路径默认写成 `Touch`，短传、长传和高传合并为 `Pass`。缺少物理步和触球前后球速 |
 | [Python 适配器](../backend/tools/grf_match.py) | 控球读数、比赛模式、采样帧、原生事件和比分核对 | `Recovery` 由观测到的控球队变化生成。候选犯规和确认判罚在本段内匹配后可能合并，原判决时刻不再独立可见 |
 | [Scala 引擎适配器](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala) | 按当时生效的名单把槽位映射到球员，生成 `Timed`、`MatchFrame`，保留中场续跑状态 | 射门目标当前为 `None`。有 `RestartTaken` 类型也不代表已记录每一次实际重启 |
 | [赛后查询](../backend/src/main/scala/services/matches/api/analysis) | 从比赛详情和回放构造传球、得分、控球、失权与球员统计 | 查询可以组合已有证据，无法补回引擎从未导出的执行细节 |

@@ -51,7 +51,7 @@
 
 ## 2. GRF 源码证据与职责边界
 
-GRF 原生对象已经具备清晰的边界。下列文件路径均相对于 `backend/football/third_party/gfootball_engine/src/`，其源码位于本地上游 checkout，项目修改另由 `backend/tools/grf_manager.patch` 和 `backend/tools/grf_facts.patch` 应用。
+GRF 原生对象已经具备清晰的边界。下列文件路径均相对于 `backend/football/third_party/gfootball_engine/src/`，当前源码位于 [GRF Fork](https://github.com/mengguangxuan/football) 子模块。下文保留审计时的能力记录。
 
 | 原生位置 | 已存在的对象与事实 | Scala 处理 |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ GRF 原生对象已经具备清晰的边界。下列文件路径均相对于 `ba
 
 ### 2.1 当前经理补丁已经提供什么
 
-实际导出见 [manager_bindings.hpp](../backend/tools/grf/manager_bindings.hpp)、[manager_rules.hpp](../backend/tools/grf/manager_rules.hpp)、[manager.cpp](../backend/tools/grf/manager.cpp) 和 [grf_manager.py](../backend/tools/grf_manager.py)。
+实际导出见 [manager_bindings.hpp](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_bindings.hpp)、[manager_rules.hpp](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_rules.hpp)、[manager.cpp](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp) 和 [grf_manager.py](../backend/tools/grf_manager.py)。
 
 - `set_squads` 对每队 11–23 人、22 项能力、一个首发门将做校验。原生 `Player` 按 squadIndex 在整个比赛中稳定。冻结报名身份、阵型及输入指纹后启动，Scala 不需要同步 C++ 的全部 Player 对象。
 - `advance_manager` 与 `resume_manager` 负责推进、自然死球、中场、终场和换人确认。原生负责活动槽位、红牌锁槽、不得重新上场及最多五次换人。队内序号不是生涯 ID。
@@ -408,7 +408,7 @@ final case class MatchFrame(
 
 ### 7.1 唯一原生路径
 
-退役 `tools/grf_match.py`、旧事实队列和推断逻辑，保留 `tools/grf_manager.py`。两份 C++ 补丁现在有实际依赖关系。经理 patch 在旧 facts patch 定义的 RecordFact、RecordShot 修饰位和若干裁判接入点之上应用，**不能直接删 grf_facts.patch**。将经理模式仍使用的动作发生点、进球归属、正式犯规/出牌和射门意图标记移入唯一经理补丁，去掉旧观察事件队列、无调用方的绑定与 Python 推断，再从固定上游干净构建一次。原生模拟逻辑和已经通过测试的比赛控制接口继续复用。
+退役 `tools/grf_match.py`、旧事实队列和推断逻辑，保留 `tools/grf_manager.py`。两份 C++ 补丁已经迁入 GRF Fork。退役旧事实队列时要保留经理模式使用的动作发生点、进球归属、正式犯规、出牌和射门意图标记。
 
 如果仅实施 Scala 侧迁移，可先保持对 C++ 构建的依赖关系，切换完成后紧接着清理原生旧桥接。不要在中间阶段把 `manager=true/false` 作为长期对外选择。简略赛果仍为显式产品功能，无需使用旧 GRF worker。
 

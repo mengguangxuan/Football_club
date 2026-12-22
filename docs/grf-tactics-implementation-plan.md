@@ -75,7 +75,7 @@ object TeamInstructions:
 {"tactics":{"defenseWidth":0.70,"offenseDepth":0.34}}
 ```
 
-该片段只展示新增字段。复用 [GrfRequest](../backend/src/main/scala/services/matches/utils/grf/protocol/GrfRequest.scala) 生成开场与临场的同一格式。坐标换算留在 [grf_manager.py](../backend/tools/grf_manager.py#L30)。Python 将两队参数传给 [SetSquads](../backend/tools/grf/manager_bindings.hpp#L35) 扩展的配置入口，C++ 一次校验两队后写入 ScenarioConfig。经理模式建队时，在球队 AI 首次读取参数前把两项值写入 TeamData 的 userProperties，并同步初始化快照记录的 managerWidth、managerDepth。不可通过伪造死球窗口或先推进一步来设置开场战术。
+该片段只展示新增字段。复用 [GrfRequest](../backend/src/main/scala/services/matches/utils/grf/protocol/GrfRequest.scala) 生成开场与临场的同一格式。坐标换算留在 [grf_manager.py](../backend/tools/grf_manager.py#L30)。Python 将两队参数传给 [SetSquads](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_bindings.hpp#L35) 扩展的配置入口，C++ 一次校验两队后写入 ScenarioConfig。经理模式建队时，在球队 AI 首次读取参数前把两项值写入 TeamData 的 userProperties，并同步初始化快照记录的 managerWidth、managerDepth。不可通过伪造死球窗口或先推进一步来设置开场战术。
 
 保留初始输入指纹。之后重新建环境时始终使用冻结开场值，恢复原生快照后以快照内的临场值继续。替换开场 JSON 中的参数会改变指纹。新构建要校验原生 build、输入协议和快照格式，分别处理不兼容情况。只有原生字节布局改变时才需要改变该布局的版本号。
 
@@ -97,7 +97,7 @@ object TeamInstructions:
 | 只改一项球队指令 | side、slots 及完整两项 tactics。另一项取所选版本的确定值 |
 | 同时调整 | 一次提交所有发生变化的部分，双方共用同一 windowId。不得先换人再开第二个窗口改战术 |
 
-**处理原值重发。** [审计实验](grf-tactics-audit.md#四同一快照对照)中两组死球样本重发默认值产生额外轨迹差异。[ApplyTactics](../backend/tools/grf/manager.cpp#L43) 会立即刷新 AI。发送端只发变更字段，原生端对相同规范化值跳过重复刷新。还要检查 [Resume](../backend/tools/grf/manager.cpp#L244) 对 c.supplied 无条件调用 ApplyLineup 的行为，避免纯参数调整顺带重置动态站位。中场恢复、罚下锁槽和真实换人仍须执行。用同快照分别隔离空确认、相同槽位、原值重发、纯换人和纯指令五种操作。
+**处理原值重发。** [审计实验](grf-tactics-audit.md#四同一快照对照)中两组死球样本重发默认值产生额外轨迹差异。[ApplyTactics](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp#L43) 会立即刷新 AI。发送端只发变更字段，原生端对相同规范化值跳过重复刷新。还要检查 [Resume](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp#L244) 对 c.supplied 无条件调用 ApplyLineup 的行为，避免纯参数调整顺带重置动态站位。中场恢复、罚下锁槽和真实换人仍须执行。用同快照分别隔离空确认、相同槽位、原值重发、纯换人和纯指令五种操作。
 
 [LineupRules](../backend/src/main/scala/services/matches/utils/LineupRules.scala#L38) 移除旧指令必须完全相等的限制，替换为新字段和名单校验。C++ 先验证双方，再执行调整。经理回执已返回两队实际采用的用户参数和确认窗口的比赛毫秒，供 Scala 与目标方案对账。区分确认时刻和继续推进后的停止时刻。只在确认成功后写入正式 MatchPlan、PlanApplied；仅真实进出场产生 Substitution。纯战术变更不得改变出场区间或名额。
 

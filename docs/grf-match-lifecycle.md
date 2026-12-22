@@ -4,7 +4,7 @@
 
 每名报名球员从赛前起就有独立的 `PlayerData` 和 `Player`。替补上场时才创建身体和控制器。外部教练提交“让谁上、让谁下、接下来怎么站”，只传名单编号和战术参数。对象的创建、引用和销毁都留在 C++。这样既能真正换一个人，也能让下场者保留自己的进球、黄牌和出场时间。
 
-本文是设计稿，依据本地 GRF `3d9e754720a95621bba6475c4d3b0d56fe919014` 与项目的 [grf_facts.patch](../backend/tools/grf_facts.patch) 静态审计。以下新接口均待实现。沿用[球员能力方案](grf-player-attributes.md)的 22 项能力和[单场统计方案](grf-cpp-statistics.md)讨论后的方案 A。涉及按固定步号换半场、用最新名单解释旧槽位、场上与名单共用下标的部分，以本文为准。
+本文是设计稿，依据本地 GRF `3d9e754720a95621bba6475c4d3b0d56fe919014` 与项目的 [grf_facts.patch](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch) 静态审计。以下新接口均待实现。沿用[球员能力方案](grf-player-attributes.md)的 22 项能力和[单场统计方案](grf-cpp-statistics.md)讨论后的方案 A。涉及按固定步号换半场、用最新名单解释旧槽位、场上与名单共用下标的部分，以本文为准。
 
 ## 1. 先看一场比赛
 
@@ -253,7 +253,7 @@ resume_manager(windowId, changes)
 | [grf_match.py](../backend/tools/grf_match.py#L139)、[GrfMatchEngine](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L51) | 移除固定步数、整分钟起点、每段必到 45/90 及固定帧数校验。验证实际比赛时间、阶段、帧序、身份和快照连续性。使用返回的原生时钟，不能从最后一帧重建比赛时间 |
 | [AdvanceMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala#L35)、[MatchEngineStateTable](../backend/src/main/scala/services/matches/tables/MatchEngineStateTable/MatchEngineStateTable.scala) | 仅 `FullTime` 结算，替换 `minute >= 90`。同事务保存实际变更、比赛状态、快照和本段输出。失败保留旧版本，重试同一操作返回既有结果。终场先落报告，再移除续跑快照 |
 
-**统计跟人走。** 原生进球确认时累加进球者自己的记录，按整队 `squad` 导出，包括已换下和罚下者。射门、传球等跨时刻动作绑定发生时的报名编号，遇到重启按统计规则收尾。若过渡期保留 [`ObservationSlot`](../backend/tools/grf_facts.patch#L92)，事实产生时同时记录双方报名编号，避免一段里换人后用最终名单解释旧事件。
+**统计跟人走。** 原生进球确认时累加进球者自己的记录，按整队 `squad` 导出，包括已换下和罚下者。射门、传球等跨时刻动作绑定发生时的报名编号，遇到重启按统计规则收尾。若过渡期保留 [`ObservationSlot`](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch#L92)，事实产生时同时记录双方报名编号，避免一段里换人后用最终名单解释旧事件。
 
 **回放只负责画面。** 每帧只保留球与可见球员的位置、方向、必要的显示身份和时间。可以按段保存槽位到显示身份的映射，映射变化时另起一段，罚下者隐藏。同一时刻的前后画面以序号排序，换人和重启处禁止跨人或跨重置插值。若继续每 5 秒采样，采样格点跨段连续，必要时加边界帧。回放无需解析换人、进球、战术或裁判决定。关掉回放后仍能完整推进、续跑、统计和结算。
 

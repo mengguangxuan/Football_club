@@ -2,7 +2,7 @@
 
 **2026-12-22 进度**　基础统计和原生快照已经落地。[地面对抗、抢断、拦截和解围](grf-manager-status.md#2026-12-22-抢断拦截对抗与解围)已接入。射正、中框、封堵与门将接住和拨出按部分覆盖提供，见[已实现口径与测试](grf-manager-status.md#2026-12-22-射门与防守)。后续统计复用经理模式的报名身份、出场记录和终场报告。本文第 4.1 节的分段映射与第 6.1 节的旧接口已被取代。开发请从[联合实施计划 P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发)开始。
 
-**初版设计评审稿**　项目基线 `5f0cc43`，GRF [`3d9e754`](https://github.com/google-research/football/tree/3d9e754720a95621bba6475c4d3b0d56fe919014/third_party/gfootball_engine)。需求来自本地 `docs/statics.md`。下文的源码行号指未打补丁的上游版本，项目已有扩展另见 [grf_facts.patch](../backend/tools/grf_facts.patch)。
+**初版设计评审稿**　项目基线 `5f0cc43`，GRF [`3d9e754`](https://github.com/google-research/football/tree/3d9e754720a95621bba6475c4d3b0d56fe919014/third_party/gfootball_engine)。需求来自本地 `docs/statics.md`。下文的源码行号指未打补丁的上游版本，项目已有扩展另见 [grf_facts.patch](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch)。
 
 **建议让每个 GRF `Match` 持有一个可关闭的 `MatchStatistics`。** 比赛执行动作、确认判罚和更新位置时，直接用已有球员、球队、球和裁判对象更新计数。中场随引擎保存累计量，终场一次导出。第一批只证明一场含换人的比赛能在关闭回放后产出可信的比分、个人进球和射门。
 
@@ -53,12 +53,12 @@ Scala 传入开场配置、本段阵容对应表和可选续跑快照
 
 ### 2.2 文件级改动
 
-上游源码根为 `backend/football/third_party/gfootball_engine/`。本项目的[构建脚本](../backend/tools/build_grf_linux.sh)用 `git archive HEAD` 导出上游，再应用补丁。仅编辑嵌套仓库工作树或 WSL 生成目录不会进入下一次构建。
+当前源码在 GRF 子模块的 `backend/football/third_party/gfootball_engine/`。[构建脚本](../backend/tools/build_grf_linux.sh) 导出主项目锁定的提交。实际实现和验收步骤见[引擎版本管理](grf-manager-status.md#引擎版本管理)。下表中分段和旧绑定描述仅保留作设计记录。
 
 | 位置 | 建议改动 |
 | --- | --- |
-| `backend/tools/grf/metrics/matchstatistics.{hpp,cpp}`（新增） | 在项目仓库维护可直接阅读和测试的 C++ 源码。构建时复制到导出树的 `src/onthepitch/`，核心代码不引用 Python、SQLite 或 Scala |
-| `backend/tools/grf_statistics.patch`（新增） | 在已有补丁之后应用，只放上游接入点。将实现文件加入 [sources.cmake 的 GAME_SOURCES][cmake]，沿用 [C++14][cpp]。绑定代码放在 `ai.cpp` 一侧，避免游戏库依赖 Python |
+| `src/manager_*.hpp` 和 `src/manager.cpp` | 直接在 GRF Fork 内维护原生规则、快照与采集。规则测试见 `src/tests/rules.cpp` |
+| `sources.cmake` 和 `ai.cpp` | 在 Fork 注册 C++14 源文件，Python 绑定留在 `ai.cpp` 一侧 |
 | `src/onthepitch/match.hpp/.cpp` | 由 `Match` 持有统计器，随新比赛初始化，访问双方和比分。复用场上对象生命周期，避免进程全局单例 |
 | `src/onthepitch/` 下的 `player/humanoid/humanoid.cpp`、`referee.cpp` | 在真实动作与裁判决定处调用统计器，具体位置见第 3 节。首批仅接射门、进球与阶段诊断 |
 | [ai.cpp][ai]、[grf_match.py](../backend/tools/grf_match.py) | 按现有 `ContextHolder` 与 Boost.Python 方式暴露段开始、段结束接口。只在段边界转换统计字典，物理步内不调用 Python |

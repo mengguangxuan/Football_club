@@ -32,7 +32,7 @@
 
 | 证据 | 实施要求 |
 | --- | --- |
-| [构建脚本](../backend/tools/build_grf_linux.sh#L8) 只导出上游 HEAD 并应用 [事实补丁](../backend/tools/grf_facts.patch)。三份稿都准备改 `ai.cpp`、`Match` 或配置入口 | 维护一条补丁链和一套绑定。避免分别开发三个补丁再合并同一处头文件、初始化及二进制读写顺序 |
+| 早期构建脚本只导出上游 HEAD 并应用 [事实补丁](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch)。三份稿都准备改 `ai.cpp`、`Match` 或配置入口 | 现已统一到 GRF Fork 的同一套源码和绑定 |
 | [grf_match.py](../backend/tools/grf_match.py#L139) 按 `steps_left` 驱动。[GrfMatchEngine](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L49) 把一整段按固定阵容解释，按回放采样秒组装事件，以 `playback.last.clock` 推进 | 关闭回放、同段换人或非 5 秒时间点返回都会出问题。进度、换人回执和关键事实独立解码，帧为空也能完成请求 |
 | [ChangeMatchPlanMessage](../backend/src/main/scala/services/matches/api/ChangeMatchPlanMessage.scala#L32) 立即写正式计划与名额，[LineupRules](../backend/src/main/scala/services/matches/utils/LineupRules.scala#L15) 要求填满 11 槽并限制战术 | 赛前、草稿、回执分开。罚下后的锁定槽不再要求填人。允许取消尚未执行的换人。只有正式离场者不得重返 |
 | [MatchParticipation](../backend/src/main/scala/services/matches/utils/MatchParticipation.scala#L8) 基于计划区间，[AdvanceMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala#L37) 以正整数秒筛人、按分钟终场 | 不足一秒也可能已经出场。按原生入场记录判资格和出场，最后才换算显示秒数。同步检查更衣室与赛后结算消费者 |
@@ -55,7 +55,7 @@
 
 **方案 A 的进球路径。** 在 [`Match::Process` 确认进球处][goal]，沿用正式记分。待受益队、乌龙标志和最后触球人都确定后调用一次统计函数。普通进球给进球者的 `goals` 加一。确认乌龙时，给受益队记录乌龙送分并保留责任人。归属缺失的进球单列，三个分项互斥。不能从比分差再生成一次进球。`RecordFact` 会跳过空球员，不能作为这条路径的唯一入口。
 
-射门沿用[已有动作标记](../backend/tools/grf_facts.patch#L222)，仅在实际触球且射门标记成立时累计。保留紧急大脚与射门的区别。`MatchStatistics` 若保留，只负责跨人关联、规则函数和只读出报。`PlayerStat` 继续只表示能力。关闭统计时仍能判球、换人、恢复、计出场并画出比赛。
+射门沿用[已有动作标记](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch#L222)，仅在实际触球且射门标记成立时累计。保留紧急大脚与射门的区别。`MatchStatistics` 若保留，只负责跨人关联、规则函数和只读出报。`PlayerStat` 继续只表示能力。关闭统计时仍能判球、换人、恢复、计出场并画出比赛。
 
 ### 2.2 只发布一套经理接口
 
@@ -102,8 +102,8 @@ P5 可以在 P0 确定字段后独立准备。P1 到 P4 使用固定测试名单
 
 ### P0　固定构建和可重复的对照
 
-1. 在 [build_grf_linux.sh](../backend/tools/build_grf_linux.sh) 检查 GRF 提交，使用独立 WSL 运行目录和干净导出树。过渡期顺序固定为 `grf_facts.patch → grf_manager.patch`。后者是建议新增的唯一上游接入补丁，集中处理三份稿件的重叠修改。独立 C++ 实现与单测放到 `backend/tools/grf/`，构建时复制到导出树并加入 `sources.cmake`。保持 C++14。
-2. 构建标识覆盖 GRF 提交、补丁顺序和内容、新增源码、绑定与构建配置。区分接口版本、快照格式和统计规则版本，使仅涉及展示的变动可以直接使用既有报告。新协议只接受受信任的后端快照。
+1. [构建脚本](../backend/tools/build_grf_linux.sh) 从主项目索引读取 GRF 子模块提交，核对源码版本后导出独立 WSL 构建树。原生实现和 C++14 规则测试由 [Fork](https://github.com/mengguangxuan/football) 维护。
+2. 构建标识覆盖 GRF 提交、工具链版本、Python 适配器与构建脚本。区分接口版本、快照格式和统计规则版本，使仅涉及展示的变动可以直接使用既有报告。新协议只接受受信任的后端快照。
 3. 固定两套左右队处理顺序、相同首发、不同长度替补、两名能力不同的前锋。先跑当前实现，记录步号、两种时钟、进球、场上人、耗时和快照大小。保留 `take_facts` 供比对，但不能给新统计供数。
 
 **通过条件**　从空目录构建两次均能加载，旧测试仍可在原目录运行。测试可读出实际加载的构建标识和队伍处理顺序。以后比对轨迹以同一个新构建的连续运行作为基准，计划内的能力和时钟变化不要求复现旧比赛比分。
@@ -172,7 +172,7 @@ P5 可以在 P0 确定字段后独立准备。P1 到 P4 使用固定测试名单
 - **世界快照。** [`withoutReplay`](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameTable.scala#L135) 会剥离 `events / frames`，[MatchReplayTable](../backend/src/main/scala/services/matches/tables/MatchReplayTable/MatchReplayTable.scala#L23) 又在读取时拼回。对新协议比赛，调整剥离逻辑，将比赛中需要展示的少量关键事实和生效计划留在世界快照。跳过旧回放块的写入和自动恢复。正式统计页面和导出只读报告，事件列表无需反算比分或乌龙。
 - **坐标。** 只保留 [MatchPlaybackTable](../backend/src/main/scala/services/matches/tables/MatchPlaybackTable/MatchPlaybackTable.scala) 作为新比赛画面来源。按 `(world_id, match_id, revision)` 每次提交至多一段，内部按时间和序号排序。[读取 API](../backend/src/main/scala/services/matches/api/GetMatchPlaybackMessage.scala) 及前端缓存改为 `afterRevision / throughRevision`。每帧仅含时间、球和可见球员坐标及必要显示身份，换人或重置处断开插值。新表使用版本化表名或显式更新建表逻辑，单改 `CREATE TABLE IF NOT EXISTS` 不会改变已有主键。
 - **操作。** [MatchCentre](../frontend/src/pages/coachDesk/components/MatchCentre.tsx#L53) 按返回阶段和窗口显示允许的按钮、草稿和已生效换人。去掉用分钟推断中场与终场的提示。回放关闭时仍能查看比分并完成全部操作。[分析页](../frontend/src/pages/coachDesk/components/MatchAnalysis/Overview.tsx) 对未采指标明确说明，不把未知显示成零。
-- **退出旧链路。** 按 [MatchRoutes](../backend/src/main/scala/services/matches/routes/MatchRoutes.scala) 逐项检查旧查询消费者。已覆盖的接口改读报告，无消费者的退役。仍需保留的功能先补报告证据或明确标为暂不可用。旧事实队列和 Python 推断退出后，将射门意图标记移入唯一的经理补丁，清除对 `grf_facts.patch` 的依赖并重新做干净构建。
+- **退出旧链路。** 按 [MatchRoutes](../backend/src/main/scala/services/matches/routes/MatchRoutes.scala) 逐项检查旧查询消费者。已覆盖的接口改读报告，无消费者的退役。仍需保留的功能先补报告证据或明确标为暂不可用。两份补丁已迁入 Fork，退役旧事实队列时保留射门意图标记与判罚接入点。
 
 **通过条件**　测试库内移除该场旧事件块与全部画面，关闭 GRF、重启后端，仍能读取相同的赛果、个人行和报告。反向测试只提供时间、坐标与显示身份即可播放。第 63 分钟连续两段均可增量加载，画面不跨人插值。
 
@@ -193,9 +193,9 @@ P5 可以在 P0 确定字段后独立准备。P1 到 P4 使用固定测试名单
 
 **以下为改动前的审计基线（`21c8715`）**，行号与版本对应当时构建。单独汇总已有判罚无需改快照，本次同时接入传控，已调整布局。
 
-现有实现替代了早期草案里的 `BeginSegment`、全场人员编号表、Python 跨步统计和 Scala 回放推断。继续用 [Appearance 和 Totals](../backend/tools/grf/manager_rules.hpp)、[ProcessManagerState](../backend/tools/grf/manager.cpp) 和 [Report](../backend/tools/grf/manager_bindings.hpp)。经理模式协议为 2，快照格式、报告结构和统计规则版本分别为 1。生涯身份通过开场冻结的 `(side, squadIndex)` 对应到 AthleteId。球员换槽不换身份，替补不会继承被换下者的计数。
+现有实现替代了早期草案里的 `BeginSegment`、全场人员编号表、Python 跨步统计和 Scala 回放推断。继续用 [Appearance 和 Totals](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_rules.hpp)、[ProcessManagerState](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp) 和 [Report](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_bindings.hpp)。经理模式协议为 2，快照格式、报告结构和统计规则版本分别为 1。生涯身份通过开场冻结的 `(side, squadIndex)` 对应到 AthleteId。球员换槽不换身份，替补不会继承被换下者的计数。
 
-**代码取证。** 下表行号来自实际应用 [facts](../backend/tools/grf_facts.patch) 和 [manager](../backend/tools/grf_manager.patch) 两个补丁后的 `third_party/gfootball_engine/src/onthepitch/`。改动写回补丁和项目的 [GRF 源文件](../backend/tools/grf/)，构建目录只用于核对。
+**代码取证。** 下表行号基于迁移前的构建树。当前改动直接提交到 [GRF 源码](https://github.com/mengguangxuan/football/tree/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src)，构建目录只用于核对。
 
 | 事实 | 已有证据 | 要补的能力与误判风险 |
 | --- | --- | --- |
