@@ -12,7 +12,8 @@ import MatchWrite.{Check, Context}
 import services.matches.tables.MatchPlaybackTable.MatchPlaybackTable
 import services.matches.tables.MatchEngineStateTable.MatchEngineStateTable
 import services.matches.tables.MatchReportTable.MatchReportTable
-import services.matches.utils.{FixtureRules, ManagerMatchEngine}
+import services.matches.utils.FixtureRules
+import services.matches.utils.grf.ManagerMatchEngine
 
 final case class AdvanceMatchMessage(
   write: WorldWrite,

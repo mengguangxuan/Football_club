@@ -4,7 +4,8 @@ import io.circe.Json
 import io.circe.parser.decode
 import io.circe.syntax.*
 import services.matches.objects.*
-import services.matches.utils.{ManagerProtocol, TacticRules}
+import services.matches.utils.TacticRules
+import services.matches.utils.grf.GrfRequestBuilder
 import services.athlete.objects.Position
 import services.squad.objects.TeamId
 
@@ -33,5 +34,5 @@ object TacticRulesTest:
     for json <- List("{}", """{"defenseWidth":"0.7","offenseDepth":0.34}""", """{"defenseWidth":0.5}""", """{"defenseWidth":0,"offenseDepth":1,"width":"Wide"}""",
         """{"buildUp":"Wide","defence":"HighPress","transition":"Counter"}""") do
       assert(decode[TeamInstructions](json).isLeft)
-    assert(slots.map(ManagerProtocol.role) == Vector("GK","LB","CB","CB","RB","DM","CM","CM","LM","RM","CF"))
-    assert(ManagerProtocol.role(slots(1).copy(point = PitchPoint(20, 50))) == "RB")
+    assert(slots.map(GrfRequestBuilder.role(_).toString) == Vector("GK","LB","CB","CB","RB","DM","CM","CM","LM","RM","CF"))
+    assert(GrfRequestBuilder.role(slots(1).copy(point = PitchPoint(20, 50))).toString == "RB")

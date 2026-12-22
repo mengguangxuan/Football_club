@@ -4,8 +4,14 @@ import io.circe.parser.decode
 import io.circe.syntax.*
 import scala.util.Try
 import services.matches.objects.*
-import services.matches.utils.ManagerProtocol.*
-import services.matches.utils.{LineupRules, ManagerMatchEngine}
+import services.matches.utils.grf.protocol.{GrfEvent as Event, EventKind}
+import services.matches.utils.grf.protocol.GrfRequest.protocolVersion
+import services.matches.utils.grf.protocol.GrfResponse.*
+import services.matches.utils.grf.GrfRequestBuilder.{change, roster}
+import services.matches.utils.grf.GrfStateValidator.*
+import services.matches.utils.grf.GrfPlaybackMapper.playback
+import services.matches.utils.grf.GrfReportMapper
+import services.matches.utils.LineupRules
 import services.matches.objects.apiTypes.{Discipline, Passing}
 import services.system.SmokeData.*
 
@@ -26,16 +32,16 @@ object ManagerProtocolTest:
     assert(player.copy(status = LineupStatus.Substitute).asJson.as[PlayerState].isLeft)
     val changed = plan.copy(tactic = tactic.copy(version = 2, instructions = TeamInstructions(.85, .34)))
     assert(change(0, roster(plan), plan, plan.copy(lineup = a.lineup)).isEmpty)
-    val delta = change(0, roster(plan), plan, changed).get.hcursor
+    val delta = change(0, roster(plan), plan, changed).get.asJson.hcursor
     assert(delta.get[TeamInstructions]("tactics").contains(changed.tactic.instructions))
     assert(!delta.downField("formation").succeeded)
     val swapped = plan.copy(lineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute))))
-    val onlyPlayers = change(0, roster(plan), plan, swapped).get.hcursor
+    val onlyPlayers = change(0, roster(plan), plan, swapped).get.asJson.hcursor
     assert(onlyPlayers.keys.get.toSet == Set("side", "slots"))
     assert(onlyPlayers.get[Vector[Int]]("slots").exists(_.last == 11))
     val slots = tactic.formation.slots
     val moved = changed.copy(tactic = changed.tactic.copy(formation = Formation(slots.updated(1, slots(1).copy(point = PitchPoint(21, 33))))))
-    assert(change(0, roster(plan), plan, moved).get.hcursor.keys.get.toSet == Set("side", "slots", "formation", "tactics"))
+    assert(change(0, roster(plan), plan, moved).get.asJson.hcursor.keys.get.toSet == Set("side", "slots", "formation", "tactics"))
     assert(Try(verifyInstructions(TeamInstructions.default, changed.tactic.instructions)).isFailure)
     val fixtureData = Match(fixture, season, home, away, kickoff, MatchState.Scheduled)
     val before = LineupRules.start(fixtureData, Vector(plan), homeRoster).state.asInstanceOf[MatchState.Playing].detail
@@ -75,7 +81,7 @@ object ManagerProtocolTest:
     assert(invalid.asJson.as[MatchState].isLeft)
     assert(decode[ManagerPhase]("\"extra\"").isLeft)
     val team = Side((0 to 10).toVector, 0, 0, 0, 0, Vector.empty, TeamInstructions.default)
-    val half = Status(ManagerPhase.HalfTime, "HalfTime", 1, 2700000, 123, Vector(0, 0), Vector(0, 0), Vector(team, team), protocolVersion, 1)
+    val half = Status(ManagerPhase.HalfTime, Reason.HalfTime, 1, 2700000, 123, Vector(0, 0), Vector(0, 0), Vector(team, team), protocolVersion, 1)
     val sample = Sample(1000, 1, Vector(-1, .42, .5), Vector(Vector(PositionSample(0, 0, 0)), Vector.empty))
     val squads = Vector(Vector(substitute), Vector.empty)
     val frames = playback(Vector(sample), squads, 0, 0, half)
@@ -99,10 +105,10 @@ object ManagerProtocolTest:
     assert(Try(validateEvents(Vector(goal.copy(kind = EventKind.Offside)), half, 0, 0, 0)).isFailure)
     val yellow = goal.copy(kind = EventKind.Yellow, actor = 0)
     val twoYellows = Vector(yellow, yellow.copy(sequence = 1))
-    ManagerMatchEngine.verifyDiscipline(Discipline(0, 2, 0, 1, 0), twoYellows, 1)
-    ManagerMatchEngine.verifyDiscipline(Discipline(0, 0, 1, 1, 0), Vector(yellow.copy(kind = EventKind.Red)), 1)
-    assert(Try(ManagerMatchEngine.verifyDiscipline(Discipline(0, 2, 1, 1, 0), twoYellows, 1)).isFailure)
-    assert(Try(ManagerMatchEngine.verifyDiscipline(Discipline(0, 2, 0, 1, 0), twoYellows, 0)).isFailure)
+    GrfReportMapper.verifyDiscipline(Discipline(0, 2, 0, 1, 0), twoYellows, 1)
+    GrfReportMapper.verifyDiscipline(Discipline(0, 0, 1, 1, 0), Vector(yellow.copy(kind = EventKind.Red)), 1)
+    assert(Try(GrfReportMapper.verifyDiscipline(Discipline(0, 2, 1, 1, 0), twoYellows, 1)).isFailure)
+    assert(Try(GrfReportMapper.verifyDiscipline(Discipline(0, 2, 0, 1, 0), twoYellows, 0)).isFailure)
     assert(Discipline(-1, 0, 0, 0, 0).asJson.as[Discipline].isLeft)
     assert(Try(validateEvents(Vector(goal.copy(side = 2)), half, 0, 0, 0)).isFailure)
     assert(Try(validateEvents(Vector(goal.copy(kind = EventKind.Foul)), half, 0, 0, 0)).isFailure)

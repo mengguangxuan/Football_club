@@ -327,7 +327,7 @@ WHERE a.world_id = ?;
 2. `ChangeMatchPlan` 区分赛前修正和比赛中的草稿。草稿写 `MatchVersion` 并保留之前的续跑快照。窗口确认由 `AdvanceMatch` 同时提交双方方案，校验比赛、构建、冻结名单、原生阶段、窗口和事件顺序。换人、罚下、调位分别处理。用原生确认的时间和区间写出场记录。
 3. `FullTime` 时先校验正式比分、个人进球、对手乌龙送分、未归属进球和射门合计，再写正式结果、报告及出场。通过 `ApplyMatchFatigueMessage(step, matchId)` 调取同一事务内已确认的出场，按现行规则首发扣 12、替补登场扣 7、未登场不扣，最低 0。只在 `athlete` 中应用一次。随后依据出场调用球员反应和关系 API，删除快照并完成时间轴提交。任何一步失败，仍能从原窗口或快照重试。
 4. 简略赛果保留 `Finished(result, None)`，不伪造个人出场和详细报告。积分榜取 `initialStandings` 加同版本可见的正式赛果。报告始终读 [MatchReportTable](../backend/src/main/scala/services/matches/tables/MatchReportTable/MatchReportTable.scala)，详细比赛缺报告应报错。禁用回放不影响任何业务事实。
-5. 继续沿用 [GRF 分阶段计划](grf-refactor-implementation-plan.md) 的 P7/P8。把原生回执的 `entered、left、dismissed、playedMs` 存在比赛域，避免 [Scala 适配器](../backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala) 只保留展示秒数。P7 的回放按 `afterRevision / throughRevision` 加载，别再依赖全量世界存档重组画面。P8 新指标要有原生证据。
+5. 继续沿用 [GRF 分阶段计划](grf-refactor-implementation-plan.md) 的 P7/P8。把原生回执的 `entered、left、dismissed、playedMs` 存在比赛域，避免 [Scala 适配器](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 只保留展示秒数。P7 的回放按 `afterRevision / throughRevision` 加载，别再依赖全量世界存档重组画面。P8 新指标要有原生证据。
 
 ### 6.3 日历与训练
 

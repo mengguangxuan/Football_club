@@ -69,13 +69,13 @@ object TeamInstructions:
 
 ### 3.1 开球
 
-在 [ManagerMatchEngine](../backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala#L25) 两队各自的 `start.teams[i]` 中新增 `tactics`，与 formation、roster、squad 并列。首发和替补按最终赛前方案绑定。开球前可以在原报名集合内修正，第一次初始化引擎时冻结最终输入，包括双方阵型、角色、两项参数、名单顺序、22 项能力及种子。
+在 [GrfRequestBuilder](../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala) 两队各自的 `start.teams[i]` 中新增 `tactics`，与 formation、roster、squad 并列。首发和替补按最终赛前方案绑定。开球前可以在原报名集合内修正，第一次初始化引擎时冻结最终输入，包括双方阵型、角色、两项参数、名单顺序、22 项能力及种子。
 
 ```json
 {"tactics":{"defenseWidth":0.70,"offenseDepth":0.34}}
 ```
 
-该片段只展示新增字段。复用 [ManagerProtocol](../backend/src/main/scala/services/matches/utils/ManagerProtocol.scala) 生成开场与临场的同一格式。坐标换算留在 [grf_manager.py](../backend/tools/grf_manager.py#L30)。Python 将两队参数传给 [SetSquads](../backend/tools/grf/manager_bindings.hpp#L35) 扩展的配置入口，C++ 一次校验两队后写入 ScenarioConfig。经理模式建队时，在球队 AI 首次读取参数前把两项值写入 TeamData 的 userProperties，并同步初始化快照记录的 managerWidth、managerDepth。不可通过伪造死球窗口或先推进一步来设置开场战术。
+该片段只展示新增字段。复用 [GrfRequest](../backend/src/main/scala/services/matches/utils/grf/protocol/GrfRequest.scala) 生成开场与临场的同一格式。坐标换算留在 [grf_manager.py](../backend/tools/grf_manager.py#L30)。Python 将两队参数传给 [SetSquads](../backend/tools/grf/manager_bindings.hpp#L35) 扩展的配置入口，C++ 一次校验两队后写入 ScenarioConfig。经理模式建队时，在球队 AI 首次读取参数前把两项值写入 TeamData 的 userProperties，并同步初始化快照记录的 managerWidth、managerDepth。不可通过伪造死球窗口或先推进一步来设置开场战术。
 
 保留初始输入指纹。之后重新建环境时始终使用冻结开场值，恢复原生快照后以快照内的临场值继续。替换开场 JSON 中的参数会改变指纹。新构建要校验原生 build、输入协议和快照格式，分别处理不兼容情况。只有原生字节布局改变时才需要改变该布局的版本号。
 

@@ -1,0 +1,60 @@
+package services.matches
+
+import io.circe.parser.{decode, parse}
+import io.circe.syntax.*
+import scala.util.Try
+import services.matches.objects.*
+import services.matches.utils.LineupRules
+import services.matches.utils.grf.{GrfRequestBuilder, GrfStateValidator}
+import services.matches.utils.grf.protocol.*
+import services.system.SmokeData.*
+
+object GrfWireTest:
+  def main(args: Array[String]): Unit =
+    val game = Match(fixture, season, home, away, kickoff, MatchState.Scheduled)
+    val plans = Vector(MatchPlan(home, None, tactic, a.lineup), MatchPlan(away, None, tactic, b.lineup))
+    val detail = LineupRules.start(game, plans, athletes).state.asInstanceOf[MatchState.Playing].detail
+    val opening = GrfRequestBuilder.prepare(world, 91, game, detail, None, 2700000, false, None, false)
+    val request = opening.request.asJson.hcursor
+    assert(request.keys.get.toSet == Set("start", "targetMs", "sampleMs", "stopAtRestart", "changes"))
+    val initial = request.downField("start")
+    assert(initial.keys.get.toSet == Set("protocol", "world", "match", "seed", "teams", "statistics"))
+    assert(initial.get[Int]("protocol").contains(5) && initial.get[String]("match").contains(fixture.value))
+    val team = initial.downField("teams").downArray
+    assert(team.keys.get.toSet == Set("team", "roster", "formation", "tactics", "squad"))
+    assert(team.downField("formation").downArray.get[String]("role").contains("GK"))
+    assert(team.downField("squad").focus.contains(homeRoster.map(_.attributes).asJson))
+
+    val stored = """{"physicsTick":123,"nextEvent":8,"snapshot":{"version":3,"build":"native","key":"abc","state":"AQ=="}}"""
+    val saved = GrfContinuation.read(stored)
+    assert(parse(stored).contains(saved.asJson))
+    assert(Try(GrfContinuation.read(stored.replace("123", "-1"))).isFailure)
+    assert(Try(GrfContinuation.read(stored.replace("version\":3", "version\":2"))).isFailure)
+    assert(Try(GrfContinuation.read(stored.replace("state", "missing"))).isFailure)
+    val resume = GrfRequestBuilder.prepare(world, 91, game, detail.copy(windowId = Some(4)),
+      Some(saved), 5400000, false, Some(4), true)
+    val encoded = resume.request.asJson.hcursor
+    assert(encoded.get[Int]("windowId").contains(4) && encoded.get[Int]("sampleMs").contains(5000))
+    assert(encoded.get[GrfSnapshot]("snapshot").contains(saved.snapshot))
+    assert(encoded.downField("start").focus == initial.focus)
+
+    val wire = """{"status":{"phase":"HalfTime","reason":"HalfTime","windowId":1,"matchTimeMs":2700000,
+      "physicsTick":123,"score":[0,0],"halfTime":[0,0],"teams":[],"protocol":5,"restart":1},
+      "build":"native","events":[["HalfTime",-1,-1,-1,2700000,123,0]],"confirmedMs":null,"frames":[],
+      "snapshot":{"version":3,"build":"native","key":"abc","state":"AQ=="},"report":null}"""
+    val response = decode[GrfResponse](wire).toOption.get
+    val side = GrfResponse.Side((0 to 10).toVector, 0, 0, 0, 0, Vector.empty, TeamInstructions.default)
+    val half = response.copy(status = response.status.copy(teams = Vector(side, side)))
+    GrfStateValidator.check(opening, half, detail)
+    assert(Try(GrfStateValidator.check(opening, half.copy(build = "other"), detail)).isFailure)
+    val continuing = opening.copy(request = opening.request.copy(snapshot = Some(saved.snapshot)))
+    GrfStateValidator.check(continuing, half, detail)
+    val otherKey = half.copy(snapshot = Some(saved.snapshot.copy(key = "other")))
+    assert(Try(GrfStateValidator.check(continuing, otherKey, detail)).isFailure)
+    assert(Try(GrfStateValidator.check(opening, half.copy(snapshot = None), detail)).isFailure)
+    assert(GrfContinuation.read(GrfContinuation.save(half, 7).get) == saved)
+    assert(decode[GrfResponse](wire.replace("\"reason\":\"HalfTime\"", "\"reason\":\"Unsupported\"")).isLeft)
+    val malformedReport = wire.replace("null}", "{}}")
+    assert(parse(malformedReport).isRight && decode[GrfResponse](malformedReport).isLeft)
+    assert(decode[GrfResponse](wire.replace("\"AQ==\"", "17")).isLeft)
+    println("GRF wire format, snapshot and window checks passed")

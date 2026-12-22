@@ -209,7 +209,7 @@ P5 可以在 P0 确定字段后独立准备。P1 到 P4 使用固定测试名单
 **首批报告契约与验收。**
 
 1. 在 C++ 的 Report 中遍历已有正式时间线一次，按球员和球队聚合 `foulsCommitted`、`yellowCards`、`straightReds`。按报名对象的 `appearance.dismissed` 汇总 `dismissals`。第一批无需新增可变计数或更改快照布局。两黄被罚下应得到 2 黄、0 直接红、1 罚下。直红应得到 0 黄、1 直接红、1 罚下。吹罚与生效时间不同，判罚不等于已离场。
-2. 个人行继续包含所有实际出场者。逐指标核对球队合计与个人合计，不能归属的事实保留差额并标 partial。新字段明确进入 coverage。报告结构和规则拟升至 2，原生协议与快照布局独立判断。同步修改 [Scala 解码与校验](../backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala)、[报告契约](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala) 及 [报告表](../backend/src/main/scala/services/matches/tables/MatchReportTable/MatchReportTable.scala) 的版本检查。旧报告不得补零冒充已采集。Python 原样传递，Scala 只校验归属、合计、版本并保存。
+2. 个人行继续包含所有实际出场者。逐指标核对球队合计与个人合计，不能归属的事实保留差额并标 partial。新字段明确进入 coverage。报告结构和规则拟升至 2，原生协议与快照布局独立判断。同步修改 [Scala 解码与校验](../backend/src/main/scala/services/matches/utils/grf/GrfReportMapper.scala)、[报告契约](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala) 及 [报告表](../backend/src/main/scala/services/matches/tables/MatchReportTable/MatchReportTable.scala) 的版本检查。旧报告不得补零冒充已采集。Python 原样传递，Scala 只校验归属、合计、版本并保存。
 3. 后续传球与射门关联在 C++ 内保留尚未决出的动作、动作序号、发起者、发生时钟、触球位置、目标与后续干预。位置统一为场地米制坐标，临时镜像只还原副本。球在飞、掌握有利、折射待判时暂停，未决状态与计数一起进 EnvState，布局变动必须更新快照格式。统计内部序号独立于对外 timeline 的 delivered 游标。不能将每次触球都塞进已设上限的经理时间线。
 4. 用固定事件验证无犯规、犯规无牌、两黄、直接红、换人前后同槽不同人、同毫秒两事件和重复读报告。引擎回归比较连续推进与跨进程恢复、开关统计、开关采样。增加球在飞和有利期间的定点快照。传球判定至少覆盖目标接稳、另一队友接稳、弹碰后被断、越位和半场未决。射正须覆盖进球、偏出、中框、封堵、扑出及扑后补射，未验证前保留 notCollected。
 

@@ -2,6 +2,8 @@
 
 审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](grf-refactor-implementation-plan.md)。下文清单描述审计基线及目标。
 
+**2026-12-22 GRF 适配层**　原 ManagerProtocol 已拆分，ManagerMatchEngine 只编排推进。当前目录和职责见[经理模式实施记录](grf-manager-status.md#scala-适配层)。下文审计表中的旧路径与保留建议对应当时版本。
+
 **2026-12-22 报名与出场**　以 `e785b91` 为起点。开场阵容确定报名和首发，GRF 确认真正的入退场、在场位置、罚下及场内体能和牌数。赛前不生成球员回执。球员持久化字段从 10 个减为 6 个。名单、近期用人、终场体能共用版本表的出场读取逻辑。matches 主代码 77 → 79 个文件，matchplay 仍为 27 个，apiTypes 从 5 个变为 7 个。新增的两个查询结果分别面向名单展示和跨服务时长判断，不写入比赛版本。
 
 **2026-12-21 战术历史**　以 `569c6e5` 为起点。开场方案固定 GRF 名单顺序，后续生效方案直接记录为带时钟的 MatchPlan 事件。删除 PlanApplied、planIndex 和 MatchPlan.effectiveAt。草稿没有生效时钟。更新第 3.1 节和下方类型表。matches 主代码 78 → 77 个文件，objects 38 → 37 个文件。详见[实施记录](backend-refactor-status.md)。
@@ -45,7 +47,7 @@
 
 [DetailedMatch.scala](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala) 同时放了 `clock`、`score`、`plans`、报名全对象、`appearances`、两队换人次数、事件、帧及可选经理状态。`ManagerProgress` 里又有精确毫秒、人员状态、罚下和草稿。两套时间及出场表示造成重复校验和旧分支回退。
 
-新的 [ManagerMatchEngine.scala](../backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala) 已经可以取得原生回执和终场报告。它目前仍将每次 C++ 射门变成带 `TouchKind.Unknown` 的 Scala 动作，还会读取原生出场毫秒再舍入为秒，丢掉进入、退出的具体时刻和体能。回放帧暂不接入。应完成这条链路的精简并退役旧链路，再迁移比赛存储。
+新的 [ManagerMatchEngine.scala](https://github.com/mengguangxuan/Football_club/blob/3962cf52488286df617902dd119ce3b6292a5cb7/backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala) 已经可以取得原生回执和终场报告。它目前仍将每次 C++ 射门变成带 `TouchKind.Unknown` 的 Scala 动作，还会读取原生出场毫秒再舍入为秒，丢掉进入、退出的具体时刻和体能。回放帧暂不接入。应完成这条链路的精简并退役旧链路，再迁移比赛存储。
 
 ## 2. GRF 源码证据与职责边界
 

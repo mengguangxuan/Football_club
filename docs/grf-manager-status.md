@@ -39,7 +39,7 @@
 
 ## 当前入口
 
-后端新开的详赛统一使用 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](../backend/tools/grf/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。原 GRF 仓库保持在 `3d9e754720a95621bba6475c4d3b0d56fe919014`，修改通过构建脚本应用到独立副本。
+后端新开的详赛统一使用 [grf_manager.py](../backend/tools/grf_manager.py)，由 Python 创建环境、恢复快照并传输数据。阶段、出场区间和统计在 [C++](../backend/tools/grf/manager.cpp) 中处理。[Scala 适配器](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 校验回执，将队内序号映射为生涯球员，并提交赛果。原 GRF 仓库保持在 `3d9e754720a95621bba6475c4d3b0d56fe919014`，修改通过构建脚本应用到独立副本。
 
 详赛现统一使用扁平的 DetailedMatch。旧格式请用原版本读取。前端尚未适配窗口确认。完整请求顺序见 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)。
 
@@ -53,6 +53,23 @@
 | 结算 | `FullTime` 触发结算。世界版本、操作回执、删除快照、写入 `football_match_reports` 共用一次 SQLite 事务。相同操作 ID 和相同请求可重试。赛后 `getmatchreport` 直接读正式报告，未采集射正。缺少报告或版本不兼容时返回 409 |
 
 每次新操作使用当前的世界版本和新的操作 ID。生涯快照保存关键事件、已生效计划、草稿与确认名单。原生续跑数据只存于服务端，含构建标识、版本和开场指纹。更换构建不能直接续跑旧快照。
+
+## Scala 适配层
+
+2026-12-22　[AdvanceMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala) 在现有事务中读写续跑状态、坐标和报告。[ManagerMatchEngine](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 只组织一次推进。协议 5、快照 3、报告结构 2、规则 4 均沿用本轮拆分前的格式。
+
+| 文件 | 职责 |
+| --- | --- |
+| [protocol](../backend/src/main/scala/services/matches/utils/grf/protocol) | 定义请求、响应、快照、事件和报告。GrfContinuation 编解码数据库中的游标与原生快照。事件仍使用七元数组 |
+| [GrfRequestBuilder](../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala) | 按开场名单绑定报名下标和能力，转换阵型、角色及调整差异 |
+| [GrfClient](../backend/src/main/scala/services/matches/utils/grf/GrfClient.scala) | 对请求编码，调用 Python，处理 45 秒超时与临时文件，解码响应 |
+| [GrfStateValidator](../backend/src/main/scala/services/matches/utils/grf/GrfStateValidator.scala) | 检查输入、阶段、时钟、窗口、事件顺序、构建和快照指纹一致性 |
+| [GrfEventMapper](../backend/src/main/scala/services/matches/utils/grf/GrfEventMapper.scala) | 核对换人，将引擎事件投影到公开比赛时间线 |
+| [GrfStateMapper](../backend/src/main/scala/services/matches/utils/grf/GrfStateMapper.scala) | 校验球员出场、阵容和比分，应用已确认的状态 |
+| [GrfPlaybackMapper](../backend/src/main/scala/services/matches/utils/grf/GrfPlaybackMapper.scala) | 校验采样时序并转换坐标和球员身份 |
+| [GrfReportMapper](../backend/src/main/scala/services/matches/utils/grf/GrfReportMapper.scala) | 核对全场事件、球员和球队行及覆盖情况，生成 MatchReport |
+
+新增字段时先修改对应的协议类型与编解码，再改负责该信息的转换模块。Python 依赖字段是否存在来判断操作，未提供的窗口、快照、阵型或指令必须省略。见 [GrfWireTest](../backend/src/test/scala/services/matches/GrfWireTest.scala)。
 
 ## 复测顺序
 
@@ -76,6 +93,7 @@ $env:FOOTBALL_GRF_PYTHON = '/home/<WSL 用户>/touchline-grf-statistics/venv/bin
 $env:FOOTBALL_DB_PATH = 'target/grf-test-career.sqlite3'
 sbt compile
 sbt "Test / runMain services.athlete.AttributeRegression"
+sbt "Test / runMain services.matches.GrfWireTest"
 sbt "Test / runMain services.matches.ManagerProtocolTest"
 sbt "Test / runMain services.matches.ManagerReportTableTest"
 sbt "Test / runMain services.system.VersionedTacticsSmoke"

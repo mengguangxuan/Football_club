@@ -1,5 +1,9 @@
 # 后端服务边界重构实施记录
 
+## 2026-12-22 Scala 与 GRF 的适配层
+
+[ManagerMatchEngine](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 按顺序准备请求、调用 GRF、校验回执并组织结果。请求、状态、事件、回放、快照和完整终场报告通过私有类型传递。旧 ManagerProtocol 和旧调用入口已删除。[模块索引与复测方法](grf-manager-status.md#scala-适配层)列出各文件职责。Python、C++、HTTP、数据库和版本号保持不变。
+
 ## 2026-12-22 报名、出场与赛后结算
 
 以 `e785b91` 为起点。比赛版本只保存开场名单和 GRF 确认的球员状态。报名时冻结的 Athlete 继续保留。赛前改阵只改开场计划，未上场者不产生首发或出场事实。开球后的查询按球员 ID 关联回执，缺失、重复和越过比赛时钟的记录均不接受。
@@ -52,7 +56,7 @@
 
 **2026-12-21 B3 正式报告**　旧库 HTTP 与新库内部 API 的新详赛均使用同一 GRF 经理协议。HTTP 仍使用旧库，尚未迁移到按版本组织的服务 API。移除了 Scala 的旧模拟入口与回放统计推断。现有非经理比赛只读，旧版报告不自动转换。新报告记录构建、规则、结构版本、提交版本及统计覆盖情况。新库按查询版本读取并核对赛果。详见[精简审计](scala-matches-simplification-audit.md)。
 
-**2026-12-21 B3 战术 T2/T3**　[经理协议](../backend/src/main/scala/services/matches/utils/ManagerProtocol.scala) 使用协议 2。开场按双方冻结版本传入参数，调整只传变化的阵型或指令和必要槽位。C++ 在创建球队 AI 前初始化指令，确认时返回生效毫秒，Scala 核对回执并记录方案。重发原值不再刷新 AI，单独调整指令保留动态站位。升级与验证见[经理模式实施记录](grf-manager-status.md)。
+**2026-12-21 B3 战术 T2/T3**　[经理协议](../backend/src/main/scala/services/matches/utils/grf/protocol/GrfRequest.scala) 使用协议 2。开场按双方冻结版本传入参数，调整只传变化的阵型或指令和必要槽位。C++ 在创建球队 AI 前初始化指令，确认时返回生效毫秒，Scala 核对回执并记录方案。重发原值不再刷新 AI，单独调整指令保留动态站位。升级与验证见[经理模式实施记录](grf-manager-status.md)。
 
 **2026-12-21 B3 经理模式详赛**　独立库已能从开球推进到原生 FullTime，使用原有 Python 适配器和 C++ 经理模式构建。Scala 按队内编号绑定报名身份，保留出场毫秒、入退场时刻、罚下、原生体能和牌数。快照、正式报告与单场版本分开存储。旧库的 HTTP 接口仍照常运行。内部开赛命令接收可信调用方准备的双方阵容，尚未接入电脑选人。
 
