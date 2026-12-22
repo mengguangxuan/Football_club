@@ -1,7 +1,7 @@
 package services.matches.utils.grf
 
 import services.matches.objects.MatchResult
-import services.matches.objects.apiTypes.{Discipline, MatchPlayerAnalysis, MatchReport, Passing, Shooting, StatCoverage, TeamAnalysis}
+import services.matches.objects.apiTypes.{Defense, Discipline, MatchPlayerAnalysis, MatchReport, Passing, Shooting, StatCoverage, TeamAnalysis}
 import services.matches.utils.grf.protocol.*
 import services.matches.utils.grf.GrfRequestBuilder.Prepared
 import services.matches.utils.grf.GrfStateValidator.validateEvents
@@ -57,7 +57,7 @@ private[matches] object GrfReportMapper:
       verifyDiscipline(discipline, byPlayer.getOrElse((i, p.squadIndex), Vector.empty), if p.dismissed then 1 else 0)
       val passing = row.passing
       MatchPlayerAnalysis(squads(i)(p.squadIndex), teams(i), p.playedMs, row.goals, row.shots,
-        discipline, row.shooting, passing)
+        discipline, row.defense, row.shooting, passing)
     }
 
   private def teamRows(report: GrfReport, status: GrfResponse.Status, prepared: Prepared,
@@ -81,7 +81,11 @@ private[matches] object GrfReportMapper:
       require(corners == all.count(e => e.side == i && e.kind == EventKind.CornerAwarded))
       val passing = row.passing
       val members = analysis.filter(_.teamId == team)
-      val opponent = report.teams(1 - i).shooting
+      val other = report.teams(1 - i)
+      require(row.defense == Defense.sum(members.map(_.defense)))
+      require(row.defense.won == other.defense.lost && row.defense.unresolved == other.defense.unresolved)
+      require(row.defense.interceptions <= other.passing.failed)
+      val opponent = other.shooting
       require(row.shooting == Shooting.sum(members.map(_.shooting)))
       require(row.shooting.blocks == opponent.blocked && row.shooting.saves <= opponent.onTarget)
       val players = members.map(_.passing)
@@ -93,7 +97,7 @@ private[matches] object GrfReportMapper:
       val losses = row.openPlayTurnovers
       require(controlled >= 0 && losses >= 0)
       TeamAnalysis(team, side.shots, side.ownGoalsFor, side.uncreditedGoals, attribution, discipline,
-        corners, row.shooting, passing, controlled, losses)
+        corners, row.defense, row.shooting, passing, controlled, losses)
     }
 
   private[matches] def verifyDiscipline(row: Discipline, events: Vector[GrfEvent], dismissed: Int): Unit =

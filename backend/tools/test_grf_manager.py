@@ -239,6 +239,41 @@ class ManagerTest(unittest.TestCase):
                     for key in ("squadIndex", "entered", "left", "playedMs", "fitness", "dismissed", "cards"):
                         self.assertEqual(p[key], q[key])
 
+    def test_defense_checkpoints(self):
+        start = fixture(3)
+        for team in start["teams"]:
+            for i, slot in enumerate(team["formation"][1:6]):
+                slot.update(x=7 + i, y=30 + 10 * i, role="CB")
+
+        def duel(state):
+            self.assertEqual((state["challenger"], state["duelOpponent"]), (31, 9))
+
+        def cut(state):
+            self.assertEqual((state["pendingInterception"], state["pendingPasser"]), (1, 33))
+
+        def clearing(state):
+            self.assertEqual(state["pendingClearance"], 1)
+            self.assertEqual(state["pendingPasser"], -1)
+
+        report = self.replay_checkpoints(start, {242100: duel, 1481400: cut, 3941100: clearing})
+        home, away = (team["defense"] for team in report["teams"])
+        self.assertEqual((home["interceptions"], home["clearances"], away["tackles"]), (4, 1, 1))
+        self.assertEqual((home["lost"], away["won"], home["unresolved"]), (2, 2, 5))
+        credited = [p for p in report["players"] if p["defense"]["clearances"]]
+        self.assertEqual([(p["side"], p["squadIndex"]) for p in credited], [(0, 1)])
+
+        # The emergency-command tag must not change physics or the AI's choices.
+        control = self.game(dict(start, statistics=False))._env
+        measured = self.game(start)._env
+        for until in (2700000, 3941100, 3942900, 5400000):
+            a = control.advance_manager(until, False)
+            b = measured.advance_manager(until, False)
+            self.assertEqual(worker.frame(control, a), worker.frame(measured, b))
+            self.assertEqual(a["score"], b["score"])
+            if until == 2700000:
+                control.resume_manager(a["windowId"], [])
+                measured.resume_manager(b["windowId"], [])
+
     def test_shot_outcomes(self):
         for seed, side, key in [(11, 1, "woodwork"), (13, 0, "blocks")]:
             with self.subTest(seed=seed):
@@ -274,7 +309,7 @@ class ManagerTest(unittest.TestCase):
                 final = worker.advance(dict(start=start, targetMs=5400000, snapshot=half["snapshot"],
                                             windowId=half["status"]["windowId"], changes=[]), self.path)
                 report = final["report"]
-                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (3, 5))
+                self.assertEqual((report["schemaVersion"], report["rulesVersion"]), (4, 6))
                 events = half["events"] + final["events"]
                 self.assertEqual(report["events"], events)
                 self.assertTrue(expected.issubset({e[0] for e in events}))
@@ -283,8 +318,13 @@ class ManagerTest(unittest.TestCase):
                 self.assertGreater(report["openPlayMs"], 0)
                 self.assertEqual(report["openPlayMs"], report["contestedMs"] +
                                  sum(t["controlledMs"] for t in report["teams"]))
-                for key in ("passes", "shotsOnTarget", "saves", "blocks", "woodwork"):
+                for key in ("passes", "shotsOnTarget", "saves", "blocks", "woodwork",
+                            "tackles", "interceptions", "duels", "clearances"):
                     self.assertEqual(report["coverage"][key], "partial")
+                if seed == 3:
+                    home, away = report["teams"]
+                    self.assertEqual(home["defense"]["tackles"], 2)
+                    self.assertEqual(away["defense"]["lost"], 2)
                 if seed == 7:
                     home, away = report["teams"]
                     self.assertEqual(away["shooting"]["onTarget"], 3)
@@ -294,6 +334,15 @@ class ManagerTest(unittest.TestCase):
                     self.assertGreater(away["openPlayTurnovers"], 0)
                 for side, team in enumerate(report["teams"]):
                     players = [p for p in report["players"] if p["side"] == side]
+                    defense = team["defense"]
+                    other = report["teams"][1 - side]
+                    self.assertEqual(defense["won"], other["defense"]["lost"])
+                    self.assertEqual(defense["unresolved"], other["defense"]["unresolved"])
+                    self.assertLessEqual(defense["interceptions"], other["passing"]["failed"])
+                    for key in defense:
+                        self.assertEqual(defense[key], sum(p["defense"][key] for p in players))
+                    for p in players:
+                        self.assertLessEqual(p["defense"]["tackles"], p["defense"]["won"])
                     shooting = team["shooting"]
                     opponent = report["teams"][1 - side]["shooting"]
                     self.assertEqual(shooting["blocks"], opponent["blocked"])

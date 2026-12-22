@@ -20,11 +20,12 @@ final case class MatchReport(
 )
 
 object MatchReport:
-  private[matches] val schemaVersion = 3
-  private[matches] val rulesVersion = 5
+  private[matches] val schemaVersion = 4
+  private[matches] val rulesVersion = 6
   private[matches] val expectedCoverage = Vector("goals", "shots", "foulsCommitted", "yellowCards",
     "straightReds", "dismissals", "offsides", "cornersAwarded").map(_ -> StatCoverage.Complete).toMap ++
-    Vector("shotsOnTarget", "woodwork", "blocks", "saves", "touches", "passes", "keyPasses", "assists", "possession", "openPlayTurnovers")
+    Vector("tackles", "interceptions", "clearances", "duels",
+      "shotsOnTarget", "woodwork", "blocks", "saves", "touches", "passes", "keyPasses", "assists", "possession", "openPlayTurnovers")
       .map(_ -> StatCoverage.Partial)
   given Encoder[MatchReport] = deriveEncoder
   given Decoder[MatchReport] = deriveDecoder

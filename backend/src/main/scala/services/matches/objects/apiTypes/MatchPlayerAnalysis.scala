@@ -12,6 +12,7 @@ final case class MatchPlayerAnalysis(
   recordedGoals: Int,
   recordedShots: Int,
   discipline: Discipline,
+  defense: Defense,
   shooting: Shooting,
   passing: Passing
 )
