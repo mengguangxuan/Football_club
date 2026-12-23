@@ -1,32 +1,15 @@
+import { useRoom, type RoomData } from './hooks/useRoom'
 import { ConversationPanel } from './components/ConversationPanel'
-import { GetCoachesApi } from '@/apis/squad/GetCoachesApi'
-import { GetConversationsApi } from '@/apis/dressingroom/GetConversationsApi'
-import { GetRelationshipsApi } from '@/apis/dressingroom/GetRelationshipsApi'
-import type { ReadAt } from '@/objects/timeline/ReadAt'
-import type { TeamId } from '@/objects/squad/team/TeamId'
 import { playerName } from '@/ui/career/players'
 import { PanelHeader } from '@/ui/career/PanelHeader'
 import { Empty } from '@/ui/career/Empty'
-import { useCareer, read } from '@/layouts/career'
-import { QueryView, useQuery } from '@/system/api/useQuery'
-import { squadAt } from '@/layouts/queries'
+import { useCareer } from '@/layouts/career'
+import { QueryView } from '@/system/api/useQuery'
 import { RoomDynamics } from './components/RoomDynamics'
 import { useState } from 'react'
-async function loadRoom(at: ReadAt, teamId: TeamId) {
-  const r = read(at)
-  const [{ roster, squad }, conversations, coaches, relationships] = await Promise.all([
-    squadAt(at, teamId),
-    new GetConversationsApi({ ...r, teamId }).send(),
-    new GetCoachesApi(r).send(),
-    new GetRelationshipsApi({ ...r, teamId }).send(),
-  ])
-  return { roster, conversations, coaches, relationships, coach: squad.coach }
-}
-
 export function Room() {
   const [selected, select] = useState('')
-  const { at, team } = useCareer()
-  const query = useQuery(JSON.stringify([at, team]), () => loadRoom(at, team))
+  const query = useRoom()
   return (
     <QueryView query={query}>
       {(data) => <Conversations {...data} selected={selected} select={select} />}
@@ -42,7 +25,7 @@ function Conversations({
   coaches,
   relationships,
   coach,
-}: Awaited<ReturnType<typeof loadRoom>> & { selected: string; select: (id: string) => void }) {
+}: RoomData & { selected: string; select: (id: string) => void }) {
   const { at, team, busy, run } = useCareer()
   const { worldId, revision } = at
   const history = conversations.filter((value) => value.coach.teamId === team)

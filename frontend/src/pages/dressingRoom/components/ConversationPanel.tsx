@@ -1,11 +1,12 @@
 import type { CoachConversation } from '@/objects/dressingroom/conversation/CoachConversation'
-import { RecordConversationApi } from '@/apis/dressingroom/RecordConversationApi'
-import { TalkToPlayerApi } from '@/apis/dressingroom/TalkToPlayerApi'
 import { dateTime } from '@/ui/career/date'
 import { PanelHeader } from '@/ui/career/PanelHeader'
 import { Empty } from '@/ui/career/Empty'
 import type { Run } from '@/layouts/useWorldWrite'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { MessageForm } from '@/pages/dressingRoom/components/MessageForm'
+import { RecordConversation } from '@/pages/dressingRoom/components/RecordConversation'
+
 export function ConversationPanel({
   name,
   athleteId,
@@ -23,45 +24,12 @@ export function ConversationPanel({
   busy: boolean
   run: Run
 }) {
-  const [message, setMessage] = useState('')
-  const [statement, setStatement] = useState('')
-  const [reply, setReply] = useState('')
+  const actions = { team, athleteId, busy, run }
   const log = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [history.length])
-
-  async function sendMessage() {
-    if (!canTalk || !message.trim()) return
-    const accepted = await run(
-      (send) => send((write) => new TalkToPlayerApi({ write, teamId: team, athleteId, message })),
-      '球员已回复。',
-    )
-    if (accepted) setMessage('')
-  }
-
-  async function record() {
-    if (!canTalk || !statement.trim() || !reply.trim()) return
-    const accepted = await run(
-      (send) =>
-        send(
-          (write) =>
-            new RecordConversationApi({
-              write,
-              teamId: team,
-              athleteId,
-              playerStatement: statement,
-              coachReply: reply,
-            }),
-        ),
-      '谈话原文已保存。',
-    )
-    if (accepted) {
-      setStatement('')
-      setReply('')
-    }
-  }
 
   return (
     <section className="panel min-w-0">
@@ -98,64 +66,8 @@ export function ConversationPanel({
       </div>
       {canTalk && (
         <div className="space-y-4 p-5">
-          <form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void sendMessage()
-            }}
-          >
-            <label className="block text-sm text-muted">
-              给{name}发消息
-              <textarea
-                rows={3}
-                maxLength={4000}
-                className="field mt-1 resize-y"
-                placeholder="例如：下场你可能首发，最近感觉怎么样？"
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-              />
-            </label>
-            <div className="flex justify-end">
-              <button className="primary" disabled={busy || !message.trim()}>
-                {busy ? '正在处理…' : '发送消息'}
-              </button>
-            </div>
-          </form>
-          <details className="border-t border-line pt-3">
-            <summary className="cursor-pointer text-sm text-muted">补录已有谈话</summary>
-            <form
-              className="mt-3 space-y-3"
-              onSubmit={(event) => {
-                event.preventDefault()
-                void record()
-              }}
-            >
-              <label className="block text-sm text-muted">
-                球员原话
-                <textarea
-                  rows={2}
-                  maxLength={4000}
-                  className="field mt-1 resize-y"
-                  value={statement}
-                  onChange={(event) => setStatement(event.target.value)}
-                />
-              </label>
-              <label className="block text-sm text-muted">
-                教练答复
-                <textarea
-                  rows={2}
-                  maxLength={4000}
-                  className="field mt-1 resize-y"
-                  value={reply}
-                  onChange={(event) => setReply(event.target.value)}
-                />
-              </label>
-              <button className="secondary" disabled={busy || !statement.trim() || !reply.trim()}>
-                保存谈话
-              </button>
-            </form>
-          </details>
+          <MessageForm name={name} {...actions} />
+          <RecordConversation {...actions} />
         </div>
       )}
     </section>

@@ -1,53 +1,28 @@
-import type { DetailedMatch } from '@/objects/matches/matchplay/DetailedMatch'
-import { GetMatchApi } from '@/apis/matches/GetMatchApi'
-import { GetMatchPlaybackApi } from '@/apis/matches/GetMatchPlaybackApi'
-import { GetTeamsApi } from '@/apis/squad/GetTeamsApi'
-import type { ManagerPhase } from '@/objects/matches/matchplay/ManagerPhase'
 import type { Match } from '@/objects/matches/matchplay/Match'
 import type { MatchFrame } from '@/objects/matches/matchplay/field/MatchFrame'
-import { useEffect, useRef, useState } from 'react'
-import { useCareer, read } from '@/layouts/career'
-import { fixturesAt } from '@/layouts/queries'
+import { useRef, useState } from 'react'
+import { useCareer } from '@/layouts/career'
 import { advanceCalendar } from '@/layouts/advanceCalendar'
-import { QueryView, useQuery } from '@/system/api/useQuery'
+import { QueryView } from '@/system/api/useQuery'
 import { matchPath } from '@/navigation'
-import { detailsOf, scoreOf, teamName, live, played } from '@/ui/career/matches'
+import { detailsOf, teamName, live, played } from '@/ui/career/matches'
 import { Timeline } from '@/ui/career/Timeline'
 import { dateTime } from '@/ui/career/date'
 import { Kickoff } from './components/Kickoff'
 import { Touchline } from './components/Touchline'
-import { Playback } from './components/Playback'
-
-const phaseNames: Record<ManagerPhase, string> = {
-  PreMatch: '赛前',
-  '1stHalf': '上半场',
-  HalfTime: '中场休息',
-  '2ndHalf': '下半场',
-  FullTime: '全场结束',
-}
+import { useFixtures } from '@/pages/matchCentre/hooks/useFixtures'
+import { Replay } from '@/pages/matchCentre/components/Replay'
+import { MatchHeader } from '@/pages/matchCentre/components/MatchHeader'
 
 export function MatchCentre({ id }: { id?: string }) {
   const { at, team, busy, run } = useCareer()
   const [record, set] = useState(false)
   const cache = useRef<{ id: string; revision: number; frames: MatchFrame[] } | null>(null)
-  const query = useQuery(JSON.stringify([at, team, id]), async () => {
-    const [{ games, fixture }, teams] = await Promise.all([
-      fixturesAt(at, team),
-      new GetTeamsApi(read(at)).send(),
-    ])
-    const selected = id ? games.find((g) => g.id === id) : (fixture ?? games.at(-1))
-    const game = selected ? await new GetMatchApi({ ...read(at), matchId: selected.id }).send() : undefined
-    return { games, fixture, teams, game }
-  })
-  const selectedId = query.state.status === 'ready' ? query.state.data.game?.id : undefined
-  useEffect(() => {
-    if (!id && selectedId) location.replace(matchPath(selectedId))
-  }, [id, selectedId])
+  const query = useFixtures(id)
   return (
     <QueryView query={query}>
       {({ games, fixture, teams, game }) => {
-        const score = scoreOf(game),
-          detail = detailsOf(game)
+        const detail = detailsOf(game)
         const title = (m: Match) => teamName(teams, m.home) + ' VS ' + teamName(teams, m.away)
         return (
           <div className="space-y-5">
@@ -66,28 +41,7 @@ export function MatchCentre({ id }: { id?: string }) {
             </select>
             {game ? (
               <>
-                <header className="panel space-y-2 p-6 text-center">
-                  <p className="eyebrow">
-                    {dateTime(game.kickoff)} ·{' '}
-                    {detail
-                      ? phaseNames[detail.phase] + ' ' + Math.floor(detail.clock.matchTimeMs / 60000) + '′'
-                      : played(game)
-                        ? '简赛完场'
-                        : '未开赛'}
-                  </p>
-                  <h2 className="text-xl font-bold">
-                    {teamName(teams, game.home)}{' '}
-                    <span className="mx-3 text-accent">
-                      {score ? score.homeGoals + ' : ' + score.awayGoals : 'VS'}
-                    </span>{' '}
-                    {teamName(teams, game.away)}
-                  </h2>
-                  {played(game) && detail && (
-                    <a className="primary" href={matchPath(game.id) + '/analysis?revision=' + at.revision}>
-                      赛后复盘
-                    </a>
-                  )}
-                </header>
+                <MatchHeader game={game} teams={teams} />
                 {'Scheduled' in game.state &&
                   (fixture?.id !== game.id ? (
                     <p>请先完成此前赛程。</p>
@@ -121,40 +75,5 @@ export function MatchCentre({ id }: { id?: string }) {
         )
       }}
     </QueryView>
-  )
-}
-
-function Replay({
-  game,
-  detail,
-  cache,
-}: {
-  game: Match
-  detail: DetailedMatch
-  cache: React.RefObject<{ id: string; revision: number; frames: MatchFrame[] } | null>
-}) {
-  const {
-    at: { worldId, revision },
-  } = useCareer()
-  const query = useQuery(JSON.stringify([game.id, revision]), async () => {
-    const old = cache.current
-    const previous = old?.id === game.id && old.revision <= revision ? old : null
-    if (previous?.revision === revision) return previous.frames
-    const rows = await new GetMatchPlaybackApi({
-      worldId,
-      matchId: game.id,
-      afterRevision: previous?.revision ?? -1,
-      throughRevision: revision,
-    }).send()
-    const frames = [...(previous?.frames ?? []), ...rows]
-    if (cache.current === old) cache.current = { id: game.id, revision, frames }
-    return frames
-  })
-  return (
-    <div className="panel p-4">
-      <QueryView query={query}>
-        {(frames) => <Playback frames={frames} home={game.home} detail={detail} />}
-      </QueryView>
-    </div>
   )
 }

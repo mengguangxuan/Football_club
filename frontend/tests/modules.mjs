@@ -6,4 +6,4 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 })
 after(() => vite.close())
-export const load = (path) => vite.ssrLoadModule('/src/' + path + '.ts')
+export const load = (path) => vite.ssrLoadModule('/src/' + path + (path.endsWith('.tsx') ? '' : '.ts'))
