@@ -19,7 +19,7 @@
 | 依据 | 本项目实施约定 |
 | --- | --- |
 | 13、24 和老师对对象一致性的说明 | `src/objects/<服务>/` 与 `src/apis/<服务>/` 并列。前者按后端同名对象和子目录组织，专用响应放 apiTypes/。跨服务引用原定义。 |
-| 39–47、57 | 课程允许全局组件被多个页面广泛复用。本项目采用更严格的约定，根组件仅收所有一级入口实际共用的基础控件。独占代码归使用者，工作区内部复用只提升到工作区。 |
+| 39–47、57 | 课程允许多个页面广泛复用的基础控件进入全局目录。本项目按老师的反馈，将独立业务页面直接列在 pages/ 下。根 components/ 只留所有页面都用的基础控件，局部复用按具体用途归类。 |
 | 48–53 | 每个注册给浏览器的消息一个同服务调用器。保留 XApi.ts ↔ XMessage.scala 并统一推导 /api/x。样例用 API 大写，沿用现有 Api 后缀可避免纯大小写迁移。内部 plan、Table、引擎请求和快照不向浏览器开放。 |
 | 54–56 | 保留 React、TypeScript、Tailwind 和 Vite。检查 [styles.css](../frontend/src/styles.css) 的全局选择器，主题留入口，队徽裁切、草皮等样式跟随控件。无需新状态库。 |
 
@@ -95,50 +95,67 @@
 
 [ApiMessage.ts](../frontend/src/apis/ApiMessage.ts) 已统一 POST、令牌和 URL 转换。迁入 system/api，session.ts 归 system/session。每个调用器只声明一次稳定消息名，用测试比对文件名、消息名、路径和服务。避免依赖压缩后的 constructor.name。保留 HTTP status、code、message，区分冲突、非法状态和网络中断。无业务参数发送空对象。
 
-## 4. 页面的实际归属
+## 4. 十个并列页面与共享导航
 
-建议保留选队、教练工作区两个一级入口。工作区内的业务页面各有入口。比赛分析从比赛中心进入，支持独立打开、刷新和返回原赛程位置。可用 hash 和浏览器历史实现。地址只存 matchId、查询版本、视图和选中球员等导航参数，身份取会话。
+教师样例将 AdminLogin、AdminRegister、AdminDashboard、BookList、BookDetail 等并列放在 pages/。本项目也按用户能独立进入的业务页面组织。**打开 src/pages/ 就能找到每个页面。教练台只负责首页概览和跳转。**
 
 ```text
 src/
   main.tsx
-  router.tsx                         入口、历史导航、会话守卫
-  system/api/                        发送、路由命名、错误处理
-  system/session/                    令牌与失效通知
-  objects/<service>/                 同名业务对象和 apiTypes
-  apis/<service>/                    一条 HTTP 消息一个调用器
-  components/ui/Crest.tsx            两个一级入口共用
+  router.tsx                          显式注册页面、历史导航和会话守卫
+  system/api/                         发送、路由命名、错误处理
+  system/session/                     令牌与失效通知
+  objects/<service>/                  同名业务对象和 apiTypes
+  apis/<service>/                     一条 HTTP 消息一个调用器
   pages/
-    onboarding/                      登录、注册、选队、目录状态
-    coachDesk/
-      index.tsx                      展示导航、标题、通知和当前页面
-      components/                    Navigation、DeskHeader、DeskNotice、CareerLoadStatus
-      ui/                            工作区复用的 PanelHeader、Empty、Pitch
-      hooks/                         useReadAt、useWorldWrite、useLineupDraft
-      functions/                     时间格式、跨区域球员显示、阵型投影
-      objects/                       工作区导航、通知、阵容草稿
-      overview/index.tsx
-      squad/index.tsx
-      tactics/index.tsx
-      training/index.tsx
-      dressingRoom/                  index.tsx、RoomDynamics、行动查询
-      matchCentre/                   index.tsx、赛程、开赛、临场操作、回放
-      matchAnalysis/                 index.tsx、三个视图、报告读取和图表
+    login/index.tsx                   登录
+    register/index.tsx                注册
+    clubSelection/index.tsx           选队
+    coachDesk/index.tsx               教练台首页
+    squad/index.tsx                   阵容管理
+    tactics/index.tsx                 战术设置
+    training/index.tsx                训练安排
+    dressingRoom/index.tsx            更衣室
+    matchCentre/index.tsx             赛程、比赛指挥与回放
+    matchAnalysis/index.tsx           赛后复盘
+  layouts/CareerLayout.tsx            生涯页通用导航、标题、通知和内容插槽
 ```
 
-教练台自己的 components 只留壳层组件。新组件先放唯一使用处，提升前列出调用者和共享语义。若以后一级入口增加，重新检查 Crest 是否仍满足全局约定。按课程 46、47 条，只有内部确实复杂才建 hooks、objects、functions、components 子目录。
+| 页面目录 | 建议地址 | 页面负责的内容 |
+| --- | --- | --- |
+| login | `#/login` | 登录、会话恢复和注册入口 |
+| register | `#/register` | 注册表单与错误反馈，成功后进入选队 |
+| clubSelection | `#/clubs` | 俱乐部目录、选队、暂无开局时重选 |
+| coachDesk | `#/desk` | 近期赛程、积分摘要、训练提示和快捷入口 |
+| squad | `#/squad` | 注册和可用名单、首发及替补草稿 |
+| tactics | `#/tactics` | 阵型、指令与版本保存 |
+| training | `#/training` | 训练选择、参与者、时间与已完成结果 |
+| dressingRoom | `#/dressing-room` | 谈话、关系和行动 |
+| matchCentre | `#/matches` 或 `#/matches/<matchId>` | 选场、开赛、临场窗口、换人、回放 |
+| matchAnalysis | `#/matches/<matchId>/analysis` | 可直接进入的赛后速览、球队分析、球员分析 |
+
+### 路由、布局和状态
+
+- router.tsx 直接引用这十个入口。生涯页共用 CareerLayout，布局只渲染公共区域和当前页面插槽。禁止让 coachDesk/index.tsx 再用 page 或 switch 挂载其他整页，也不能建立十个只转发到 coachDesk/components 的空入口。
+- 例如刷新复盘链接时，路由先恢复会话并核实选队和生涯，再直接加载 matchAnalysis。无需挂载教练台、下载积分榜或初始化回放。未登录时保留站内目标地址，登录后重新验证访问权限。浏览器返回时恢复所选比赛和筛选项。
+- 共享身份、读取版本和写入能力由生涯路由层提供。跨阵容、战术与开赛页的首发草稿交给专门的阵容 hook 管理，按生涯、场次、球队、战术版本和可用名单校验。页面切换保留草稿，换号清空。局部加载、筛选和错误留在各页。
+- 每页 index.tsx 直接显示主要业务区域。表单、弹窗、比赛阶段和单场报告的三个分析视图可以留在对应页面内。只有内部复杂时才增加 hooks、objects、functions、components 子目录。
+
+### 复用与迁移清单
+
+根 components/ 可暂时不存在。Crest 在登录和注册页没有用途，移到 `ui/club/Crest.tsx`，Pitch 放 `ui/pitch/Pitch.tsx`。只供生涯页面共用的标题、空状态等归 `ui/career/`。这些目录只按已确认的复用需求建立，不能把现有 components 整体改名为 ui。每个控件列明使用者，单页独占就放回页面。
 
 | 现有代码 | 处理与验收 |
 | --- | --- |
-| [onboarding/index.tsx](../frontend/src/pages/onboarding/index.tsx) | 当前由登录页挂载 CoachDesk，身份切换放到路由入口。保留 Credentials、ClubPicker、OnboardingStatus。把账号和选队 ID 传到工作区，禁止从球队列表第一项猜主队。 |
-| [coachDesk/index.tsx](../frontend/src/pages/coachDesk/index.tsx) 和 useDesk | 保留可见布局。拆出导航、草稿、赛程和积分查询。Overview 自己加载概览，切到训练不强制查积分。页面接收 ID、ReadAt 和有限操作能力，禁止传完整世界。 |
-| [objects/desk.ts](../frontend/src/pages/coachDesk/objects/desk.ts) | DeskPage、Notice、LoadState 可以是页面类型，成功分支改用 ReadAt。Command、Run、Transaction 属于写入 hook 的调用签名。多次 HTTP 请求分别提交，移除会误导为整体回滚的 Transaction 名称。 |
+| [onboarding/index.tsx](../frontend/src/pages/onboarding/index.tsx) | 拆成 login、register、clubSelection。Credentials 可在两个认证页复用，ClubPicker 和目录状态归选队。登录成功由路由跳转，禁止直接挂载 CoachDesk。 |
+| [coachDesk/index.tsx](../frontend/src/pages/coachDesk/index.tsx) 和 useDesk | Overview 成为 coachDesk 首页主体。导航与通知跟随布局，积分查询留在首页，训练页不请求积分。以账号选队和当前任职定位球队，禁止猜测第一支球队。 |
+| [objects/desk.ts](../frontend/src/pages/coachDesk/objects/desk.ts) | 移除 DeskPage 对业务页面的切换控制。导航目标由路由声明。Notice 归布局，LoadState 归使用它的页面或守卫，成功分支使用 ReadAt。Command、Run 归写入 hook。连续 HTTP 写入各自提交，移除误导为整体回滚的 Transaction 名称。 |
 | [functions/football.ts](../frontend/src/pages/coachDesk/functions/football.ts) | 17 个文件直接引用。拆成日期显示、阵容编排、比赛状态读取、球场投影。eventLabel 归比赛事件，trainingLabel 归训练与概览共用的显示函数。删除用旧世界筛成员、猜战术和判断可用性的逻辑。 |
-| Visuals.tsx | 11 个导入者都在教练台，按职责拆出 Empty、PanelHeader、Pitch。Pitch 只画球场与标记，米制坐标转换留在复盘，回放使用自己的坐标。 |
+| Visuals.tsx | 当前 11 个导入者集中在旧教练台内。分拆 Empty、PanelHeader、Pitch，按新页面的复用范围归类。Pitch 只画球场与标记，米制坐标转换留在复盘，回放使用自己的坐标。 |
 | [MatchCentre.tsx](../frontend/src/pages/coachDesk/components/MatchCentre.tsx) | 252 行同时处理赛程、FixtureBoard、计时、回放、开赛和换人。保留入口编排，拆 FixtureList、PreMatch、LiveControls、Substitutions、Replay。useMatchPlayback 只有此处使用，随 Replay 移入。 |
 | Room、RoomDynamics | 后者只被 Room 导入。移入 dressingRoom，按谈话、关系和行动划分。筛选状态留在区域内，切换公开动态不重载工作区。 |
 | [MatchAnalysis](../frontend/src/pages/coachDesk/components/MatchAnalysis) | 当前 13 个文件嵌在比赛中心下。迁为独立页面，保留三视图导航、热图画法和表格交互。AnalysisView 归页面导航，导出移出 AnalysisNavigation。重写 metrics、Insights 和旧 field、losses、possession 读取。 |
-| Squad、Tactics、Training、Overview | 升为工作区子页。简单展示直接放入口，表单草稿、提交和验证在各自区域。首发草稿按生涯、比赛、球队、战术版本和可用名单识别，人员变化时提示重新确认。 |
+| Squad、Tactics、Training、Overview | 前三者分别迁入 pages/squad、pages/tactics、pages/training。Overview 归首页，避免重复建立概览页。原业务实现、测试、hook 与展示函数一起迁移。 |
 
 ## 5. 不依赖世界快照的业务流程
 
@@ -223,7 +240,7 @@ GetMatchPlayback ───→ 比赛中心回放，可独立关闭
 | 顺序 | 同批改动 | 从小到大的验收 |
 | --- | --- | --- |
 | 0 建基线 | 在测试中从后端注册路由列出名称和服务，保存真实 Circe 编码的小样本。前端目前只有 dev、build、preview 脚本，补轻量测试入口。 | 先验 ClubOption、Team.board、阶段字符串、事件标签、空值和参数序列化，再比较本表。页面未用的公开 API 也做请求契约测试。 |
-| 1 进入教练台 | 迁基础对象、认证、开局、时间轴、球队、球员、比赛读取和概览。切换实际入口并删除 GetWorld。 | 测首次导入、已有生涯、无开局、令牌失效、切换账号、旧响应迟到和多次同刻提交。主界面刷新可恢复，不请求旧端点。 |
+| 1 建立并列页面并恢复生涯入口 | 在 pages/ 下建立上表十个真实页面，搬迁现有实现，接通 router 和生涯布局。迁基础对象、认证、开局、时间轴与概览，删除 GetWorld。 | 对每个地址验证直接打开、刷新、前进和后退。检查首次导入、无开局、令牌失效、换号和多次同刻提交。直接进训练和复盘时不挂载教练台首页。 |
 | 2 联赛和日常管理 | 分页面切换阵容、战术、日历、训练、更衣室和行动。移除整份快照参数，接上 WorldUpdate。 | 测写入冲突、同操作重试、同刻多场、到期训练、公开动态和历史隔离。多个步骤中途失败后恢复，不重复结算。 |
 | 3 比赛中心 | 切换新比赛对象、双边开赛、窗口确认、换人、回放。 | 固定样本测红牌锁位和阶段，再跑实赛。中场换人、死球改阵、断点恢复，分别开关回放，核对比分和出场记录。 |
 | 4 独立复盘 | 先上赛后速览，再接球队和球员分析，替换旧报告结构与导出。 | 先测空分母、客队方向、下标越界、零毫秒、部分覆盖，再测版本 9 真实报告、缺报告、简赛、无回放、历史读取、手机和键盘。 |
