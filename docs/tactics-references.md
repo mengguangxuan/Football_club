@@ -11,6 +11,10 @@
 | Open Football [槽位指令](https://github.com/ZOXEXIVO/open-football/blob/19ba5b4e11b27562664d71722bcf4218d853e3ce/src/core/src/club/team/tactics/instructions.rs)与[定位球配置](https://github.com/ZOXEXIVO/open-football/blob/19ba5b4e11b27562664d71722bcf4218d853e3ce/src/core/src/club/team/tactics/set_pieces.rs) | 将球队风格、个人偏好、盯防对象、主罚人和套路分开表达 | 此处只核对数据定义，未验证每个字段对比赛的影响 |
 | OpenFoot Manager [战术模拟说明](https://github.com/openfootmanager/openfootmanager/blob/develop/docs/MATCH_SIMULATION.md) | 保留中性默认值，分别检查每个指令的作用环节 | GRF 需通过实际跑位和决策改变机会，不直接给比分或命中率加成 |
 
+## 基于本地源码的类型审查
+
+先读[Scala 类型设计与反例](tactics-type-design.md)。追踪一名球员如何获得常规位置、生成候选和选择首步动作，见 [HELIOS](helios-tactics-types.md)。追踪任务分配、角色切换以及俱乐部配置是否进入比赛，见[多人协作审查](coordination-tactics-types.md)。这些记录使用本地克隆对应的固定提交。
+
 ## 建议阅读顺序
 
 1. **从教练语言开始。** 先看 CLang 怎样表达球权、区域、对象和动作，再看 Open Football 怎样把射门倾向、传球风险和具体盯人对象放进槽位指令。前者适合表达条件规则，后者适合编辑持续偏好。二者可以共存。

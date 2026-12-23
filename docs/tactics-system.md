@@ -88,7 +88,7 @@
 
 同一组基础能力应能跨行复用。开发时保留未参与设计的组合做验收，例如把区域交接用于角球防守，把人数约束用于丢球反抢。若每个新组合都要增加专用分支，先检查缺的是条件、关系、任务分配还是底层动作。
 
-条件、选择、约束和偏好的区别见[CLang 审查](clang-tactics-audit.md)。相关实现、源码链接与适用边界见[战术系统参考项目](tactics-references.md)。
+领域关系、类型边界与反例见[Scala 战术类型设计审查](tactics-type-design.md)。条件语言见 [CLang 审查](clang-tactics-audit.md)。相关实现、源码链接与适用边界见[战术系统参考项目](tactics-references.md)。
 
 ## 开发与验证顺序
 

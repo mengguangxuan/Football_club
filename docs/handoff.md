@@ -4,7 +4,7 @@
 
 ## 当前进展　Scala 战术 API
 
-引擎 `d7f42c3`、经理协议 14。沿用比赛服务现有的保存、查询和临场调整消息。[战术字段与调用方式](scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](clang-tactics-audit.md)。后续对照 HELIOS 的空间插值与 RoboTeam Twente 的任务分配，再确定新增类型。
+引擎 `d7f42c3`、经理协议 14。沿用比赛服务现有的保存、查询和临场调整消息。[战术字段与调用方式](scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](clang-tactics-audit.md)。[Scala 战术类型审查](tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。尚未新增正式类型或协议字段。
 
 ## 上一阶段　全队动态站位与防守回收
 
