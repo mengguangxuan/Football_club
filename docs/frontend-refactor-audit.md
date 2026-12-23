@@ -43,7 +43,31 @@
 | training | Training → TrainingSession，拆 TrainingId、TrainingContent、TrainingState、TrainingEffect 和两类练习枚举。战术训练保留 tacticId、version、slots。 |
 | dressingroom | Conversation → CoachConversation，复用 CoachAppointment 和 ConversationSpeaker。Relationship、AthleteAction、PublicStatement 及其枚举仍归此服务。行动查询归 timeline，返回类型引用 dressingroom。 |
 
-## 3. HTTP 对齐清单
+## 3. 按后端服务组织前端 API
+
+### 3.1 第 48 条 · 服务目录
+
+**先找注册该 HTTP 消息的后端服务，再确定前端调用器的目录。** 第 4 节按用户任务划分十个页面，本节按后端归属划分九个业务 API 目录。一个页面可以调用多个服务，一个服务也可以支持多个页面。页面名称、对象来源和菜单层级都不能决定 API 归属。
+
+下表三列路径分别相对于 `backend/src/main/scala/services/`、`frontend/src/apis/` 和 `frontend/src/objects/`。当前数量只计调用器文件，目标数量只计已注册给浏览器的消息。
+
+| Scala 服务 | TS 调用器目录 | TS 对象目录 | 当前 → 目标 | 必须完成的迁移 |
+| --- | --- | --- | --- | --- |
+| accounts/ | accounts/ | accounts/ | 6 → 6 | 保留认证、目录和选队调用器 |
+| athlete/ | athlete/ | athlete/ | 0 → 1 | 新建服务目录，补 GetAthletes，迁出原 squad 中的球员对象 |
+| career/ | career/ | career/ | 6 → 2 | 只留 CreateWorld、StartImportedCareer。移走三个调用器，删除 GetWorld |
+| competition/ | competition/ | competition/ | 0 → 4 | 从 career 移入 AddSeason、GetStandings，补 GetSeason、GetSeasons |
+| dressingroom/ | dressingroom/ | dressingroom/ | 3 → 4 | 移走 GetAthleteActions，补 GetRelationships、GetConversations |
+| matches/ | matches/ | matches/ | 8 → 13 | 补两项战术读取以及 GetTeamFixtures、GetMatch、GetMatchPlayers |
+| squad/ | squad/ | squad/ | 0 → 5 | 目前只有对象。迁走对象，补球队、教练、名单、转会与任命调用器 |
+| timeline/ | timeline/ | timeline/ | 0 → 4 | 从 career 移入 AdvanceWorld，从 dressingroom 移入 GetAthleteActions，补 ResolveRevision、GetRevisionPage |
+| training/ | training/ | training/ | 1 → 2 | 补 GetTrainingSessions |
+
+后端第十个目录 `system/` 提供共享基础设施，没有独立的浏览器业务消息。按第 49、50 条，前端公共发送和会话机制归 `src/system/api/` 和 `src/system/session/`，无需创建空的 `src/apis/system/` 或暴露内部 API。
+
+以球员行动为例，`pages/dressingRoom/` 调用 `apis/timeline/GetAthleteActionsApi.ts`，对应 [timeline/api/GetAthleteActionsMessage.scala](../backend/src/main/scala/services/timeline/api/GetAthleteActionsMessage.scala)，返回的 AthleteAction 引用 `objects/dressingroom/athleteAction/AthleteAction.ts`。同理，教练台查询积分调用 `apis/competition/GetStandingsApi.ts`。目录迁移不改变现有 HTTP 路径。
+
+### 3.2 第 49 条 · 逐条消息对齐
 
 9 个业务服务共 41 条消息路由。当前 24 个调用器中，19 个名称及目录对应，4 个同名但归属错位，1 个 GetWorld 多余，另缺 18 个。名称对应不代表参数和响应已经联调。CreateWorld、AddSeason、ScheduleMatch 没有静态导入，仍有公开端点，保留并测契约，无需强行增加菜单。
 
@@ -105,8 +129,17 @@ src/
   router.tsx                          显式注册页面、历史导航和会话守卫
   system/api/                         发送、路由命名、错误处理
   system/session/                     令牌与失效通知
-  objects/<service>/                  同名业务对象和 apiTypes
-  apis/<service>/                     一条 HTTP 消息一个调用器
+  objects/                            按第 3.1 节九个同名服务组织对象和 apiTypes
+  apis/
+    accounts/
+    athlete/
+    career/
+    competition/
+    dressingroom/
+    matches/
+    squad/
+    timeline/
+    training/
   pages/
     login/index.tsx                   登录
     register/index.tsx                注册
@@ -240,7 +273,8 @@ GetMatchPlayback ───→ 比赛中心回放，可独立关闭
 | 顺序 | 同批改动 | 从小到大的验收 |
 | --- | --- | --- |
 | 0 建基线 | 在测试中从后端注册路由列出名称和服务，保存真实 Circe 编码的小样本。前端目前只有 dev、build、preview 脚本，补轻量测试入口。 | 先验 ClubOption、Team.board、阶段字符串、事件标签、空值和参数序列化，再比较本表。页面未用的公开 API 也做请求契约测试。 |
-| 1 建立并列页面并恢复生涯入口 | 在 pages/ 下建立上表十个真实页面，搬迁现有实现，接通 router 和生涯布局。迁基础对象、认证、开局、时间轴与概览，删除 GetWorld。 | 对每个地址验证直接打开、刷新、前进和后退。检查首次导入、无开局、令牌失效、换号和多次同刻提交。直接进训练和复盘时不挂载教练台首页。 |
+| 1A 先对齐服务 | 按 3.1 节移出公共设施，迁移四个错位调用器和所有引用。按 3.2 节补齐缺少的调用器及同名对象。用 ResolveRevision 和分服务查询替换 GetWorld，同批切换依赖旧快照的读取点。 | 比较后端与前端的（服务名，消息名）集合。每对只出现一次，缺失、多余、错目录均为零。验证请求体与真实响应，禁止在旧目录留转发文件。 |
+| 1B 建立并列页面并恢复生涯入口 | 在 pages/ 下建立上表十个真实页面，搬迁现有实现，接通 router 和生涯布局。 | 对每个地址验证直接打开、刷新、前进和后退。检查首次导入、无开局、令牌失效、换号和多次同刻提交。直接进训练和复盘时不挂载教练台首页。 |
 | 2 联赛和日常管理 | 分页面切换阵容、战术、日历、训练、更衣室和行动。移除整份快照参数，接上 WorldUpdate。 | 测写入冲突、同操作重试、同刻多场、到期训练、公开动态和历史隔离。多个步骤中途失败后恢复，不重复结算。 |
 | 3 比赛中心 | 切换新比赛对象、双边开赛、窗口确认、换人、回放。 | 固定样本测红牌锁位和阶段，再跑实赛。中场换人、死球改阵、断点恢复，分别开关回放，核对比分和出场记录。 |
 | 4 独立复盘 | 先上赛后速览，再接球队和球员分析，替换旧报告结构与导出。 | 先测空分母、客队方向、下标越界、零毫秒、部分覆盖，再测版本 9 真实报告、缺报告、简赛、无回放、历史读取、手机和键盘。 |
