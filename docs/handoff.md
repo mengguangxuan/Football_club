@@ -1,18 +1,43 @@
 # 足球俱乐部执教游戏交接
 
-更新于 2026-12-23。项目在 `D:\2026autumn\software_making\football`，主分支 `main`。本次交接以已推送的功能提交 [f730340](https://github.com/mengguangxuan/Football_club/commit/f73034059a0ef06ca67b070c7aac3a532806e44e) 为基准。[上一版交接](https://github.com/mengguangxuan/Football_club/blob/f73034059a0ef06ca67b070c7aac3a532806e44e/docs/handoff.md) 保留早期设计讨论，旧目录、旧快照与旧存档说明已过时。
+更新于 2026-12-23。项目在 `D:/2026autumn/software_making/football`。先读 [AGENTS.md](../AGENTS.md)。下方“项目概况”起保留早期前端重构和业务入口清单，当前工作以本节为准。
 
-## 最新进度（2026-12-23）
+## 当前工作：查清为什么射正后这么容易进球
 
-已接入完场统计对比和连续观看，经理模式采用 30 分钟模拟、90 分钟比赛时钟。引擎指针更新为 2b6389b，协议 13 分开传递开球站位和阵型纵深参考。新报告的赛后速览展示进球落点和门将位置，快照版本为 11。本机新解释器为 /home/mengguangxuan/touchline-grf-goals/venv/bin/python，旧引擎与新的 set_squads 参数不兼容。见[比赛中心说明](frontend.md)及[重新构建说明](grf-manager-status.md)。新开局已经使用[个人初始能力估算](initial-player-ratings.md)，本机数据库为 backend/data/football-grf22.sqlite3。原测试生涯继续保留此前的开局数据。
+**进球落点采集和赛后展示已完成，尚未改动门将 AI、碰撞或射门数值。** 用户关注曼联对考文垂 0:6 是否暴露门将问题，以及比赛中球员扎堆、阵型松散。若用户让继续，优先复查第 4、5 个失球的扑救过程。现有证据不足以认定穿模或门将失误。
 
-## 前端重构交接时的状态
+- 主仓库 `main` 的功能基线为 [7f3dda7](https://github.com/mengguangxuan/Football_club/commit/7f3dda74c8035df44388e18243152662ee57f94e)，GRF Fork `master` 为 [2b6389b](https://github.com/mengguangxuan/football/commit/2b6389b73e1de18c78574c10328f2280784c31f7)，均已推送并核对。协议 13、快照 11、报告结构 9、规则 11。旧在途比赛需用原程序和构建续跑。旧报告没有落点，页面不补造。
+- 用户习惯简短中文回复，打开前端用脚本和默认浏览器，不用 Computer Use。保留已有的 `.gitignore`、`backend/src/main/scala/services/athlete/objects/athlete/Athlete.scala` 修改及未跟踪的 `picture/`。新上下文先检查两个仓库状态。
+- 这轮 GRF 测试 32 项、前端测试 22 项、前端构建、Scala 编译、`GrfWireTest` 和 `FootballBackendSmoke` 均通过。用实际报告渲染验证了六个进球和球员姓名。
 
-**前端两轮重构已完成并推送。当前讨论的是玩家能通过界面执行哪些业务，最近一个例子是转会。** 用户尚未要求实现转会、合同或转会市场。没有待续跑的代码任务。若用户接着问“哪些操作还没有页面”，从下方调用清单继续核实。
+### 如何复现
 
-- 先读 [AGENTS.md](../AGENTS.md)。本地课程原文在工作区 `samples/samples/rules.txt`，老师的示例在 `samples/samples/sample/{backend-sample,frontend-sample}`。
-- 交接前 `git status -sb` 显示两处已有的本地改动，分别是 `.gitignore` 和 `backend/src/main/scala/services/athlete/objects/athlete/Athlete.scala`。请保留，勿随手暂存或还原。新上下文开始时重新核对工作区。
-- 用户偏好简短中文回复，详细审计和设计写到 `docs/`。先读真实源码和课程规范，优先复用已有领域类型，避免为了历史兼容保留两条业务路径。未经用户决定，不开放全局共享表。
+1. 本机[赛后速览](http://127.0.0.1:15323/demo.html)已打开，后端端口 18323。选中进球可看落点和门将位置，页面可导出 JSON。服务或会话过期后链接可能失效。独立测试库为 `backend/target/goals-demo-xE88a6/test.sqlite3`，场次 `pl-man-utd-coventry`，种子 `185973781`，开球版本 4，完赛版本 6。库里有多个生涯，同场次查询须同时匹配 world_id、match_id 和 revision。
+2. 本机从项目根目录运行 `node backend/target/goals-demo.mjs` 可在端口空闲时重新生成演示。它依赖已有前后端构建及 `backend/target/frontend-refactor-48392.sqlite3`，运行后等待日志出现 5400000 毫秒，再执行 `Start-Process 'http://127.0.0.1:15323/demo.html'`。这些 target 文件是本机临时产物，未提交。如缺失，参照[引擎构建与运行说明](grf-manager-status.md)、[后端说明](scala-backend.md)及[前端说明](frontend.md)新开测试生涯，无法保证重现同一比分。
+3. 本机 WSL 发行版为 `Ubuntu-24.04`，`FOOTBALL_GRF_PYTHON=/home/mengguangxuan/touchline-grf-goals/venv/bin/python`。重建时可用 `GRF_DEPENDENCY_PYTHON=$HOME/touchline-grf/venv/bin/python` 复用已有依赖。Windows 上 sbt 未加入 PATH，可从 backend 用 JDK 21 和 `target/relationship-check/sbt-launch-1.12.2.jar`。相关本地诊断脚本在 `backend/target/`，包括 `seedcheck.py`、`goaltrace.py` 和 `goals.py`，内含旧演示库路径，用前核对。
+
+### 已核实的事实
+
+这场用旧测试存档，双方首发对应位置 22 项能力逐项相同。新开局库 `backend/data/football-grf22.sqlite3` 已接入[个人初始能力估算](initial-player-ratings.md)。先用旧档控制变量，再用新档查强弱队差异。原种子复现 0:6，曼联 16 射 2 正，考文垂 17 射 7 正。加入采集后 33 次射门明细和原有双方统计保持一致。
+
+另用种子 1～12 重跑相同配置，曼联 6 胜 3 平 3 负，双方 431 射、98 次记录为射正、73 球，场均 6.08 球。射正转化率约 74.5%，但报告的射正与扑救覆盖为 partial。先核对未决射门、门将触球与扑救归类，不能把这个比例直接解释为门将真实漏扑率。
+
+| 进球时钟 | 进球球员 | 球门横向偏移 | 球心过线高度 | 最近水平距离 | 最近时球高 |
+|---|---|---:|---:|---:|---:|
+| 10:06 | F. Onyeka | −3.56 | 0.96 | 1.35 | 0.95 |
+| 25:15 | V. Torp | −2.57 | 1.93 | 0.61 | 1.64 |
+| 37:40 | S. Cherif | −3.36 | 1.17 | 1.25 | 1.15 |
+| **50:58** | **E. Simms** | **+0.75** | **1.74** | **0.29** | **1.62** |
+| **51:34** | **S. Cherif** | **+2.41** | **1.60** | **0.29** | **1.57** |
+| 66:37 | V. Torp | −2.19 | 2.10 | 1.85 | 2.10 |
+
+单位均为米，进攻方正对球门，左负右正。球门宽 7.4 米、高 2.5 米。过线位置取球心穿过引擎判定面时的交点。另按每 10 毫秒物理步采集球与门将位置的最小水平距离及当时球高。两个时刻不同，水平距离也不代表球到手套或躯干表面的距离。
+
+### 建议下一轮怎么查
+
+- 第 4 球从物理步 107954 到 108010，第 5 球从 109238 到 109294。可拿同场约 24 分钟 Torp 被拨出的射门（起脚步 50810）作对照。检查门将何时决定扑救、选中哪个动画、预定触球帧、实际身体部位与球的位置、碰撞是否被过滤。先加诊断并保持固定种子结果，再决定是否修改规则。
+- GRF 源码根为 `backend/football/third_party/gfootball_engine/src/`。从 `onthepitch/player/controller/strategies/offtheball/goalie_default.cpp`、`onthepitch/player/humanoid/humanoid.cpp` 的 `e_FunctionType_Deflect` 和 `onthepitch/match.cpp` 的 `CheckBallCollisions` 查起。进球数据走 `CheckForGoal → RecordGoal`，`manager.cpp` 中的 `SampleKeeper` 记录最近距离，`manager_shots.hpp` 保存续跑状态，`manager_bindings.hpp` 导出 `statistics.goalCrossings`。前端见 [readReport.ts](../frontend/src/pages/matchAnalysis/functions/readReport.ts) 和 [GoalMap.tsx](../frontend/src/pages/matchAnalysis/components/GoalMap.tsx)。
+- 另一条待查线是位置纪律。开球坐标与动态阵型纵深已分开（主仓库 `8a840fc`），但第 2 分钟马奎尔仍前插到禁区附近，两中卫纵向一度相差约 46 米。检查 `TeamAIController::CalculateDynamicRoles` 的距离分配、接应与补位。尚未证明某一机制是主因。用户希望以短期执教和团队训练为主，训练配合尚未实现，暂未进入长期球员成长设计。
 
 ## 项目概况
 
