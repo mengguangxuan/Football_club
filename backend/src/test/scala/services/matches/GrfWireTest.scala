@@ -13,13 +13,29 @@ object GrfWireTest:
   def main(args: Array[String]): Unit =
     val game = Match(fixture, season, home, away, kickoff, MatchState.Scheduled)
     val plans = Vector(MatchPlan(home, None, tactic, a.lineup), MatchPlan(away, None, tactic, b.lineup))
+    def shape(back: Double, front: Double) =
+      val slots = tactic.formation.slots.zipWithIndex.map { (slot, i) =>
+        val x = if i == 0 then 3.0 else if i == 1 then back else front
+        slot.copy(point = PitchPoint(x, slot.point.y))
+      }
+      val plan = plans.head.copy(tactic = tactic.copy(formation = Formation(slots)))
+      val result = GrfRequestBuilder.formation(plan)
+      assert(result.map(s => (s.x, s.y)) == slots.map(s => (s.point.x, s.point.y)))
+      assert(result.head.referenceX == 3.0 / 50 - 1)
+      assert(GrfRequestBuilder.change(0, GrfRequestBuilder.roster(plans.head), plans.head, plan)
+        .flatMap(_.formation).contains(result))
+      (result(1).referenceX, result.last.referenceX)
+    assert(shape(18, 49) == (-0.96875, 0.96875))
+    assert(shape(25, 41) == (-0.5, 0.5))
+    assert(shape(35, 35) == (0.0, 0.0))
+    assert(shape(0, 100) == (-1.0, 1.0))
     val detail = LineupRules.start(game, plans, athletes).state.asInstanceOf[MatchState.Playing].detail
     val opening = GrfRequestBuilder.prepare(world, 91, game, detail, None, 2700000, false, None, false)
     val request = opening.request.asJson.hcursor
     assert(request.keys.get.toSet == Set("start", "targetMs", "sampleMs", "stopAtRestart", "changes"))
     val initial = request.downField("start")
     assert(initial.keys.get.toSet == Set("protocol", "world", "match", "seed", "teams", "statistics"))
-    assert(initial.get[Int]("protocol").contains(12) && initial.get[String]("match").contains(fixture.value))
+    assert(initial.get[Int]("protocol").contains(13) && initial.get[String]("match").contains(fixture.value))
     val team = initial.downField("teams").downArray
     assert(team.keys.get.toSet == Set("team", "roster", "formation", "tactics", "squad"))
     assert(team.downField("formation").downArray.get[String]("role").contains("GK"))
@@ -34,12 +50,12 @@ object GrfWireTest:
     val resume = GrfRequestBuilder.prepare(world, 91, game, detail.copy(windowId = Some(4)),
       Some(saved), 5400000, false, Some(4), true)
     val encoded = resume.request.asJson.hcursor
-    assert(encoded.get[Int]("windowId").contains(4) && encoded.get[Int]("sampleMs").contains(5000))
+    assert(encoded.get[Int]("windowId").contains(4) && encoded.get[Int]("sampleMs").contains(1000))
     assert(encoded.get[GrfSnapshot]("snapshot").contains(saved.snapshot))
     assert(encoded.downField("start").focus == initial.focus)
 
     val wire = """{"status":{"phase":"HalfTime","reason":"HalfTime","windowId":1,"matchTimeMs":2700000,
-      "physicsTick":123,"score":[0,0],"halfTime":[0,0],"teams":[],"protocol":12,"restart":1},
+      "physicsTick":123,"score":[0,0],"halfTime":[0,0],"teams":[],"protocol":13,"restart":1},
       "build":"native","events":[["HalfTime",-1,-1,-1,2700000,123,0]],"confirmedMs":null,"frames":[],
       "snapshot":{"version":10,"build":"native","key":"abc","state":"AQ=="},"report":null}"""
     val response = decode[GrfResponse](wire).toOption.get

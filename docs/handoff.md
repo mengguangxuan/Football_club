@@ -4,7 +4,7 @@
 
 ## 最新进度（2026-12-23）
 
-已接入完场统计对比和连续观看，经理模式采用 30 分钟模拟、90 分钟比赛时钟。引擎指针更新为 94084dd。本机新解释器为 /home/mengguangxuan/touchline-grf-30min/venv/bin/python，旧引擎与新的 set_squads 参数不兼容。见[比赛中心说明](frontend.md)及[重新构建说明](grf-manager-status.md)。新开局已经使用[个人初始能力估算](initial-player-ratings.md)，本机数据库为 backend/data/football-grf22.sqlite3。原测试生涯继续保留此前的开局数据。
+已接入完场统计对比和连续观看，经理模式采用 30 分钟模拟、90 分钟比赛时钟。引擎指针更新为 1168d98，协议 13 分开传递开球站位和阵型纵深参考。本机新解释器为 /home/mengguangxuan/touchline-grf-kickoff/venv/bin/python，旧引擎与新的 set_squads 参数不兼容。见[比赛中心说明](frontend.md)及[重新构建说明](grf-manager-status.md)。新开局已经使用[个人初始能力估算](initial-player-ratings.md)，本机数据库为 backend/data/football-grf22.sqlite3。原测试生涯继续保留此前的开局数据。
 
 ## 前端重构交接时的状态
 

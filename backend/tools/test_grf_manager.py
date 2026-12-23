@@ -20,12 +20,14 @@ def fixture(seed=42, bench=2):
     positions = [(3, 50, "GK"), (21, 13, "LB"), (18, 36, "CB"), (18, 64, "CB"),
                  (21, 87, "RB"), (29, 50, "DM"), (36, 35, "CM"), (36, 65, "CM"),
                  (43, 12, "LM"), (43, 88, "RM"), (49, 50, "CF")]
-    formation = [dict(x=x, y=y, role=role) for x, y, role in positions]
+    # Pin the reference coordinates of the historical event replay fixtures.
+    formation = [dict(x=x, y=y, role=role, referenceX=x / 50 - 1) for x, y, role in positions]
     teams = []
     for side, n in enumerate((11 + bench, 11)):
         squad = [{key: round(.55 + side * .04 + i * .01 + k * .002, 3)
                   for k, key in reversed(list(enumerate(keys)))} for i in range(n)]
-        teams.append(dict(formation=formation, squad=squad, tactics=dict(defenseWidth=.70, offenseDepth=.34)))
+        teams.append(dict(formation=[slot.copy() for slot in formation], squad=squad,
+                          tactics=dict(defenseWidth=.70, offenseDepth=.34)))
     # Preserve fixed event checkpoints at the original GRF clock scale.
     return dict(protocol=worker.PROTOCOL, seed=seed, match="test", teams=teams, durationFactor=.0554)
 
@@ -117,6 +119,53 @@ class ManagerTest(unittest.TestCase):
             start["teams"][1]["tactics"] = bad
             with self.assertRaises((ValueError, RuntimeError, TypeError)):
                 self.game(start)
+
+    def test_reference_depth(self):
+        def sample(expanded):
+            start = fixture()
+            if expanded:
+                for team in start["teams"]:
+                    for slot in team["formation"][1:]:
+                        slot["referenceX"] = (slot["x"] - 33.5) / 16
+            native = self.game(start)._env
+            kickoff = worker.frame(native, native.advance_manager(0, False))
+            self.assertEqual(kickoff["ms"], 0)
+            for side, players in enumerate(kickoff["teams"]):
+                self.assertTrue(all(p["x"] * (1 if side else -1) >= 0 for p in players))
+            native.advance_manager(1800, False)
+            teams = native.manager_status(True)["teams"]
+            depths = []
+            for team in teams:
+                xs = [p["target"][0] for p in team["players"] if "target" in p]
+                self.assertEqual(len(xs), 10)
+                depths.append(max(xs) - min(xs))
+            return kickoff, depths
+
+        kickoff, compact = sample(False)
+        expanded_kickoff, expanded = sample(True)
+        self.assertEqual(kickoff, expanded_kickoff)
+        for before, after in zip(compact, expanded):
+            self.assertGreater(after, before)
+        start = fixture()
+        start["teams"][0]["formation"][1]["referenceX"] = 1.1
+        with self.assertRaises((ValueError, RuntimeError)):
+            self.game(start)
+
+    def test_reference_change(self):
+        start = fixture()
+        pause = worker.advance(dict(start=start, targetMs=5400000, stopAtRestart=True), self.path)
+        status = pause["status"]
+        def resume(formation):
+            change = dict(side=0, slots=list(range(11)), formation=formation)
+            return worker.advance(dict(start=start, snapshot=pause["snapshot"], changes=[change],
+                targetMs=status["matchTimeMs"] + 30000, windowId=status["windowId"],
+                sampleMs=1000), self.path)["frames"]
+
+        original = start["teams"][0]["formation"]
+        changed = [original[0]] + [dict(s, referenceX=(s["x"] - 33.5) / 16) for s in original[1:]]
+        with self.assertRaises((ValueError, RuntimeError)):
+            resume([dict(changed[0], referenceX=-2)] + changed[1:])
+        self.assertNotEqual(resume(original)[-1]["teams"][0], resume(changed)[-1]["teams"][0])
 
     def test_target_spans(self):
         # Seed 42 starts in open play with the home side in possession at 1800 ms.
@@ -329,7 +378,7 @@ class ManagerTest(unittest.TestCase):
         start = fixture(3)
         for team in start["teams"]:
             for i, slot in enumerate(team["formation"][1:6]):
-                slot.update(x=7 + i, y=30 + 10 * i, role="CB")
+                slot.update(x=7 + i, y=30 + 10 * i, role="CB", referenceX=(7 + i) / 50 - 1)
 
         def duel(state):
             self.assertEqual((state["challenger"], state["duelOpponent"]), (31, 9))

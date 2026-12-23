@@ -13,14 +13,14 @@ private[matches] final case class GrfRequest(
 )
 
 private[matches] object GrfRequest:
-  val protocolVersion = 12
+  val protocolVersion = 13
 
   enum Role:
     case GK, LB, CB, RB, DM, CM, AM, LM, RM, CF
   object Role:
     given Encoder[Role] = Encoder.encodeString.contramap(_.toString)
 
-  final case class Slot(x: Double, y: Double, role: Role)
+  final case class Slot(x: Double, y: Double, role: Role, referenceX: Double)
   object Slot:
     given Encoder[Slot] = deriveEncoder
 

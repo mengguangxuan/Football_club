@@ -12,7 +12,7 @@ from gfootball_engine import e_PlayerRole, e_Team
 
 LEVEL = "gfootball.scenarios.manager_match"
 VERSION = 10
-PROTOCOL = 12
+PROTOCOL = 13
 BUILD = Path(gfootball_engine.__file__).with_name("manager-build-id").read_text().strip()
 
 
@@ -55,7 +55,9 @@ def create(start, traces):
         settings.set_squads(start["teams"][0]["squad"], start["teams"][1]["squad"],
                             key, start.get("statistics", True),
                             start["teams"][0]["tactics"], start["teams"][1]["tactics"],
-                            start.get("durationFactor", 30 / 90))
+                            start.get("durationFactor", 30 / 90),
+                            [[slot["referenceX"] for slot in team["formation"]]
+                             for team in start["teams"]])
 
     scenario.build_scenario = configure
     sys.modules[LEVEL] = scenario
@@ -68,8 +70,11 @@ def create(start, traces):
 def change_request(change):
     result = dict(change)
     if "formation" in change:
-        result["formation"] = [dict(point, role=int(point["role"]))
-                               for point in map(position, change["formation"])]
+        result["formation"] = []
+        for slot in change["formation"]:
+            point = position(slot)
+            result["formation"].append(dict(point, role=int(point["role"]),
+                                            referenceX=slot["referenceX"]))
     return result
 
 
@@ -102,6 +107,8 @@ def advance(request, traces):
         if type(interval) is not int or (interval != 0 and interval < 1000):
             raise ValueError("invalid sampling interval")
         if interval and not saved:
+            # Let the referee place both sides before recording the zero frame.
+            state = native.advance_manager(0, False)
             frames.append(frame(native, state))
         confirmed = None
         if "windowId" in request:

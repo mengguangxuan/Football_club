@@ -50,8 +50,19 @@ private[matches] object GrfRequestBuilder:
     case Position.Winger => if slot.point.y < 50 then Role.LM else Role.RM
     case Position.Striker => Role.CF
 
-  private def formation(plan: MatchPlan): Vector[Slot] =
-    plan.tactic.formation.slots.map(slot => Slot(slot.point.x, slot.point.y, role(slot)))
+  private[matches] def formation(plan: MatchPlan): Vector[Slot] =
+    val slots = plan.tactic.formation.slots
+    val outfield = slots.filterNot(_.position == Position.Goalkeeper).map(_.point.x)
+    // The default board spans 18..49. Reserve 32 points so tighter lines stay
+    // compact and a single line never divides by zero. Y already spans the pitch.
+    val centre = (outfield.min + outfield.max) / 2
+    val halfDepth = math.max(16.0, (outfield.max - outfield.min) / 2)
+    slots.map { slot =>
+      val x = slot.point.x
+      val referenceX = if slot.position == Position.Goalkeeper then x / 50 - 1
+        else math.max(-1.0, math.min(1.0, (x - centre) / halfDepth))
+      Slot(x, slot.point.y, role(slot), referenceX)
+    }
 
   /** Compare the values actually transmitted, ignoring Scala slot names and version numbers. */
   def change(side: Int, ids: Vector[AthleteId], previous: MatchPlan, next: MatchPlan): Option[Change] =
