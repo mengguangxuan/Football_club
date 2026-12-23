@@ -77,6 +77,24 @@ export function readReport(report: MatchReport, game: Match, revision: number) {
       entries: report.squads[side].map((id, index) => ({ id, index, stats: players.get(id) })),
     }
   })
-  return { report, sides, coverage }
+  const crossings = rows(data.goalCrossings)
+  if (coverage.goalCrossings === 'complete') {
+    for (const [side, total] of [score.homeGoals, score.awayGoals].entries())
+      if (crossings.filter((g) => g.side === side).length !== total)
+        throw new Error('进球落点与比分不匹配。')
+  }
+  const goals = crossings.map((g) => {
+    const side = g.side
+    const offset = numberOf(g.offsetMeters), height = numberOf(g.heightMeters)
+    const ms = numberOf(g.matchMs)
+    if ((side !== 0 && side !== 1) || offset === undefined || Math.abs(offset) > 3.7 ||
+        height === undefined || height < 0 || height > 2.5 || ms === undefined || ms < 0)
+      throw new Error('进球落点无效。')
+    const keeper = g.keeper === undefined ? undefined : identity(1 - side, g.keeper)
+    return { side, offset, height, ms, keeper, keeperOffset: numberOf(g.keeperOffsetMeters),
+      depth: numberOf(g.keeperDepthMeters), gap: numberOf(g.nearestGapMeters),
+      nearHeight: numberOf(g.nearestHeightMeters) }
+  })
+  return { report, sides, coverage, goals }
 }
 export type Review = ReturnType<typeof readReport>

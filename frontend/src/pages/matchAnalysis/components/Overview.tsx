@@ -1,4 +1,5 @@
 import { Comparison } from './Comparison'
+import { GoalMap } from './GoalMap'
 import type { DetailedMatch } from '@/objects/matches/matchplay/DetailedMatch'
 import type { Team } from '@/objects/squad/team/Team'
 import { type Review } from '../functions/readReport'
@@ -19,6 +20,11 @@ export function Overview({
   const { sides } = review
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
+      {review.goals.length > 0 && (
+        <div className="lg:col-span-2">
+          <GoalMap key={review.report.matchId} review={review} detail={detail} />
+        </div>
+      )}
       <section className="panel p-5">
         <Comparison review={review} teams={teams} />
         {sides.map(({ movement }, i) => {

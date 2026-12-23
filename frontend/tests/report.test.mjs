@@ -57,6 +57,19 @@ test('frozen squad index identifies late entrant and opposing recovery', () => {
   const { entries } = readReport(report, game, 8).sides[0]
   assert.equal(entries[0].stats, undefined)
   assert.equal(entries[1].stats.playedMs, 0)
+  assert.deepEqual(readReport(report, game, 8).goals, [])
+  const goal = { side: 0, matchMs: 6000, offsetMeters: -3.4, heightMeters: 0.8, keeper: 0 }
+  report.statistics.goalCrossings = [goal]
+  report.statistics.coverage.goalCrossings = 'complete'
+  const [crossing] = readReport(report, game, 8).goals
+  assert.equal(crossing.keeper, 'b0')
+  assert.equal(crossing.gap, undefined)
+  assert.equal(crossing.offset, -3.4)
+  for (const bad of [{ side: 1 }, { heightMeters: -1 }, { offsetMeters: 4 }, { keeper: 1 }]) {
+    report.statistics.goalCrossings = [{ ...goal, ...bad }]
+    assert.throws(() => readReport(report, game, 8))
+  }
+  report.statistics.goalCrossings = [goal]
   assert.throws(() => readReport(report, game, 7))
   assert.throws(() => readReport({ ...report, rulesVersion: 12 }, game, 8))
   teams[1].movement.turnovers[0].recoveredBy = 2

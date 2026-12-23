@@ -488,6 +488,21 @@ class ManagerTest(unittest.TestCase):
                 self.assertEqual(player["passing"][key], counts[key])
 
     def check_spatial(self, report):
+        crossings = report["goalCrossings"]
+        self.assertEqual(report["coverage"]["goalCrossings"], "complete")
+        self.assertEqual([sum(g["side"] == side for g in crossings) for side in range(2)],
+                         list(report["score"]))
+        self.assertEqual([(g["matchMs"], g["physicsTick"]) for g in crossings],
+                         [(e[4], e[5]) for e in report["events"] if e[0] in ("Goal", "OwnGoal")])
+        for g in crossings:
+            self.assertLessEqual(abs(g["offsetMeters"]), 3.7)
+            self.assertTrue(0 <= g["heightMeters"] <= 2.5)
+            if "keeper" in g:
+                self.assertTrue(any(p["side"] != g["side"] and p["squadIndex"] == g["keeper"]
+                                    for p in report["players"]))
+            if "nearestGapMeters" in g:
+                self.assertGreaterEqual(g["nearestGapMeters"], 0)
+                self.assertGreaterEqual(g["nearestHeightMeters"], 0)
         for side, team in enumerate(report["teams"]):
             players = [p for p in report["players"] if p["side"] == side]
             direction = 1 if side == 0 else -1

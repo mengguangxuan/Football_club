@@ -9,6 +9,18 @@ const { TrainingPlan } = await load('pages/training/components/TrainingPlan.tsx'
 const { TeamReview } = await load('pages/matchAnalysis/components/TeamReview.tsx')
 const render = (view, props) => renderToStaticMarkup(createElement(view, props))
 
+test('goal map uses the attacking view and separates crossing from closest approach', async () => {
+  const { GoalMap } = await load('pages/matchAnalysis/components/GoalMap.tsx')
+  const detail = { participants: [], events: [] }
+  const goals = [{ side: 1, ms: 62000, offset: 1.2, height: 1.8, keeper: 'GK',
+    keeperOffset: -1, depth: 2, gap: 0.29, nearHeight: 1.55 }]
+  const html = render(GoalMap, { review: { goals }, detail })
+  assert.match(html, /右 1.20 米，高 1.80 米/)
+  assert.match(html, /GK 在左 1.00 米/)
+  assert.match(html, /水平距离 0.29 米，球高 1.55 米/)
+  assert.equal(render(GoalMap, { review: { goals: [] }, detail }), '')
+})
+
 test('only active contacts have message and recording forms', () => {
   const contact = { name: 'Lin', athleteId: 'a', team: 't', history: [], busy: false }
   const active = render(ConversationPanel, { ...contact, canTalk: true })
