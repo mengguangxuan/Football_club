@@ -1,9 +1,15 @@
-import { ApiMessage } from '../ApiMessage'
-import type { CareerSetup, CareerUpdate } from './objects/career'
+import { ApiMessage } from '@/system/api/ApiMessage'
+import type { CareerId } from '@/objects/career/career/CareerId'
+import type { CareerSetup } from '@/objects/career/career/CareerSetup'
+import type { WorldUpdate } from '@/objects/career/apiTypes/WorldUpdate'
 
-type Request = { worldId: string; operationId: string; setup: CareerSetup }
+interface Request {
+  worldId: CareerId
+  operationId: string
+  setup: CareerSetup
+}
 
-export class CreateWorldApi extends ApiMessage<Request, CareerUpdate> {
+export class CreateWorldApi extends ApiMessage<Request, WorldUpdate> {
   constructor(payload: Request) {
     super('CreateWorldMessage', payload)
   }

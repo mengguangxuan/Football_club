@@ -1,10 +1,17 @@
-import { ApiMessage } from '../ApiMessage'
-import type { CareerUpdate, CareerWrite } from '../career/objects/career'
-import type { MatchSelection } from './objects/match'
+import { ApiMessage } from '@/system/api/ApiMessage'
+import type { MatchId } from '@/objects/matches/matchplay/MatchId'
+import type { MatchSelection } from '@/objects/matches/matchplay/lineup/MatchSelection'
+import type { WorldUpdate } from '@/objects/career/apiTypes/WorldUpdate'
+import type { WorldWrite } from '@/objects/career/apiTypes/WorldWrite'
 
-type Request = { write: CareerWrite; matchId: string; home: MatchSelection; away: MatchSelection }
+interface Request {
+  write: WorldWrite
+  matchId: MatchId
+  home: MatchSelection
+  away: MatchSelection
+}
 
-export class StartMatchApi extends ApiMessage<Request, CareerUpdate> {
+export class StartMatchApi extends ApiMessage<Request, WorldUpdate> {
   constructor(payload: Request) {
     super('StartMatchMessage', payload)
   }

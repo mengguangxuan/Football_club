@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { Onboarding } from './pages/onboarding'
+import { Router } from './router'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(<Onboarding />)
+createRoot(document.getElementById('root')!).render(<Router />)

@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src/objects", "src/apis", "src/system/api", "src/system/session/session.ts"]
+}

@@ -1,7 +1,13 @@
-import { ApiMessage } from '../ApiMessage'
-import type { MatchReport } from './objects/matchPlayerAnalysis'
+import { ApiMessage } from '@/system/api/ApiMessage'
+import type { CareerId } from '@/objects/career/career/CareerId'
+import type { MatchId } from '@/objects/matches/matchplay/MatchId'
+import type { MatchReport } from '@/objects/matches/apiTypes/MatchReport'
 
-type Request = { worldId: string; matchId: string }
+interface Request {
+  worldId: CareerId
+  matchId: MatchId
+  revision?: number
+}
 
 export class GetMatchReportApi extends ApiMessage<Request, MatchReport> {
   constructor(payload: Request) {

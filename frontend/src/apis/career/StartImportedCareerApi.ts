@@ -1,10 +1,7 @@
-import { ApiMessage } from '../ApiMessage'
-import type { Tactic } from '../matches/objects/match'
+import { ApiMessage } from '@/system/api/ApiMessage'
 
-type Request = { tactics: Tactic[] }
-
-export class StartImportedCareerApi extends ApiMessage<Request, boolean> {
-  constructor(payload: Request) {
-    super('StartImportedCareerMessage', payload)
+export class StartImportedCareerApi extends ApiMessage<Record<string, never>, boolean> {
+  constructor() {
+    super('StartImportedCareerMessage', {})
   }
 }
