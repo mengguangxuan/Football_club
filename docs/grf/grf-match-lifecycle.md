@@ -4,7 +4,7 @@
 
 每名报名球员从赛前起就有独立的 `PlayerData` 和 `Player`。替补上场时才创建身体和控制器。外部教练提交“让谁上、让谁下、接下来怎么站”，只传名单编号和战术参数。对象的创建、引用和销毁都留在 C++。这样既能真正换一个人，也能让下场者保留自己的进球、黄牌和出场时间。
 
-本文是设计稿，依据本地 GRF `3d9e754720a95621bba6475c4d3b0d56fe919014` 与项目的 [grf_facts.patch](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch) 静态审计。以下新接口均待实现。沿用[球员能力方案](grf-player-attributes.md)的 22 项能力和[单场统计方案](grf-cpp-statistics.md)讨论后的方案 A。涉及按固定步号换半场、用最新名单解释旧槽位、场上与名单共用下标的部分，以本文为准。
+本文是设计稿，依据本地 GRF `3d9e754720a95621bba6475c4d3b0d56fe919014` 与项目的 [grf_facts.patch](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch) 静态审计。以下新接口均待实现。沿用[球员能力方案](grf-player-attributes.md)的 22 项能力和[单场统计方案](../statistics/grf-cpp-statistics.md)讨论后的方案 A。涉及按固定步号换半场、用最新名单解释旧槽位、场上与名单共用下标的部分，以本文为准。
 
 ## 1. 先看一场比赛
 
@@ -124,7 +124,7 @@ TeamData.formation[0]  [ 该槽位当前的角色、基本位置、开球位置 
 
 ### 5.1 传目标阵容，按人求差集
 
-沿用 [`LineupRules`](../backend/src/main/scala/services/matches/utils/LineupRules.scala) 的 11 名首发、最多 12 名替补、最多换 5 人、退场不能再上。当前没有规定三次换人窗口，首版也不额外添加。赛前、比赛中、罚下后的校验要分别处理。
+沿用 [`LineupRules`](../../backend/src/main/scala/services/matches/utils/LineupRules.scala) 的 11 名首发、最多 12 名替补、最多换 5 人、退场不能再上。当前没有规定三次换人窗口，首版也不额外添加。赛前、比赛中、罚下后的校验要分别处理。
 
 ```cpp
 // 接口草图。一个窗口一次提交双方的最终方案，无变更的一方可省略。
@@ -185,7 +185,7 @@ Match::Resume(windowId, changes);
 
 只在 `Match::Process` 加一个 `return false` 不够。[`GameTask`][task] 仍更新相机，[`GameEnv::do_step`][dostep] 还会继续循环。外面 [`FootballEnvCore.step`][pystep] 又会自动跳到能返回 `is_in_play` 的时刻。当前原生 [`GetState`][observe] 还会在 `actualTime_ms == 1900` 时提前报告比赛进行中，此时距首次开球还有 100 ms。不要用这些条件表示经理暂停。
 
-建议在 `GameEnv` 增加经理推进入口，复用原有的 `GameTask::ProcessPhase()`。将原 `do_step` 的单物理步调用提取出来，供两个入口共用。项目 worker 设置 [`players = []`](../backend/tools/grf_match.py#L130)，首版可以省去实时渲染和外部动作采集。
+建议在 `GameEnv` 增加经理推进入口，复用原有的 `GameTask::ProcessPhase()`。将原 `do_step` 的单物理步调用提取出来，供两个入口共用。项目 worker 设置 [`players = []`](../../backend/tools/grf_match.py#L130)，首版可以省去实时渲染和外部动作采集。
 
 ```text
 advance_manager(targetMatchMs, stopAtNextRestart)
@@ -220,7 +220,7 @@ resume_manager(windowId, changes)
 | 请求后目标被罚下 | 保留已经发生的比赛与红牌，返回窗口和失败原因。草稿失效，名额不扣，重新选择 |
 | 终场前没有合法机会 | 待执行计划过期，未换上的球员没有出场时间和换人记录 |
 
-当前 [GrfMatchEngine](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L49) 一次请求固定跑到 45 或 90 分钟，且同步等待子进程。首版增加“推进到指定时间”和“推进到下次死球”，让玩家在请求之间操作。暂停时保存快照并结束 worker，不占着数据库事务等人。已经在运行的半场请求不会接收第二条实时指令。若要边看边临场叫停，后续可按小段推进，仍用同一窗口协议。
+当前 [GrfMatchEngine](https://github.com/mengguangxuan/Football_club/blob/dfac800ea3a4a5e07135cdcf97ffed66895b39c4/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L49) 一次请求固定跑到 45 或 90 分钟，且同步等待子进程。首版增加“推进到指定时间”和“推进到下次死球”，让玩家在请求之间操作。暂停时保存快照并结束 worker，不占着数据库事务等人。已经在运行的半场请求不会接收第二条实时指令。若要边看边临场叫停，后续可按小段推进，仍用同一窗口协议。
 
 ## 7. 读档后怎样保证还是那个人
 
@@ -247,11 +247,11 @@ resume_manager(windowId, changes)
 
 | 项目位置 | 需要调整的行为 |
 | --- | --- |
-| [StartMatchMessage](../backend/src/main/scala/services/matches/api/StartMatchMessage.scala#L31) | 现有 `participants` 已收集双方首发和替补。用两队初始 `MatchPlan` 确定顺序，避免直接依赖 `state.athletes.filter` 的排列。只在尚未推进的 `PreMatch` 允许重新报名 |
-| [ChangeMatchPlanMessage](../backend/src/main/scala/services/matches/api/ChangeMatchPlanMessage.scala#L32) | 现在会立即追加方案和增加换人用量。赛中先保存草稿，回执确认后才写 `PlanApplied`、`Substitution` 和名额。一场比赛按版本和操作 ID 去重，旧窗口冲突时重新读取 |
-| [LineupRules](../backend/src/main/scala/services/matches/utils/LineupRules.scala#L15)、[MatchParticipation](../backend/src/main/scala/services/matches/utils/MatchParticipation.scala#L8) | 赛前仍填满 11 槽。赛中允许罚下锁定槽，活跃阵容可以少于 11 人。用 GRF 实际入场、离场和罚下的半开区间 `[inMs, outMs)` 汇总，最后转秒。避免从最近方案推算被罚下者踢满比赛 |
-| [grf_match.py](../backend/tools/grf_match.py#L139)、[GrfMatchEngine](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L51) | 移除固定步数、整分钟起点、每段必到 45/90 及固定帧数校验。验证实际比赛时间、阶段、帧序、身份和快照连续性。使用返回的原生时钟，不能从最后一帧重建比赛时间 |
-| [AdvanceMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala#L35)、[MatchEngineStateTable](../backend/src/main/scala/services/matches/tables/MatchEngineStateTable/MatchEngineStateTable.scala) | 仅 `FullTime` 结算，替换 `minute >= 90`。同事务保存实际变更、比赛状态、快照和本段输出。失败保留旧版本，重试同一操作返回既有结果。终场先落报告，再移除续跑快照 |
+| [StartMatchMessage](../../backend/src/main/scala/services/matches/api/StartMatchMessage.scala#L31) | 现有 `participants` 已收集双方首发和替补。用两队初始 `MatchPlan` 确定顺序，避免直接依赖 `state.athletes.filter` 的排列。只在尚未推进的 `PreMatch` 允许重新报名 |
+| [ChangeMatchPlanMessage](../../backend/src/main/scala/services/matches/api/ChangeMatchPlanMessage.scala#L32) | 现在会立即追加方案和增加换人用量。赛中先保存草稿，回执确认后才写 `PlanApplied`、`Substitution` 和名额。一场比赛按版本和操作 ID 去重，旧窗口冲突时重新读取 |
+| [LineupRules](../../backend/src/main/scala/services/matches/utils/LineupRules.scala#L15)、[MatchParticipation](https://github.com/mengguangxuan/Football_club/blob/dfac800ea3a4a5e07135cdcf97ffed66895b39c4/backend/src/main/scala/services/matches/utils/MatchParticipation.scala#L8) | 赛前仍填满 11 槽。赛中允许罚下锁定槽，活跃阵容可以少于 11 人。用 GRF 实际入场、离场和罚下的半开区间 `[inMs, outMs)` 汇总，最后转秒。避免从最近方案推算被罚下者踢满比赛 |
+| [grf_match.py](../../backend/tools/grf_match.py#L139)、[GrfMatchEngine](https://github.com/mengguangxuan/Football_club/blob/dfac800ea3a4a5e07135cdcf97ffed66895b39c4/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L51) | 移除固定步数、整分钟起点、每段必到 45/90 及固定帧数校验。验证实际比赛时间、阶段、帧序、身份和快照连续性。使用返回的原生时钟，不能从最后一帧重建比赛时间 |
+| [AdvanceMatchMessage](../../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala#L35)、[MatchEngineStateTable](../../backend/src/main/scala/services/matches/tables/MatchEngineStateTable/MatchEngineStateTable.scala) | 仅 `FullTime` 结算，替换 `minute >= 90`。同事务保存实际变更、比赛状态、快照和本段输出。失败保留旧版本，重试同一操作返回既有结果。终场先落报告，再移除续跑快照 |
 
 **统计跟人走。** 原生进球确认时累加进球者自己的记录，按整队 `squad` 导出，包括已换下和罚下者。射门、传球等跨时刻动作绑定发生时的报名编号，遇到重启按统计规则收尾。若过渡期保留 [`ObservationSlot`](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch#L92)，事实产生时同时记录双方报名编号，避免一段里换人后用最终名单解释旧事件。
 
@@ -259,7 +259,7 @@ resume_manager(windowId, changes)
 
 ## 8. 实施顺序与验收
 
-项目的 [Linux 构建脚本](../backend/tools/build_grf_linux.sh#L8) 从 `backend/football` 的 HEAD 导出源码并应用补丁。建议将 C++、绑定和 `football_env_core.py` 改动保存到受版本控制的 `backend/tools/grf_match_lifecycle.patch`，在现有事实补丁之后应用。只改本机嵌套仓库的工作区不会进入这条构建链。
+项目的 [Linux 构建脚本](../../backend/tools/build_grf_linux.sh#L8) 从 `backend/football` 的 HEAD 导出源码并应用补丁。建议将 C++、绑定和 `football_env_core.py` 改动保存到受版本控制的 `backend/tools/grf_match_lifecycle.patch`，在现有事实补丁之后应用。只改本机嵌套仓库的工作区不会进入这条构建链。
 
 | 顺序 | 最小改动 | 必须通过的测试 |
 | --- | --- | --- |

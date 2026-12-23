@@ -1,8 +1,8 @@
 # Scala 比赛服务精简审计与实施方案
 
-审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](grf-refactor-implementation-plan.md)。下文清单描述审计基线及目标。
+审计基线为 `3962cf5`。本次逐项审查 `backend/src/main/scala/services/matches/` 的 97 个对象文件、25 个 API 文件、18 个工具文件和 5 组表。对照本地 GRF 源码 `3d9e754720a95621bba6475c4d3b0d56fe919014`、项目的两个 C++ 补丁、`docs/statics.md` 以及 [GRF 重构设计](../grf/grf-refactor-implementation-plan.md)。下文清单描述审计基线及目标。
 
-**2026-12-22 GRF 适配层**　原 ManagerProtocol 已拆分，ManagerMatchEngine 只编排推进。当前目录和职责见[经理模式实施记录](grf-manager-status.md#scala-适配层)。下文审计表中的旧路径与保留建议对应当时版本。
+**2026-12-22 GRF 适配层**　原 ManagerProtocol 已拆分，ManagerMatchEngine 只编排推进。当前目录和职责见[经理模式实施记录](../grf/grf-manager-status.md#scala-适配层)。下文审计表中的旧路径与保留建议对应当时版本。
 
 **2026-12-22 报名与出场**　以 `e785b91` 为起点。开场阵容确定报名和首发，GRF 确认真正的入退场、在场位置、罚下及场内体能和牌数。赛前不生成球员回执。球员持久化字段从 10 个减为 6 个。名单、近期用人、终场体能共用版本表的出场读取逻辑。matches 主代码 77 → 79 个文件，matchplay 仍为 27 个，apiTypes 从 5 个变为 7 个。新增的两个查询结果分别面向名单展示和跨服务时长判断，不写入比赛版本。
 
@@ -45,7 +45,7 @@
 
 `MatchQuery.scala`（已删除） 是典型冲突。先查询已保存的报告，缺报告时读取比赛回放并构造 `RecordedMatch`。后者的 `reliable` 依赖完整帧、比赛阶段和控球观测，而跑动、传球、失权和得分关系继续通过 Scala 工具推导。这继承自旧架构。
 
-[DetailedMatch.scala](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala) 同时放了 `clock`、`score`、`plans`、报名全对象、`appearances`、两队换人次数、事件、帧及可选经理状态。`ManagerProgress` 里又有精确毫秒、人员状态、罚下和草稿。两套时间及出场表示造成重复校验和旧分支回退。
+[DetailedMatch.scala](../../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala) 同时放了 `clock`、`score`、`plans`、报名全对象、`appearances`、两队换人次数、事件、帧及可选经理状态。`ManagerProgress` 里又有精确毫秒、人员状态、罚下和草稿。两套时间及出场表示造成重复校验和旧分支回退。
 
 新的 [ManagerMatchEngine.scala](https://github.com/mengguangxuan/Football_club/blob/3962cf52488286df617902dd119ce3b6292a5cb7/backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala) 已经可以取得原生回执和终场报告。它目前仍将每次 C++ 射门变成带 `TouchKind.Unknown` 的 Scala 动作，还会读取原生出场毫秒再舍入为秒，丢掉进入、退出的具体时刻和体能。回放帧暂不接入。应完成这条链路的精简并退役旧链路，再迁移比赛存储。
 
@@ -66,7 +66,7 @@ GRF 原生对象已经具备清晰的边界。下列文件路径均相对于 `ba
 
 ### 2.1 当前经理补丁已经提供什么
 
-实际导出见 [manager_bindings.hpp](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_bindings.hpp)、[manager_rules.hpp](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_rules.hpp)、[manager.cpp](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp) 和 [grf_manager.py](../backend/tools/grf_manager.py)。
+实际导出见 [manager_bindings.hpp](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_bindings.hpp)、[manager_rules.hpp](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_rules.hpp)、[manager.cpp](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp) 和 [grf_manager.py](../../backend/tools/grf_manager.py)。
 
 - `set_squads` 对每队 11–23 人、22 项能力、一个首发门将做校验。原生 `Player` 按 squadIndex 在整个比赛中稳定。冻结报名身份、阵型及输入指纹后启动，Scala 不需要同步 C++ 的全部 Player 对象。
 - `advance_manager` 与 `resume_manager` 负责推进、自然死球、中场、终场和换人确认。原生负责活动槽位、红牌锁槽、不得重新上场及最多五次换人。队内序号不是生涯 ID。
@@ -80,7 +80,7 @@ GRF 原生对象已经具备清晰的边界。下列文件路径均相对于 `ba
 
 `SharedInfo.ball_owned_team/player`、Player 的控球及运动信息、裁判和球的预测接口可以作为 C++ 统计模块输入。它们各自有局限。球被碰撞与有意抢断不同，目标预测会被下一次触球改写，攻守位置会随比分和阶段改变。原生 `AddPossessionTime` 的差值累计也不能给双方独立控球时长。
 
-因此不得用从 Scala 回放抽样到的轨迹补齐统计。未来 C++ 按真实物理步、动作/动作关联、官方判罚和有效比赛区间产生累计指标，或输出必要的事件证据。相关实现见 [C++ 统计设计](grf-cpp-statistics.md)。所有高级指标按统计需求逐批增加，不要求本次服务迁移同时创造全部指标。
+因此不得用从 Scala 回放抽样到的轨迹补齐统计。未来 C++ 按真实物理步、动作/动作关联、官方判罚和有效比赛区间产生累计指标，或输出必要的事件证据。相关实现见 [C++ 统计设计](../statistics/grf-cpp-statistics.md)。所有高级指标按统计需求逐批增加，不要求本次服务迁移同时创造全部指标。
 
 ## 3. 目标 Scala 模型与存储
 
@@ -315,7 +315,7 @@ final case class MatchFrame(
 
 ### 5.1 报告契约
 
-当前 [MatchReport.scala](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala)、MatchPlayerAnalysis、TeamAnalysis 保留名称，先精简为真实可用字段。
+当前 [MatchReport.scala](../../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala)、MatchPlayerAnalysis、TeamAnalysis 保留名称，先精简为真实可用字段。
 
 - 报告带 `schemaVersion`、`rulesVersion`、结算版本、正式比分、半场比分、球员与球队统计，以及明确的覆盖。原生构建信息与比分身份核对在入库前完成。逐次物理事件仅在用户需要事实证据时才映射。
 - 球员进球与计数按实际身份，含替补首次上场及不足一秒的出场。正常进球与乌龙归属、未知归属分开；球队比分必须等于原生正式值。赛事积分不从个人统计累计。
@@ -428,10 +428,10 @@ S2 和 S3 需要联合完成一条可运行的比赛路径才能发布，不保�
 
 ### 8.1 从小到大测试
 
-1. **纯类型与规则**。对 22 项能力、原生 10 种角色映射、阵型坐标、两参数范围、五阶段、精确出场、红牌锁槽、事件顺序、统计覆盖、JSON 编解码做小输入测试。拒绝非法身份、负计数、重复事件、旧窗口和错误版本；未知指标与零区别。保留已定义的 [ManagerProtocolTest](../backend/src/test/scala/services/matches/ManagerProtocolTest.scala)，改为精简契约。
+1. **纯类型与规则**。对 22 项能力、原生 10 种角色映射、阵型坐标、两参数范围、五阶段、精确出场、红牌锁槽、事件顺序、统计覆盖、JSON 编解码做小输入测试。拒绝非法身份、负计数、重复事件、旧窗口和错误版本；未知指标与零区别。保留已定义的 [ManagerProtocolTest](../../backend/src/test/scala/services/matches/ManagerProtocolTest.scala)，改为精简契约。
 2. **表和协议协作**。独立 SQLite 库验证单场版本、固定读版本、正式比分查询、报告唯一键、回放 revision 范围和团队/球员跨生涯隔离。关闭或删掉回放表后测试报告及比赛历史查询。快照缺失、构建不匹配、终场报告写入失败、重复操作及并发写入均验证回滚。
 3. **真实 GRF**。先 C++ 小例和固定 fixture，再跑真实推进。复用 `tools/test_grf_manager.py` 的能力、invalid、interval、restart、restore、switches、full_match 等测试。测试同一开场输入与快照连续推进和跨进程恢复；回放开关与采样频率不能改变比分和报告；原生红牌、换位及连续更换同槽球员用例须保留。
-4. **业务联调**。复用 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)，更新为新库及唯一入口。验证双方死球、中场、草稿取消、错误确认、正式终场、重复请求和球员反应。比赛结束后再验证积分和转会许可，球员后续能力改变后历史报名仍一致。
+4. **业务联调**。复用 [ManagerMatchSmoke](../../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)，更新为新库及唯一入口。验证双方死球、中场、草稿取消、错误确认、正式终场、重复请求和球员反应。比赛结束后再验证积分和转会许可，球员后续能力改变后历史报名仍一致。
 5. **全流程**。按 AGENTS.md 运行 sbt compile、独立单元测试、FootballBackendSmoke 和 npm run build，再实际操作新开局、比赛中心及报告界面。要覆盖已有真实行为，移除仅针对已退役旧算法的测试，而不是用测试数量替代覆盖。检查无 `RecordedMatch`、旧 wrapper、旧 worker 或旧全局读写依赖，统计和回放互相隔离。
 
 ### 8.2 规模
@@ -443,5 +443,5 @@ Scala 比赛迁移的主要工作为确认数据映射、保存本场状态及�
 ## 9. 与旧文档的关系
 
 - [后端重构方案](backend-service-refactor.md) 的服务边界、事务和时间轴原则仍适用。其比赛部分的独立报名、出场、事件等细表建议以本文第 3.3 节为新方案，按单场版本落盘。
-- [GRF 实施记录](grf-manager-status.md) 说明真实经理链路和当前限制。继续复用 P0–P6 原生工作，P7 坐标回放接入与 S2–S4 一起完成，P8 对照统计需求逐批原生采集。
-- [世界类型设计](football-world-types.md) 中以回放组织动作及全局生涯状态的旧存储路径，在新库完成时同步修改。领域类型的基本身份与有效关系保持连续，不把移除旧回放统计误解为删除足球领域本身。
+- [GRF 实施记录](../grf/grf-manager-status.md) 说明真实经理链路和当前限制。继续复用 P0–P6 原生工作，P7 坐标回放接入与 S2–S4 一起完成，P8 对照统计需求逐批原生采集。
+- [世界类型设计](../overview/football-world-types.md) 中以回放组织动作及全局生涯状态的旧存储路径，在新库完成时同步修改。领域类型的基本身份与有效关系保持连续，不把移除旧回放统计误解为删除足球领域本身。

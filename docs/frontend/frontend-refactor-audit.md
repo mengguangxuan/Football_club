@@ -6,11 +6,11 @@
 
 先打通选队 → 进入教练台 → 获取赛程、阵容和战术 → 开赛 → 中场换人 → 完赛 → 独立复盘。每批同时切换真实页面、对象、API 和测试。单独搬文件无法修复以下故障。
 
-- **生涯入口已失效。** [useCareer](../frontend/src/pages/coachDesk/hooks/useCareer.ts) 首次读取、导入后再读、写后刷新都调用已删除的 GetWorld。收到 404 会尝试导入，成功后仍回到失效路由。静态扫描在 16 个 TS/TSX 文件中找到 CareerState 或 CareerSnapshot，包含定义和引用。
+- **生涯入口已失效。** [useCareer](https://github.com/mengguangxuan/Football_club/blob/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/pages/coachDesk/hooks/useCareer.ts) 首次读取、导入后再读、写后刷新都调用已删除的 GetWorld。收到 404 会尝试导入，成功后仍回到失效路由。静态扫描在 16 个 TS/TSX 文件中找到 CareerState 或 CareerSnapshot，包含定义和引用。
 - **领域和展示混在一起。** 8 个 `apis/*/objects/*.ts` 文件导出 66 个 interface/type，既有完整的 22 项球员能力，也有已删除的比赛事件和旧统计模型。应按来源取舍，不能整包搬走。
-- **组件堆积主要在教练台内。** [全局组件](../frontend/src/components) 只有 ui/Crest.tsx。选队页 ClubPicker 和教练台 Navigation、Overview、MatchCentre 共 4 个文件直接使用。主要问题在 [coachDesk/components](../frontend/src/pages/coachDesk/components)，12 个平铺文件和一个 MatchAnalysis 目录并列，混有整页、布局、业务子组件和通用控件。
-- **HTTP 200 也可能失败。** [useMatchAnalysis](../frontend/src/pages/coachDesk/components/MatchAnalysis/hooks/useMatchAnalysis.ts) 读取 report.players.length，新版实际是 report.statistics.players。成功回调内部异常不会由同一次 then 的第二个回调捕获。ApiMessage.send 直接返回 response.json() 的结果，TS 泛型无法校验网络数据。
-- **验证范围。** 对照 [项目约定](../AGENTS.md)、本机课程原文 `../samples/samples/rules.txt` 第 13、20、24、39–58 条、教师样例、[路由装配](../backend/src/main/scala/services/system/Main.scala)、消息、序列化、前端导入关系和 [GRF 记录](grf-manager-status.md)。在 frontend 执行 `npm run build`，TypeScript 和 Vite 通过。未做浏览器联调，故障判断来自源码和传输格式。
+- **组件堆积主要在教练台内。** [全局组件](https://github.com/mengguangxuan/Football_club/tree/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/components) 只有 ui/Crest.tsx。选队页 ClubPicker 和教练台 Navigation、Overview、MatchCentre 共 4 个文件直接使用。主要问题在 [coachDesk/components](../../frontend/src/pages/coachDesk/components)，12 个平铺文件和一个 MatchAnalysis 目录并列，混有整页、布局、业务子组件和通用控件。
+- **HTTP 200 也可能失败。** [useMatchAnalysis](https://github.com/mengguangxuan/Football_club/blob/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/pages/coachDesk/components/MatchAnalysis/hooks/useMatchAnalysis.ts) 读取 report.players.length，新版实际是 report.statistics.players。成功回调内部异常不会由同一次 then 的第二个回调捕获。ApiMessage.send 直接返回 response.json() 的结果，TS 泛型无法校验网络数据。
+- **验证范围。** 对照 [项目约定](../../AGENTS.md)、本机课程原文 `../samples/samples/rules.txt` 第 13、20、24、39–58 条、教师样例、[路由装配](../../backend/src/main/scala/services/system/Main.scala)、消息、序列化、前端导入关系和 [GRF 记录](../grf/grf-manager-status.md)。在 frontend 执行 `npm run build`，TypeScript 和 Vite 通过。未做浏览器联调，故障判断来自源码和传输格式。
 
 ## 2. 课程规范与对象归属
 
@@ -21,13 +21,13 @@
 | 13、24 和老师对对象一致性的说明 | `src/objects/<服务>/` 与 `src/apis/<服务>/` 并列。前者按后端同名对象和子目录组织，专用响应放 apiTypes/。跨服务引用原定义。 |
 | 39–47、57 | 课程允许多个页面广泛复用的基础控件进入全局目录。本项目按老师的反馈，将独立业务页面直接列在 pages/ 下。根 components/ 只留所有页面都用的基础控件，局部复用按具体用途归类。 |
 | 48–53 | 每个注册给浏览器的消息一个同服务调用器。保留 XApi.ts ↔ XMessage.scala 并统一推导 /api/x。样例用 API 大写，沿用现有 Api 后缀可避免纯大小写迁移。内部 plan、Table、引擎请求和快照不向浏览器开放。 |
-| 54–56 | 保留 React、TypeScript、Tailwind 和 Vite。检查 [styles.css](../frontend/src/styles.css) 的全局选择器，主题留入口，队徽裁切、草皮等样式跟随控件。无需新状态库。 |
+| 54–56 | 保留 React、TypeScript、Tailwind 和 Vite。检查 [styles.css](../../frontend/src/styles.css) 的全局选择器，主题留入口，队徽裁切、草皮等样式跟随控件。无需新状态库。 |
 
 **两端对象按实际 JSON 对齐。** Scala 的计算方法、内部工具、数据库专用记录和凭据不产生前端对象。默认响应 Option 对应 `T | null`，编码时省略的键才用 `?`。请求可选字段单独标注。Vector 和 Set 都传数组，后者按 ID 去重且不依赖顺序。ID 使用同名 TS 类型，日期和时刻保留 ISO 文本，显示时转换。数值版本检查安全整数。
 
-- [ClubOption](../backend/src/main/scala/services/accounts/objects/apiTypes/ClubOption.scala) 构造参数是 club 和 available，编码后 club 展开。TS 用 `ClubEntry & { available: boolean }`，保留扁平 JSON。[Team](../backend/src/main/scala/services/squad/objects/team/Team.scala) 的空 board 会省略，现有可选字段合理。
-- [ManagerPhase](../backend/src/main/scala/services/matches/objects/matchplay/ManagerPhase.scala) 实际传 PreMatch、1stHalf、HalfTime、2ndHalf、FullTime 字符串。MatchState、LineupStatus 等要用实际带标签对象，不能按 Scala 类名猜编码。
-- [MatchReport](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala) 只有一个公开报告对象。GRF 正文保留 JSON，图表读取逻辑放复盘页。
+- [ClubOption](../../backend/src/main/scala/services/accounts/objects/apiTypes/ClubOption.scala) 构造参数是 club 和 available，编码后 club 展开。TS 用 `ClubEntry & { available: boolean }`，保留扁平 JSON。[Team](../../backend/src/main/scala/services/squad/objects/team/Team.scala) 的空 board 会省略，现有可选字段合理。
+- [ManagerPhase](../../backend/src/main/scala/services/matches/objects/matchplay/ManagerPhase.scala) 实际传 PreMatch、1stHalf、HalfTime、2ndHalf、FullTime 字符串。MatchState、LineupStatus 等要用实际带标签对象，不能按 Scala 类名猜编码。
+- [MatchReport](../../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala) 只有一个公开报告对象。GRF 正文保留 JSON，图表读取逻辑放复盘页。
 
 ### 对象迁移清单
 
@@ -65,13 +65,13 @@
 
 后端第十个目录 `system/` 提供共享基础设施，没有独立的浏览器业务消息。按第 49、50 条，前端公共发送和会话机制归 `src/system/api/` 和 `src/system/session/`，无需创建空的 `src/apis/system/` 或暴露内部 API。
 
-以球员行动为例，`pages/dressingRoom/` 调用 `apis/timeline/GetAthleteActionsApi.ts`，对应 [timeline/api/GetAthleteActionsMessage.scala](../backend/src/main/scala/services/timeline/api/GetAthleteActionsMessage.scala)，返回的 AthleteAction 引用 `objects/dressingroom/athleteAction/AthleteAction.ts`。同理，教练台查询积分调用 `apis/competition/GetStandingsApi.ts`。目录迁移不改变现有 HTTP 路径。
+以球员行动为例，`pages/dressingRoom/` 调用 `apis/timeline/GetAthleteActionsApi.ts`，对应 [timeline/api/GetAthleteActionsMessage.scala](../../backend/src/main/scala/services/timeline/api/GetAthleteActionsMessage.scala)，返回的 AthleteAction 引用 `objects/dressingroom/athleteAction/AthleteAction.ts`。同理，教练台查询积分调用 `apis/competition/GetStandingsApi.ts`。目录迁移不改变现有 HTTP 路径。
 
 ### 3.2 第 49 条 · 逐条消息对齐
 
 9 个业务服务共 41 条消息路由。当前 24 个调用器中，19 个名称及目录对应，4 个同名但归属错位，1 个 GetWorld 多余，另缺 18 个。名称对应不代表参数和响应已经联调。CreateWorld、AddSeason、ScheduleMatch 没有静态导入，仍有公开端点，保留并测契约，无需强行增加菜单。
 
-名称省略 Api/Message 后缀。R 代表顶层 `worldId, revision?`。write 是 `WorldWrite { worldId, expectedRevision, operationId }`。问号表示请求可省略。表中只列浏览器负责的字段。[RouteAccess](../backend/src/main/scala/services/system/RouteAccess.scala) 注入 actor、accountId 或 sessionToken，[APIRoute.atRevision](../backend/src/main/scala/services/system/api/APIRoute.scala) 解析读取用的 at 和 effectiveAt。令牌由共享发送器放入 Bearer 请求头。
+名称省略 Api/Message 后缀。R 代表顶层 `worldId, revision?`。write 是 `WorldWrite { worldId, expectedRevision, operationId }`。问号表示请求可省略。表中只列浏览器负责的字段。[RouteAccess](../../backend/src/main/scala/services/system/RouteAccess.scala) 注入 actor、accountId 或 sessionToken，[APIRoute.atRevision](../../backend/src/main/scala/services/system/api/APIRoute.scala) 解析读取用的 at 和 effectiveAt。令牌由共享发送器放入 Bearer 请求头。
 
 | 服务 | 名称 | 客户端参数 | 成功响应 | 动作 |
 | --- | --- | --- | --- | --- |
@@ -117,7 +117,7 @@
 | training | GetTrainingSessions | `R, teamId` | `TrainingSession[]` | 新增 |
 | training | ScheduleTraining | `write, trainingId, teamId, startsAt, endsAt, content, participants` | `WorldUpdate` | 已有 |
 
-[ApiMessage.ts](../frontend/src/apis/ApiMessage.ts) 已统一 POST、令牌和 URL 转换。迁入 system/api，session.ts 归 system/session。每个调用器只声明一次稳定消息名，用测试比对文件名、消息名、路径和服务。避免依赖压缩后的 constructor.name。保留 HTTP status、code、message，区分冲突、非法状态和网络中断。无业务参数发送空对象。
+[ApiMessage.ts](https://github.com/mengguangxuan/Football_club/blob/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/apis/ApiMessage.ts) 已统一 POST、令牌和 URL 转换。迁入 system/api，session.ts 归 system/session。每个调用器只声明一次稳定消息名，用测试比对文件名、消息名、路径和服务。避免依赖压缩后的 constructor.name。保留 HTTP status、code、message，区分冲突、非法状态和网络中断。无业务参数发送空对象。
 
 ## 4. 十个并列页面与共享导航
 
@@ -180,30 +180,30 @@ src/
 
 | 现有代码 | 处理与验收 |
 | --- | --- |
-| [onboarding/index.tsx](../frontend/src/pages/onboarding/index.tsx) | 拆成 login、register、clubSelection。Credentials 可在两个认证页复用，ClubPicker 和目录状态归选队。登录成功由路由跳转，禁止直接挂载 CoachDesk。 |
-| [coachDesk/index.tsx](../frontend/src/pages/coachDesk/index.tsx) 和 useDesk | Overview 成为 coachDesk 首页主体。导航与通知跟随布局，积分查询留在首页，训练页不请求积分。以账号选队和当前任职定位球队，禁止猜测第一支球队。 |
-| [objects/desk.ts](../frontend/src/pages/coachDesk/objects/desk.ts) | 移除 DeskPage 对业务页面的切换控制。导航目标由路由声明。Notice 归布局，LoadState 归使用它的页面或守卫，成功分支使用 ReadAt。Command、Run 归写入 hook。连续 HTTP 写入各自提交，移除误导为整体回滚的 Transaction 名称。 |
-| [functions/football.ts](../frontend/src/pages/coachDesk/functions/football.ts) | 17 个文件直接引用。拆成日期显示、阵容编排、比赛状态读取、球场投影。eventLabel 归比赛事件，trainingLabel 归训练与概览共用的显示函数。删除用旧世界筛成员、猜战术和判断可用性的逻辑。 |
+| [onboarding/index.tsx](https://github.com/mengguangxuan/Football_club/blob/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/pages/onboarding/index.tsx) | 拆成 login、register、clubSelection。Credentials 可在两个认证页复用，ClubPicker 和目录状态归选队。登录成功由路由跳转，禁止直接挂载 CoachDesk。 |
+| [coachDesk/index.tsx](../../frontend/src/pages/coachDesk/index.tsx) 和 useDesk | Overview 成为 coachDesk 首页主体。导航与通知跟随布局，积分查询留在首页，训练页不请求积分。以账号选队和当前任职定位球队，禁止猜测第一支球队。 |
+| [objects/desk.ts](https://github.com/mengguangxuan/Football_club/blob/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/pages/coachDesk/objects/desk.ts) | 移除 DeskPage 对业务页面的切换控制。导航目标由路由声明。Notice 归布局，LoadState 归使用它的页面或守卫，成功分支使用 ReadAt。Command、Run 归写入 hook。连续 HTTP 写入各自提交，移除误导为整体回滚的 Transaction 名称。 |
+| [functions/football.ts](https://github.com/mengguangxuan/Football_club/blob/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/pages/coachDesk/functions/football.ts) | 17 个文件直接引用。拆成日期显示、阵容编排、比赛状态读取、球场投影。eventLabel 归比赛事件，trainingLabel 归训练与概览共用的显示函数。删除用旧世界筛成员、猜战术和判断可用性的逻辑。 |
 | Visuals.tsx | 当前 11 个导入者集中在旧教练台内。分拆 Empty、PanelHeader、Pitch，按新页面的复用范围归类。Pitch 只画球场与标记，米制坐标转换留在复盘，回放使用自己的坐标。 |
-| [MatchCentre.tsx](../frontend/src/pages/coachDesk/components/MatchCentre.tsx) | 252 行同时处理赛程、FixtureBoard、计时、回放、开赛和换人。保留入口编排，拆 FixtureList、PreMatch、LiveControls、Substitutions、Replay。useMatchPlayback 只有此处使用，随 Replay 移入。 |
+| [MatchCentre.tsx](https://github.com/mengguangxuan/Football_club/blob/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/pages/coachDesk/components/MatchCentre.tsx) | 252 行同时处理赛程、FixtureBoard、计时、回放、开赛和换人。保留入口编排，拆 FixtureList、PreMatch、LiveControls、Substitutions、Replay。useMatchPlayback 只有此处使用，随 Replay 移入。 |
 | Room、RoomDynamics | 后者只被 Room 导入。移入 dressingRoom，按谈话、关系和行动划分。筛选状态留在区域内，切换公开动态不重载工作区。 |
-| [MatchAnalysis](../frontend/src/pages/coachDesk/components/MatchAnalysis) | 当前 13 个文件嵌在比赛中心下。迁为独立页面，保留三视图导航、热图画法和表格交互。AnalysisView 归页面导航，导出移出 AnalysisNavigation。重写 metrics、Insights 和旧 field、losses、possession 读取。 |
+| [MatchAnalysis](https://github.com/mengguangxuan/Football_club/tree/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/pages/coachDesk/components/MatchAnalysis) | 当前 13 个文件嵌在比赛中心下。迁为独立页面，保留三视图导航、热图画法和表格交互。AnalysisView 归页面导航，导出移出 AnalysisNavigation。重写 metrics、Insights 和旧 field、losses、possession 读取。 |
 | Squad、Tactics、Training、Overview | 前三者分别迁入 pages/squad、pages/tactics、pages/training。Overview 归首页，避免重复建立概览页。原业务实现、测试、hook 与展示函数一起迁移。 |
 
 ## 5. 不依赖世界快照的业务流程
 
 ### 5.1 进入生涯和一致读取
 
-1. 复用 GetAccount、ChooseClub，确认 account.clubId。现有世界 ID 使用 account.id。先 ResolveRevision({worldId})。仅当该路由明确返回生涯缺失时尝试 StartImportedCareer({})。true 后再解析最新 ReadAt，false 显示该俱乐部暂无开局并允许重选。[导入逻辑](../backend/src/main/scala/services/career/api/StartImportedCareerMessage.scala) 目前查询英超开局。401、403、网络错误和历史版本 404 分开处理。
+1. 复用 GetAccount、ChooseClub，确认 account.clubId。现有世界 ID 使用 account.id。先 ResolveRevision({worldId})。仅当该路由明确返回生涯缺失时尝试 StartImportedCareer({})。true 后再解析最新 ReadAt，false 显示该俱乐部暂无开局并允许重选。[导入逻辑](../../backend/src/main/scala/services/career/api/StartImportedCareerMessage.scala) 目前查询英超开局。401、403、网络错误和历史版本 404 分开处理。
 2. 以 ReadAt.revision 固定本轮查询。并行读 GetTeams、GetSeasons 和 GetRegisteredSquad。以 clubId 定位选队，再核对 coach.control。若任职已变，按各队当前任职核实。按 members 批量 GetAthletes，按 available 限制可上场人选。
 3. 概览按需取 GetTeamFixtures、GetStandings、GetTeamTactics。对手和更衣室详情延迟到相关页面。缓存键含会话、生涯、版本、服务和筛选条件。换号清空，过期响应不得覆盖新选择。训练和谈话按同版本读取。
-4. GetAthleteActions 只收 worldId、teamId、publicOnly。[RoomDynamics](../frontend/src/pages/coachDesk/components/RoomDynamics.tsx) 把 revision 放在本地键中不会让服务器按历史过滤。历史页用 GetRevisionPage 固定 throughRevision，从 after=-1 开始，每页 1–100 条，跟随 nextAfter，提取 CareerEvent.AthleteActed 并按队筛选。无法复现公开范围时只在最新动态提供该筛选。
+4. GetAthleteActions 只收 worldId、teamId、publicOnly。[RoomDynamics](https://github.com/mengguangxuan/Football_club/blob/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/pages/coachDesk/components/RoomDynamics.tsx) 把 revision 放在本地键中不会让服务器按历史过滤。历史页用 GetRevisionPage 固定 throughRevision，从 after=-1 开始，每页 1–100 条，跟随 nextAfter，提取 CareerEvent.AthleteActed 并按队筛选。无法复现公开范围时只在最新动态提供该筛选。
 
 ### 5.2 写操作、日历和训练
 
 - 一次操作分配一次 operationId，连同 expectedRevision、请求内容保存到结果确定。网络结果不明时用相同请求重试。409 Conflict 重读最新版本并保留草稿，让用户重新确认。409 InvalidState 展示具体原因。写成功而刷新失败时只重试读取。
 - 采用 WorldUpdate 返回的 revision，不能假设只加 1。用 ResolveRevision 固定新坐标，按需重读受影响资源。用 events 辅助刷新，不能只靠最后一个事件还原跨多次提交的变化。
-- [advanceCalendar](../frontend/src/pages/coachDesk/functions/calendar.ts) 目前遍历全世界比赛。[AdvanceWorld](../backend/src/main/scala/services/timeline/api/AdvanceWorldMessage.scala) 禁止越过任何未结算开球点，并在推进中结算训练。只查本队会漏场。第一阶段对各队限流调用 GetTeamFixtures，窗口从当前时刻到目标时刻，按 matchId 去重，按开球时间分组。比赛进行中先回比赛。推进到每组开球点，只对其他球队的未开赛场次逐一 ResolveMatchSummary，同刻遇到本队则停下交给玩家。每步用最新回执，失败从已确认进度恢复。区间左闭右开，恰在目标时刻的比赛留待下一步。完成后刷新训练和赛程。
+- [advanceCalendar](https://github.com/mengguangxuan/Football_club/blob/9e302dbdbb1374d9e4ad58f911293ccf27c66bbd/frontend/src/pages/coachDesk/functions/calendar.ts) 目前遍历全世界比赛。[AdvanceWorld](../../backend/src/main/scala/services/timeline/api/AdvanceWorldMessage.scala) 禁止越过任何未结算开球点，并在推进中结算训练。只查本队会漏场。第一阶段对各队限流调用 GetTeamFixtures，窗口从当前时刻到目标时刻，按 matchId 去重，按开球时间分组。比赛进行中先回比赛。推进到每组开球点，只对其他球队的未开赛场次逐一 ResolveMatchSummary，同刻遇到本队则停下交给玩家。每步用最新回执，失败从已确认进度恢复。区间左闭右开，恰在目标时刻的比赛留待下一步。完成后刷新训练和赛程。
 - 若按队请求开销过大，建议另行评审 matches 的轻量查询，按版本和时间区间返回待赛 ID、双方和开球时刻。GetNextKickoff 是内部 API，只返回时刻。新增接口不计入当前 41 条，无需开放共享 Table。
 
 ### 5.3 战术、开赛、中场、换人和回放
@@ -211,16 +211,16 @@ src/
 | 时点 | 应用行为 |
 | --- | --- |
 | 赛前 | 移除 club-match-plan、opponent-match-plan 固定 ID 和导入 tactics。后端已为各队准备战术。用 GetTeamTactics 查询双方，选定 id/version，必要时 GetTactic。SaveTactic 必传 teamId。无战术时说明原因，不借用另一队的战术。 |
-| 开赛 | 到开球时刻读取双方 SquadAt、球员和战术。StartMatch 需要 home、away 两份 MatchSelection。玩家确认本队，沿用自动排阵能力为对手生成合法阵容。校验 11 个槽位、最多 12 名替补、双方报名不重叠、仅可用球员。以 [LineupRules](../backend/src/main/scala/services/matches/utils/LineupRules.scala) 为准。 |
+| 开赛 | 到开球时刻读取双方 SquadAt、球员和战术。StartMatch 需要 home、away 两份 MatchSelection。玩家确认本队，沿用自动排阵能力为对手生成合法阵容。校验 11 个槽位、最多 12 名替补、双方报名不重叠、仅可用球员。以 [LineupRules](../../backend/src/main/scala/services/matches/utils/LineupRules.scala) 为准。 |
 | 赛中 | GetMatch 按 Scheduled、Playing、Finished 展示。DetailedMatch 使用 clock、phase、score、openingPlans、participants、playerStates、events、windowId、restart、pending。MatchClock 为 matchTimeMs、sequence。阶段按 phase，删除 minute < 45 的推断。推进可选 targetMs、stopAtRestart。 |
 | 指挥 | 按队取最近的 Timed(MatchPlan)，没有则取 openingPlans。MatchPlan 无 effectiveAt。ChangeMatchPlan 提交新 selection，区分 pending 和已生效方案。窗口存在时下次推进带对应 confirmWindow，否则省略。同一时钟允许多次提交。换人从冻结报名表选择，检查已离场、红牌锁位和 5 次上限。执行以确认的 PlayerState 和 Substitution 为准。 |
-| 事件 | Timed 仅含 clock、fact。[TimelineFact](../backend/src/main/scala/services/matches/objects/matchplay/timeline/TimelineFact.scala) 只接受 Foul、CardShown、Goal、MatchPlan、Substitution、HalfTime、FullTime。Foul 的 offender 必填，victim 可空。删掉触球开关、过时的传射和重启事件分支。 |
+| 事件 | Timed 仅含 clock、fact。[TimelineFact](../../backend/src/main/scala/services/matches/objects/matchplay/timeline/TimelineFact.scala) 只接受 Foul、CardShown、Goal、MatchPlan、Substitution、HalfTime、FullTime。Foul 的 offender 必填，victim 可空。删掉触球开关、过时的传射和重启事件分支。 |
 | 回放 | 需要回放时每次推进显式 recordPlayback=true，默认关闭。GetMatchPlayback 取 (afterRevision, throughRevision]，首次从 -1 开始，按返回顺序追加。MatchFrame 只含 clock、ball、ballHeight、players，球员用 athleteId、point。删除 details.frames 回退、球权、方向和中间模拟步。帧 sequence 为本批序号，不能和事件序号跨流比较。 |
 | 完赛 | Finished.detail 为空是简略赛果，只显示比分。详赛提供复盘入口。GetMatch 和 GetMatchReport 固定同一查询版本，报告 revision 是完赛提交，可早于查询版本。 |
 
 ## 6. 独立比赛复盘页
 
-依据本地需求 `docs/statics.md`、[报告说明](scala-backend.md)、[GRF 导出](https://github.com/mengguangxuan/football/blob/2b037677a3312f074143674f315ee6970472ba70/third_party/gfootball_engine/src/manager_bindings.hpp) 和 [空间采样](https://github.com/mengguangxuan/football/blob/2b037677a3312f074143674f315ee6970472ba70/third_party/gfootball_engine/src/manager_spatial.hpp)。先展示能核对的比赛事实。建议入口为 `#/matches/<matchId>/analysis?revision=R&view=overview`，从赛程、赛后页面均可进入。
+依据本地需求 `docs/statics.md`、[报告说明](../backend/scala-backend.md)、[GRF 导出](https://github.com/mengguangxuan/football/blob/2b037677a3312f074143674f315ee6970472ba70/third_party/gfootball_engine/src/manager_bindings.hpp) 和 [空间采样](https://github.com/mengguangxuan/football/blob/2b037677a3312f074143674f315ee6970472ba70/third_party/gfootball_engine/src/manager_spatial.hpp)。先展示能核对的比赛事实。建议入口为 `#/matches/<matchId>/analysis?revision=R&view=overview`，从赛程、赛后页面均可进入。
 
 ### 6.1 数据通路与边界
 

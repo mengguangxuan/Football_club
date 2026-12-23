@@ -2,7 +2,7 @@
 
 ## 本机运行
 
-后端需要已导入的 `grf22-v1` 开局。旧六维开局不能用于新生涯。准备比赛引擎时参阅 [GRF 运行说明](grf-manager-status.md)。在两个终端分别启动服务。
+后端需要已导入的 `grf22-v1` 开局。旧六维开局不能用于新生涯。准备比赛引擎时参阅 [GRF 运行说明](../grf/grf-manager-status.md)。在两个终端分别启动服务。
 
 ```shell
 cd backend
@@ -19,9 +19,9 @@ npm run dev
 
 ## 服务与页面
 
-[调用器](../frontend/src/apis)和[对象](../frontend/src/objects)平级，按后端服务命名。公开路由在 accounts、athlete、career、competition、dressingroom、matches、squad、timeline、training 各有对应目录。调用器按消息提供请求参数和返回类型。令牌和通用请求代码归 [system](../frontend/src/system)。对象按 Scala 所属服务和子目录放置，保留 Circe 的枚举、联合标签和空值编码。
+[调用器](../../frontend/src/apis)和[对象](../../frontend/src/objects)平级，按后端服务命名。公开路由在 accounts、athlete、career、competition、dressingroom、matches、squad、timeline、training 各有对应目录。调用器按消息提供请求参数和返回类型。令牌和通用请求代码归 [system](../../frontend/src/system)。对象按 Scala 所属服务和子目录放置，保留 Circe 的枚举、联合标签和空值编码。
 
-[页面](../frontend/src/pages)各自读取所需数据。[生涯布局](../frontend/src/layouts)提供选队、读取版本、写入和阵容草稿。公共界面元素按认证、俱乐部、球场和生涯分组放在 [ui](../frontend/src/ui)。页面专用组件留在本页。
+[页面](../../frontend/src/pages)各自读取所需数据。[生涯布局](../../frontend/src/layouts)提供选队、读取版本、写入和阵容草稿。公共界面元素按认证、俱乐部、球场和生涯分组放在 [ui](../../frontend/src/ui)。页面专用组件留在本页。
 
 | 页面 | 地址 | 操作 |
 | --- | --- | --- |

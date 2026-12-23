@@ -2,17 +2,19 @@
 
 更新于 2026-12-23。项目在 `D:/2026autumn/software_making/football`。先读 [AGENTS.md](../AGENTS.md)。下方“项目概况”起保留早期前端重构和业务入口清单，当前工作以本节为准。
 
+[文档目录](README.md) · [课程版战术方案与验收](tactics/tactics-v1.md)
+
 ## 当前进展　Scala 战术 API
 
-引擎 `d7f42c3`、经理协议 14。沿用比赛服务现有的保存、查询和临场调整消息。[战术字段与调用方式](scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](clang-tactics-audit.md)。[Scala 战术类型审查](tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。尚未新增正式类型或协议字段。
+引擎 `d7f42c3`、经理协议 14。沿用比赛服务现有的保存、查询和临场调整消息。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。尚未新增正式类型或协议字段。
 
 ## 上一阶段　全队动态站位与防守回收
 
-引擎更新至 `f63ee4f`。十名外场球员按原角色分配站位，限制无球接应和第二人逼抢，失球权后分层回收。见[阵型对照与测试范围](grf-manager-status.md)。需重建引擎并让后端使用新构建开新比赛。旧存档中的曼联 0:6 考文垂不变，同种子从开球重跑，单改门将球路时为 2:2，加入阵型修改后为 0:1。下一步应覆盖不同阵型、实力差及少打一人时的防线和进攻空间。
+引擎更新至 `f63ee4f`。十名外场球员按原角色分配站位，限制无球接应和第二人逼抢，失球权后分层回收。见[阵型对照与测试范围](grf/grf-manager-status.md)。需重建引擎并让后端使用新构建开新比赛。旧存档中的曼联 0:6 考文垂不变，同种子从开球重跑，单改门将球路时为 2:2，加入阵型修改后为 0:1。下一步应覆盖不同阵型、实力差及少打一人时的防线和进攻空间。
 
 ## 上一阶段　门将球路预测已修正
 
-引擎已更新至 `c99b955`。查看[球路与扑救对照](grf-manager-status.md)了解独立来球验证、七场统计和快照限制。原场次从开球重跑为 2:2，旧档 0:6 保持不变。分别保留起脚前局面进行诊断，第四、第五球均可扑出。后续重点是未决射门、实际扑救归类、远射和争顶样本。旧报告、旧在途比赛和新开比赛注意区分构建。下方原始复现步骤可用于查旧构建。
+引擎已更新至 `c99b955`。查看[球路与扑救对照](grf/grf-manager-status.md)了解独立来球验证、七场统计和快照限制。原场次从开球重跑为 2:2，旧档 0:6 保持不变。分别保留起脚前局面进行诊断，第四、第五球均可扑出。后续重点是未决射门、实际扑救归类、远射和争顶样本。旧报告、旧在途比赛和新开比赛注意区分构建。下方原始复现步骤可用于查旧构建。
 
 ## 历史基线　曼联 0:6 考文垂
 
@@ -25,12 +27,12 @@
 ### 如何复现
 
 1. 本机[赛后速览](http://127.0.0.1:15323/demo.html)已打开，后端端口 18323。选中进球可看落点和门将位置，页面可导出 JSON。服务或会话过期后链接可能失效。独立测试库为 `backend/target/goals-demo-xE88a6/test.sqlite3`，场次 `pl-man-utd-coventry`，种子 `185973781`，开球版本 4，完赛版本 6。库里有多个生涯，同场次查询须同时匹配 world_id、match_id 和 revision。
-2. 本机从项目根目录运行 `node backend/target/goals-demo.mjs` 可在端口空闲时重新生成演示。它依赖已有前后端构建及 `backend/target/frontend-refactor-48392.sqlite3`，运行后等待日志出现 5400000 毫秒，再执行 `Start-Process 'http://127.0.0.1:15323/demo.html'`。这些 target 文件是本机临时产物，未提交。如缺失，参照[引擎构建与运行说明](grf-manager-status.md)、[后端说明](scala-backend.md)及[前端说明](frontend.md)新开测试生涯，无法保证重现同一比分。
+2. 本机从项目根目录运行 `node backend/target/goals-demo.mjs` 可在端口空闲时重新生成演示。它依赖已有前后端构建及 `backend/target/frontend-refactor-48392.sqlite3`，运行后等待日志出现 5400000 毫秒，再执行 `Start-Process 'http://127.0.0.1:15323/demo.html'`。这些 target 文件是本机临时产物，未提交。如缺失，参照[引擎构建与运行说明](grf/grf-manager-status.md)、[后端说明](backend/scala-backend.md)及[前端说明](frontend/frontend.md)新开测试生涯，无法保证重现同一比分。
 3. 本机 WSL 发行版为 `Ubuntu-24.04`，`FOOTBALL_GRF_PYTHON=/home/mengguangxuan/touchline-grf-goals/venv/bin/python`。重建时可用 `GRF_DEPENDENCY_PYTHON=$HOME/touchline-grf/venv/bin/python` 复用已有依赖。Windows 上 sbt 未加入 PATH，可从 backend 用 JDK 21 和 `target/relationship-check/sbt-launch-1.12.2.jar`。相关本地诊断脚本在 `backend/target/`，包括 `seedcheck.py`、`goaltrace.py` 和 `goals.py`，内含旧演示库路径，用前核对。
 
 ### 已核实的事实
 
-这场用旧测试存档，双方首发对应位置 22 项能力逐项相同。新开局库 `backend/data/football-grf22.sqlite3` 已接入[个人初始能力估算](initial-player-ratings.md)。先用旧档控制变量，再用新档查强弱队差异。原种子复现 0:6，曼联 16 射 2 正，考文垂 17 射 7 正。加入采集后 33 次射门明细和原有双方统计保持一致。
+这场用旧测试存档，双方首发对应位置 22 项能力逐项相同。新开局库 `backend/data/football-grf22.sqlite3` 已接入[个人初始能力估算](overview/initial-player-ratings.md)。先用旧档控制变量，再用新档查强弱队差异。原种子复现 0:6，曼联 16 射 2 正，考文垂 17 射 7 正。加入采集后 33 次射门明细和原有双方统计保持一致。
 
 另用种子 1～12 重跑相同配置，曼联 6 胜 3 平 3 负，双方 431 射、98 次记录为射正、73 球，场均 6.08 球。射正转化率约 74.5%，但报告的射正与扑救覆盖为 partial。先核对未决射门、门将触球与扑救归类，不能把这个比例直接解释为门将真实漏扑率。
 
@@ -53,13 +55,13 @@
 
 ## 项目概况
 
-玩家扮演足球俱乐部主教练，负责选队、阵容、训练、战术、临场指挥、赛后复盘和更衣室。引援、合同及多赛季经营是长期方向。详见[功能计划](football-club-feature-plan.md)和[世界类型设计](football-world-types.md)，其中包含尚未实现的目标。
+玩家扮演足球俱乐部主教练，负责选队、阵容、训练、战术、临场指挥、赛后复盘和更衣室。引援、合同及多赛季经营是长期方向。详见[功能计划](overview/football-club-feature-plan.md)和[世界类型设计](overview/football-world-types.md)，其中包含尚未实现的目标。
 
 | 层次 | 当前实现与入口 |
 | --- | --- |
-| 后端 | Scala 3、Cats Effect、Circe、SQLite。九个业务服务同进程运行，`system` 负责路由、事务和基础设施。[总入口](../backend/src/main/scala/services/system/Main.scala) · [后端重构记录](backend-refactor-status.md) |
-| 前端 | React、TypeScript、Tailwind、Vite。[路由](../frontend/src/router.tsx)直接挂载十个并列页面，共用[生涯布局](../frontend/src/layouts/CareerLayout.tsx)。[运行说明](frontend.md) |
-| 比赛引擎 | GRF 的 C++ 经理模式负责模拟和统计，Python 负责通信，Scala 负责比赛编排与持久化。[GRF 状态及复测](grf-manager-status.md) |
+| 后端 | Scala 3、Cats Effect、Circe、SQLite。九个业务服务同进程运行，`system` 负责路由、事务和基础设施。[总入口](../backend/src/main/scala/services/system/Main.scala) · [后端重构记录](backend/backend-refactor-status.md) |
+| 前端 | React、TypeScript、Tailwind、Vite。[路由](../frontend/src/router.tsx)直接挂载十个并列页面，共用[生涯布局](../frontend/src/layouts/CareerLayout.tsx)。[运行说明](frontend/frontend.md) |
+| 比赛引擎 | GRF 的 C++ 经理模式负责模拟和统计，Python 负责通信，Scala 负责比赛编排与持久化。[GRF 状态及复测](grf/grf-manager-status.md) |
 
 ### 服务和时间轴
 
@@ -79,7 +81,7 @@
 
 1. [58c43b2](https://github.com/mengguangxuan/Football_club/commit/58c43b2) 完成服务和对象对齐。[apis](../frontend/src/apis) 和 [objects](../frontend/src/objects) 平级，按九个服务划分，41 个浏览器调用器、88 个同名对象文件。请求、令牌等通用逻辑归 [system](../frontend/src/system)。
 2. [f730340](https://github.com/mengguangxuan/Football_club/commit/f730340) 完成组件拆分。登录、注册、选队、总览、一线队、战术、训练、更衣室、比赛中心和复盘均在 [pages](../frontend/src/pages) 下。复查全部 58 个 TSX 文件，最长 98 行。用户希望每个组件尽量不超过 100 行。按职责把页面骨架、组件、状态、纯函数和局部类型分开，共享目录只放确实复用的内容。
-3. [前端审计与重构方案](frontend-refactor-audit.md) 记录设计理由和统计口径，其中旧路径和迁移前问题属于历史基线。当前功能以源码和[前端说明](frontend.md)为准。
+3. [前端审计与重构方案](frontend/frontend-refactor-audit.md) 记录设计理由和统计口径，其中旧路径和迁移前问题属于历史基线。当前功能以源码和[前端说明](frontend/frontend.md)为准。
 
 ### 为什么 athlete 后端有 9 个 API，前端只有 1 个
 
@@ -110,7 +112,7 @@
 
 ## 本地运行与验证
 
-- 先看[前端运行说明](frontend.md)、[后端说明](scala-backend.md)和 [GRF 环境记录](grf-manager-status.md)。默认前端端口 5173，后端 8080，Vite 通过 `FOOTBALL_API_TARGET` 指定代理目标。测试用 `FOOTBALL_DB_PATH` 指向独立库，避免污染现有生涯。
+- 先看[前端运行说明](frontend/frontend.md)、[后端说明](backend/scala-backend.md)和 [GRF 环境记录](grf/grf-manager-status.md)。默认前端端口 5173，后端 8080，Vite 通过 `FOOTBALL_API_TARGET` 指定代理目标。测试用 `FOOTBALL_DB_PATH` 指向独立库，避免污染现有生涯。
 - 本机旧英超开局 JSON 曾因六维属性无法导入。请用 [开局生成工具](../backend/tools/build_premier_league_opening.py) 生成 `grf22-v1` 开局，导入与启动服务分别运行。上一轮独立测试库使用 20 队、625 人、250 场剩余比赛。临时测试库和构建缓存不属于仓库。
 - **从小到大测试。** 先用固定输入测纯规则和编码，再测组件、服务协作，最后做真实流程。前端从 `frontend/` 执行 `npm test`、`npm run build`，涉及交互时联调本机后端。后端从 `backend/` 执行 `sbt compile` 和 `sbt "Test / runMain services.system.FootballBackendSmoke"`。仅改文档时检查内容、链接和 `git diff --check`。
 - 最近一轮前端 18 项测试、生产构建和十页浏览器联调通过。新比赛验证了推进、提交及撤销换人，复盘使用已有完赛记录。前一轮另跑过完整详赛、中场换人和报告导出。不要把这些历史结果写成下一次修改后的验证结果。

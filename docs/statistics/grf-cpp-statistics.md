@@ -1,12 +1,12 @@
 # 在 GRF 内用 C++ 完成单场统计
 
-**2026-12-22 进度**　基础统计和原生快照已经落地。[跑动、站位、带球与传球环境](grf-manager-status.md#2026-12-22-跑动站位带球与传球环境)已接入规则 8。[规则 11](grf-manager-status.md#2026-12-22-射门明细传中球权回合与反击)已接入射门明细、传中、回合和失权后果。规则 10 将过人识别移至连续控球采样，见[漏检复核](grf-manager-status.md#2026-12-22-规则-10-过人漏检复核)。规则 9 新增高球争抢、过人和被过、禁区内起脚、多人干预与门线封堵，详见下列对抗与射门记录。[地面对抗、抢断、拦截和解围](grf-manager-status.md#2026-12-22-抢断拦截对抗与解围)已接入。射正、中框、封堵与门将接住和拨出按部分覆盖提供，见[已实现口径与测试](grf-manager-status.md#2026-12-22-射门与防守)。后续统计复用经理模式的报名身份、出场记录和终场报告。本文第 4.1 节的分段映射与第 6.1 节的旧接口已被取代。开发请从[联合实施计划 P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发)开始。
+**2026-12-22 进度**　基础统计和原生快照已经落地。[跑动、站位、带球与传球环境](../grf/grf-manager-status.md#2026-12-22-跑动站位带球与传球环境)已接入规则 8。[规则 11](../grf/grf-manager-status.md#2026-12-22-射门明细传中球权回合与反击)已接入射门明细、传中、回合和失权后果。规则 10 将过人识别移至连续控球采样，见[漏检复核](../grf/grf-manager-status.md#2026-12-22-规则-10-过人漏检复核)。规则 9 新增高球争抢、过人和被过、禁区内起脚、多人干预与门线封堵，详见下列对抗与射门记录。[地面对抗、抢断、拦截和解围](../grf/grf-manager-status.md#2026-12-22-抢断拦截对抗与解围)已接入。射正、中框、封堵与门将接住和拨出按部分覆盖提供，见[已实现口径与测试](../grf/grf-manager-status.md#2026-12-22-射门与防守)。后续统计复用经理模式的报名身份、出场记录和终场报告。本文第 4.1 节的分段映射与第 6.1 节的旧接口已被取代。开发请从[联合实施计划 P8](../grf/grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发)开始。
 
 **初版设计评审稿**　项目基线 `5f0cc43`，GRF [`3d9e754`](https://github.com/google-research/football/tree/3d9e754720a95621bba6475c4d3b0d56fe919014/third_party/gfootball_engine)。需求来自本地 `docs/statics.md`。下文的源码行号指未打补丁的上游版本，项目已有扩展另见 [grf_facts.patch](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch)。
 
 **建议让每个 GRF `Match` 持有一个可关闭的 `MatchStatistics`。** 比赛执行动作、确认判罚和更新位置时，直接用已有球员、球队、球和裁判对象更新计数。中场随引擎保存累计量，终场一次导出。第一批只证明一场含换人的比赛能在关闭回放后产出可信的比分、个人进球和射门。
 
-本文更新[原重构草案](grf-statistics-refactor.md)的职责分配。Python 只传输，Scala 负责经理业务、校验与事务。沿用[原生事实调查](grf-domain-and-facts.md)的证据分析和[现有统计口径](match-statistics.md)的可比较项。历史统计迁移不占首轮工期，现有存档不做批量改写。
+本文更新[原重构草案](grf-statistics-refactor.md)的职责分配。Python 只传输，Scala 负责经理业务、校验与事务。沿用[原生事实调查](../grf/grf-domain-and-facts.md)的证据分析和[现有统计口径](match-statistics.md)的可比较项。历史统计迁移不占首轮工期，现有存档不做批量改写。
 
 ## 1. 统计与坐标回放各自独立
 
@@ -53,7 +53,7 @@ Scala 传入开场配置、本段阵容对应表和可选续跑快照
 
 ### 2.2 文件级改动
 
-当前源码在 GRF 子模块的 `backend/football/third_party/gfootball_engine/`。[构建脚本](../backend/tools/build_grf_linux.sh) 导出主项目锁定的提交。实际实现和验收步骤见[引擎版本管理](grf-manager-status.md#引擎版本管理)。下表中分段和旧绑定描述仅保留作设计记录。
+当前源码在 GRF 子模块的 `backend/football/third_party/gfootball_engine/`。[构建脚本](../../backend/tools/build_grf_linux.sh) 导出主项目锁定的提交。实际实现和验收步骤见[引擎版本管理](../grf/grf-manager-status.md#引擎版本管理)。下表中分段和旧绑定描述仅保留作设计记录。
 
 | 位置 | 建议改动 |
 | --- | --- |
@@ -61,8 +61,8 @@ Scala 传入开场配置、本段阵容对应表和可选续跑快照
 | `sources.cmake` 和 `ai.cpp` | 在 Fork 注册 C++14 源文件，Python 绑定留在 `ai.cpp` 一侧 |
 | `src/onthepitch/match.hpp/.cpp` | 由 `Match` 持有统计器，随新比赛初始化，访问双方和比分。复用场上对象生命周期，避免进程全局单例 |
 | `src/onthepitch/` 下的 `player/humanoid/humanoid.cpp`、`referee.cpp` | 在真实动作与裁判决定处调用统计器，具体位置见第 3 节。首批仅接射门、进球与阶段诊断 |
-| [ai.cpp][ai]、[grf_match.py](../backend/tools/grf_match.py) | 按现有 `ContextHolder` 与 Boost.Python 方式暴露段开始、段结束接口。只在段边界转换统计字典，物理步内不调用 Python |
-| [GrfMatchEngine.scala](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L49) | 传本段名单、校验响应，把球员编号映射回生涯身份。后续用独立报告查询替换旧的回放推导 |
+| [ai.cpp][ai]、[grf_match.py](../../backend/tools/grf_match.py) | 按现有 `ContextHolder` 与 Boost.Python 方式暴露段开始、段结束接口。只在段边界转换统计字典，物理步内不调用 Python |
+| [GrfMatchEngine.scala](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L49) | 传本段名单、校验响应，把球员编号映射回生涯身份。后续用独立报告查询替换旧的回放推导 |
 
 保留现有 `take_facts()` 作为并行对照。新统计器直接接收原生调用，绝不消费这个会清空队列的接口。旧链路退出后关掉 `RecordFact` 写入和队列分配，保留必要的射门指令标记。构建脚本最终应能从干净导出目录一次重建，产物标识覆盖上游提交、补丁和新增源码。
 
@@ -136,7 +136,7 @@ void EndTick(Match& match);
 
 ### 4.1 换人只切换统计归属
 
-[现有适配器](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L55)已按初始阵型顺序查找本段实际首发，但发给 GRF 的只有位置与角色。建议沿用该顺序，为参赛人分配本场唯一的整数编号 `person`。Scala 保存与 `AthleteId` 的对应表，传给 C++ 的是 `roster[side][slot] = person`。编号在开赛名单中固定，不依赖本段首发顺序。换人次序、同场调位和 0 分钟调整沿用 [ChangeMatchPlanMessage](../backend/src/main/scala/services/matches/api/ChangeMatchPlanMessage.scala#L32)。
+[现有适配器](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L55)已按初始阵型顺序查找本段实际首发，但发给 GRF 的只有位置与角色。建议沿用该顺序，为参赛人分配本场唯一的整数编号 `person`。Scala 保存与 `AthleteId` 的对应表，传给 C++ 的是 `roster[side][slot] = person`。编号在开赛名单中固定，不依赖本段首发顺序。换人次序、同场调位和 0 分钟调整沿用 [ChangeMatchPlanMessage](../../backend/src/main/scala/services/matches/api/ChangeMatchPlanMessage.scala#L32)。
 
 1. `side` 用 `Team::GetID()`，0 对应主队、1 对应客队。[场景构建器][scenario]可能按种子奇偶反转处理次序，`FirstTeam()` 不能表示主队。
 2. 开段时按 [GetTeamState][getteam] 的 `GetAllPlayers()` 顺序，跳过没有 `CastHumanoid()` 的球员，建立本段原生对象到参赛编号的查找表。场上状态另读 `IsActive()`，不能靠删除红牌球员重排槽位。
@@ -236,9 +236,9 @@ void EndTick(Match& match);
 
 | 需求 | 归属和交付内容 |
 | --- | --- |
-| 分钟、首发、换人、体能 | Scala 使用有效阵容区间和 GRF 实际离场时间核对分钟。当前 [MatchParticipation](../backend/src/main/scala/services/matches/utils/MatchParticipation.scala) 按计划区间统计，须补离场截断。正式体能取生涯结算。GRF 的 `1 - GetFatigueFactorInv()` 单独标为模拟疲劳，受原生半场恢复与槽位复用影响 |
+| 分钟、首发、换人、体能 | Scala 使用有效阵容区间和 GRF 实际离场时间核对分钟。当前 [MatchParticipation](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/backend/src/main/scala/services/matches/utils/MatchParticipation.scala) 按计划区间统计，须补离场截断。正式体能取生涯结算。GRF 的 `1 - GetFatigueFactorInv()` 单独标为模拟疲劳，受原生半场恢复与槽位复用影响 |
 | 跑动、高强度跑、冲刺、加减速 | C++ 对相邻有效运动战物理步累计平面米数。首版另用连续 100 ms 窗口平均速度算阈值跨越，5.5、7 m/s 和 ±3 m/s² 沿用旧口径起点。超过 15 m/s 的跳变剔除并记诊断数。区间中断后重新建立速度基准，按半场分列。不能按 90 分钟展示时钟放大米数 |
-| 平均站位、热区、个人基线 | C++ 按相同有效样本累计 xy 和、样本数、[现有 10×6 网格](../backend/src/main/scala/services/matches/utils/PlayerHeatmaps.scala)。按固定物理采样间隔取点，网格总和必须等于样本数。跨场个人基线由 Scala 从同规则、同模拟配置的历史报告建立 |
+| 平均站位、热区、个人基线 | C++ 按相同有效样本累计 xy 和、样本数、[现有 10×6 网格](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/backend/src/main/scala/services/matches/utils/PlayerHeatmaps.scala)。按固定物理采样间隔取点，网格总和必须等于样本数。跨场个人基线由 Scala 从同规则、同模拟配置的历史报告建立 |
 | xG、xGA、定位球 xG、xA、重大机会、射门质量 | C++ 按每次射门保留出脚位置、可用身体部位、来球类别、最近防守距离、门将位置、定位球来源、关联传球人和结果。定位球来源限定实际罚出后同一回合。模型与阈值未确定前不填数值。出脚时的特征和射后结果分列，未来 xG 只用出脚时可知信息，对方 xG 对应本队 xGA |
 | 伤病、伤险、恢复、CMJ、士气与情绪 | 生涯系统补入已有事实。源码中的摔倒和体力下降不足以确认伤病或测量神经肌肉疲劳。医疗、训练、谈话、更衣室、球迷与媒体不进入 C++ |
 | 对手威胁、战术效果、位置评分、三条洞察 | 两队对称输出，按半场、换人和战术生效时间保留必要分段计数。分析层可比较前后机会，引用具体球员、样本量及时间。没有战术执行证据不认定因果。位置评分须注明依据，洞察不足三条时不补造 |
@@ -269,7 +269,7 @@ else:
 - **校验在恢复前后各一次。** SQLite 续跑记录外层保存版本、比赛键、段末步、构建标识。先验证外层和开场配置，再调用原生恢复，[GameContext][restore] 对不一致的场景常量可能直接报致命错误。恢复后检查内层比赛键、统计规则、原生进度、比分、名单历史与累计量。只读本服务生成的可信快照，不能接受前端提交的 pickle。
 - **续跑值最小集合。** 比赛键、协议和规则版本、已处理至哪一步、步内顺序、上半场比分、所有累计计数和必要摘要、上段编号映射、仍未决的裁判关联。传球、带球、跑动、射门和反击观察窗在段末关闭，缺证据的结果标未判定。禁止保存 `Player*`、原生对象内存、全部触球流或回放帧。
 - **允许回读，禁止重复累计。** 段末只封存一次，重复读取返回同一值。终场返回全场累计，Scala 不二次相加。新一场 `GameEnv::reset` 清空全部统计，同场 `Match::ResetSituation` 只清理短期关系。当前每半场启动独立进程，不能依赖进程内单例。
-- **开关独立。** 回放关闭时仍调用相同的 `engine.step`，只跳过帧组装与存储。新协议中关闭旧 `take_facts` 写入后，统计仍必须一致。若取消旧回放输出，同步放宽 [GrfMatchEngine 的帧数校验](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L69)，按段末进度推进时钟，不能再依赖 `playback.last`。
+- **开关独立。** 回放关闭时仍调用相同的 `engine.step`，只跳过帧组装与存储。新协议中关闭旧 `take_facts` 写入后，统计仍必须一致。若取消旧回放输出，同步放宽 [GrfMatchEngine 的帧数校验](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L69)，按段末进度推进时钟，不能再依赖 `playback.last`。
 
 ### 6.2 第一份报告
 
@@ -304,8 +304,8 @@ Scala 复用现有身份、赛果和 API 能表达的值。只对版本、身份
 
 - 每队正式进球 = 本队球员正常进球 + 对方乌龙送分 + 未归属进球。与 GRF 比分、进球时间线逐队一致。不要强制正常射门数大于包含乌龙的比分。
 - 完整采集下球队射门等于出场者射门之和。成功传球数等于网络出边总数。已判定射正不超过射门。原生换半场、重启和换人永远不贡献瞬移距离。
-- [AdvanceMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala) 从旧版的播放帧和快照扩展到独立报告。中场只存续跑状态。终场通过 [afterPersist](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameWrites.scala) 在同一事务保存赛果、报告和可选回放，清理快照。正式报告按 `(world_id, match_id)` 唯一，写入失败抛出并回滚。已成功请求沿用操作回执。
-- 切换后按已鉴权生涯直接查报告，统计请求不得调用 [MatchQuery](../backend/src/main/scala/services/matches/api/analysis/MatchQuery.scala) 的回放读取路径。工作台加载也要避开 [WorldFrameTable.latest](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameTable.scala#L33) 的自动回放恢复。旧版逐条关系 API 若无消费者可单独退役，不为其保存全场原始动作。简略赛果与新比赛异常缺报要能区分。
+- [AdvanceMatchMessage](../../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala) 从旧版的播放帧和快照扩展到独立报告。中场只存续跑状态。终场通过 [afterPersist](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameWrites.scala) 在同一事务保存赛果、报告和可选回放，清理快照。正式报告按 `(world_id, match_id)` 唯一，写入失败抛出并回滚。已成功请求沿用操作回执。
+- 切换后按已鉴权生涯直接查报告，统计请求不得调用 [MatchQuery](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/backend/src/main/scala/services/matches/api/analysis/MatchQuery.scala) 的回放读取路径。工作台加载也要避开 [WorldFrameTable.latest](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameTable.scala#L33) 的自动回放恢复。旧版逐条关系 API 若无消费者可单独退役，不为其保存全场原始动作。简略赛果与新比赛异常缺报要能区分。
 
 ## 7. 分批实施与验收
 
@@ -322,8 +322,8 @@ Scala 复用现有身份、赛果和 API 能表达的值。只对版本、身份
 
 1. **C++ 规则单测。** 固定编号和最少动作序列。普通进球、乌龙、无进球者、点球、无触球的射门尝试、紧急大脚，以及换人前后同槽两人都实际射门。验证重复导出和新场重置。可让内部计数函数只接收解析后的编号，无需模拟假球员对象体系。
 2. **绑定和续跑。** 在同一构建中从同一可信起始快照分支，比较连续运行、同进程分段和新进程恢复。连续分支也在同一位置执行逻辑分段与名单变更，仅跳过序列化。测试两次换位、0 分钟修正、红牌后槽位、错误构建、缺统计状态、过期进度和跨比赛串用。错误不得清掉原快照。
-3. **真实 GRF 与非干扰。** 沿用 [GrfMatchSmoke](../backend/src/test/scala/services/system/GrfMatchSmoke.scala) 及 [MatchReportSmoke](../backend/src/test/scala/services/system/MatchReportSmoke.scala)。同一次推进对照旧 `take_facts` 与新计数。对固定起点和动作做统计开关 × 回放开关四组试验，逐步对照比分、球位、阵容位置、控制与判罚。先量空白重复运行的自然差异，不能只凭相同种子宣称等价。出现差异定位首个偏离步，禁止通过调 AI 修正统计。
-4. **性能和事务。** 分别记录两半场耗时、峰值内存、快照和报告字节数、原生跨语言调用次数。对照目前 [45 秒进程超时](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L154)。统计额外跨语言调用按段计，报告大小由参赛人、格子和有用明细决定。测试库注入终场写入失败、重试及跨生涯同名比赛。
+3. **真实 GRF 与非干扰。** 沿用 [GrfMatchSmoke](../../backend/src/test/scala/services/system/GrfMatchSmoke.scala) 及 [MatchReportSmoke](../../backend/src/test/scala/services/system/MatchReportSmoke.scala)。同一次推进对照旧 `take_facts` 与新计数。对固定起点和动作做统计开关 × 回放开关四组试验，逐步对照比分、球位、阵容位置、控制与判罚。先量空白重复运行的自然差异，不能只凭相同种子宣称等价。出现差异定位首个偏离步，禁止通过调 AI 修正统计。
+4. **性能和事务。** 分别记录两半场耗时、峰值内存、快照和报告字节数、原生跨语言调用次数。对照目前 [45 秒进程超时](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L154)。统计额外跨语言调用按段计，报告大小由参赛人、格子和有用明细决定。测试库注入终场写入失败、重试及跨生涯同名比赛。
 5. **首轮退出标准。** 保存一份可读的同场对照、原生换半场诊断、换人两行统计及无回放读回结果。只要第一轮能解释每一脚射门属于谁、能恢复中场并与比分对账，就可评审下一批。无需先迁移旧档、替换页面或建立完整比赛类型系统。
 
 [data]: https://github.com/google-research/football/blob/3d9e754720a95621bba6475c4d3b0d56fe919014/third_party/gfootball_engine/src/data/matchdata.cpp#L28-L48

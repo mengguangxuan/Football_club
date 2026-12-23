@@ -25,9 +25,9 @@ Player::GetStat(technical_shot)     0.6478   参与本次动作计算
 Player 本场统计                       4 射 1 球  供复盘和赛季汇总
 ```
 
-`PlayerStat` 在这份源码里表示能力。与[单场统计方案](grf-cpp-statistics.md)衔接时，按后续讨论的方案 A，让场上 `Player` 持有本人的比赛累计量。其引用的 `PlayerData` 提供基础能力。球队和比赛各自维护仅属于该层的结果。换人需要保留下场球员的统计，不能复用同一槽位的计数。
+`PlayerStat` 在这份源码里表示能力。与[单场统计方案](../statistics/grf-cpp-statistics.md)衔接时，按后续讨论的方案 A，让场上 `Player` 持有本人的比赛累计量。其引用的 `PlayerData` 提供基础能力。球队和比赛各自维护仅属于该层的结果。换人需要保留下场球员的统计，不能复用同一槽位的计数。
 
-继续保留 [AthleteProfile](../backend/src/main/scala/services/athlete/objects/athlete/AthleteProfile.scala) 的惯用脚、位置适应性和内切、套边等倾向。[AthleteCondition](../backend/src/main/scala/services/athlete/objects/athlete/AthleteCondition.scala) 仍保存当前体能和伤停。耐力表示消耗速度，体能表示当下状态。球员偏好、教练指令、身高与士气均不塞进 22 项。首轮维持现有体能结算，暂不把生涯体能额外乘进所有能力。
+继续保留 [AthleteProfile](../../backend/src/main/scala/services/athlete/objects/athlete/AthleteProfile.scala) 的惯用脚、位置适应性和内切、套边等倾向。[AthleteCondition](../../backend/src/main/scala/services/athlete/objects/athlete/AthleteCondition.scala) 仍保存当前体能和伤停。耐力表示消耗速度，体能表示当下状态。球员偏好、教练指令、身高与士气均不塞进 22 项。首轮维持现有体能结算，暂不把生涯体能额外乘进所有能力。
 
 ## 2. 逐项核对 GRF 实际读取位置
 
@@ -78,13 +78,13 @@ t = min(abs(age - 27) / 13, 1)
 
 ### 3.2 赛中有效值交给 GRF
 
-- 普通读取路径为 `基础能力 × (0.3 + 0.7 × 球队 AI 难度) × (0.7 + 0.3 × fatigueFactorInv)`。项目的 [grf_match.py](../backend/tools/grf_match.py#L18) 设置双方均为 0.7。首轮保留这个基线。难度还影响反应和逼抢，不通过反向放大属性来抵消。
+- 普通读取路径为 `基础能力 × (0.3 + 0.7 × 球队 AI 难度) × (0.7 + 0.3 × fatigueFactorInv)`。项目的 [grf_match.py](../../backend/tools/grf_match.py#L18) 设置双方均为 0.7。首轮保留这个基线。难度还影响反应和逼抢，不通过反向放大属性来抵消。
 - [最高速度][maxv] 为 `sprintVelocity × (0.9 + 0.1 × 缓存速度)`。底层另有一个读取 `physical_velocity` 的局部量，但应以实际参与运算的最高速度路径做测试。[耐力][effective] 则直接取基础值参与体能消耗。禁止在 Scala 端统一预乘难度或疲劳。
-- [SetMatchPhase][phase] 会为双方恢复体能。现有 [MatchFitness](../backend/src/main/scala/services/matches/utils/MatchFitness.scala) 另按首发与替补扣减生涯体能。若未来要将开赛体能传入 GRF，应独立确定设置时点及中场恢复规则，并测试不重复扣减。
+- [SetMatchPhase][phase] 会为双方恢复体能。现有 [MatchFitness](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/backend/src/main/scala/services/matches/utils/MatchFitness.scala) 另按首发与替补扣减生涯体能。若未来要将开赛体能传入 GRF，应独立确定设置时点及中场恢复规则，并测试不重复扣减。
 
 ### 3.3 契约与样例
 
-沿用 [AthleteAttributes.scala](../backend/src/main/scala/services/athlete/objects/athlete/AthleteAttributes.scala) 的单个 `final case class`。建议 Scala 字段使用 `physicalVelocity`、`technicalShortPass` 等驼峰名称，伴生对象把 22 个原生键明确映射到这些字段。通用驼峰转换会把 `technicalShortPass` 编成错误的 `technical_short_pass`。前端 [squad.ts](../frontend/src/apis/squad/objects/squad.ts#L5) 保留相同的 22 个必填数字键，分组和中文标签仅用于显示。
+沿用 [AthleteAttributes.scala](../../backend/src/main/scala/services/athlete/objects/athlete/AthleteAttributes.scala) 的单个 `final case class`。建议 Scala 字段使用 `physicalVelocity`、`technicalShortPass` 等驼峰名称，伴生对象把 22 个原生键明确映射到这些字段。通用驼峰转换会把 `technicalShortPass` 编成错误的 `technical_short_pass`。前端 [squad.ts](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/frontend/src/apis/squad/objects/squad.ts#L5) 保留相同的 22 个必填数字键，分组和中文标签仅用于显示。
 
 建议 Scala 使用 `Float`，与 [GRF real][real] 一致。所有输入必须是有限数，区间为 `[0.01, 1.0]`，存档和传输保留小数，界面显示时才乘 100 取整。原生 [PlayerProperties::Set][properties] 经 [real_to_str][precision] 格式化到六位小数，回读用绝对误差不超过 `1e-6` 验证。以下为一名假想前锋的完整 `attributes` 对象，版本号 `grf-player-stat-v1` 放在开局与比赛输入的外层。
 
@@ -131,13 +131,13 @@ Scala 读取本场报名快照，按有效阵容生成双方各 11 个槽位
 
 | 位置 | 现状与建议改动 |
 | --- | --- |
-| [StartMatchMessage](../backend/src/main/scala/services/matches/api/StartMatchMessage.scala#L36) | 已把报名球员保存在 `DetailedMatch.participants`。复用它作为本场能力来源，包括替补。后续训练或转会不能改写本场数据 |
-| [GrfMatchEngine](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L55) | 当前只传初始坐标和角色。复用 `slotId → AthleteId`，再从报名快照按 ID 查能力。按初始阵型槽位顺序构造请求，不按报名向量顺序拼接。用本场唯一的 `person` 关联引擎结果，避免向 GRF 发送生涯隐私字段 |
-| [grf_match.py](../backend/tools/grf_match.py#L18)、[ai.cpp][binding] | 保留 `AddPlayer`。完成双方场景名单后调用拟新增的 `settings.set_player_attributes(left, right)`，一次传两队。Python 不推导能力、不计算评分 |
+| [StartMatchMessage](../../backend/src/main/scala/services/matches/api/StartMatchMessage.scala#L36) | 已把报名球员保存在 `DetailedMatch.participants`。复用它作为本场能力来源，包括替补。后续训练或转会不能改写本场数据 |
+| [GrfMatchEngine](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L55) | 当前只传初始坐标和角色。复用 `slotId → AthleteId`，再从报名快照按 ID 查能力。按初始阵型槽位顺序构造请求，不按报名向量顺序拼接。用本场唯一的 `person` 关联引擎结果，避免向 GRF 发送生涯隐私字段 |
+| [grf_match.py](../../backend/tools/grf_match.py#L18)、[ai.cpp][binding] | 保留 `AddPlayer`。完成双方场景名单后调用拟新增的 `settings.set_player_attributes(left, right)`，一次传两队。Python 不推导能力、不计算评分 |
 | [ScenarioConfig][config] | 增加按左右队和槽位排列的基础值。C++ 边界一次性把精确键名转为 `PlayerStat` 索引，使用 `std::array<float, player_stat_max>` 表示完整一行。先校验两队全部数据再启用，禁止只覆盖一部分球员。原版独立场景可以不提供新参数，经理新协议必须完整 |
 | [GameEnv::reset][reset]、[MatchData][matchdata] | `setConfig` 之后才创建 `MatchData`。在其构造函数体内，两个 `TeamData` 就绪后按 0、1 队号应用配置。此时尚未 [InitPlayers][init]，原生球员和动画第一次读取时即可拿到正确值 |
 | [TeamData][teamdata]、[PlayerData][properties] | 当前固定构造 11 个内置球员。首版保留构造和外观初始化，覆盖全部 22 项，再执行 [UpdateValues][cache]。身高暂由原生槽位提供，会影响动画，需在对比测试中保持同槽位。后续再按球员传身体资料 |
-| [构建脚本](../backend/tools/build_grf_linux.sh) | 通过项目维护的补丁修改导出树，例如 `backend/tools/grf_player_attributes.patch`，与现有统计补丁按固定顺序应用。用独立 WSL 目录验证干净构建，不能只修改被忽略的 `backend/football` 工作树 |
+| [构建脚本](../../backend/tools/build_grf_linux.sh) | 通过项目维护的补丁修改导出树，例如 `backend/tools/grf_player_attributes.patch`，与现有统计补丁按固定顺序应用。用独立 WSL 目录验证干净构建，不能只修改被忽略的 `backend/football` 工作树 |
 
 核心改动可以很小。以下为新增方法示意，调用前已验证整批输入，`stats` 是现有 `PlayerProperties`。复用内部缓存更新方法，避免出现面板数值已变但最高速度不变的情况。
 
@@ -160,7 +160,7 @@ void PlayerData::ApplyAttributes(const AttributeRow& values) {
 
 1. **开场。** 使用 0 分钟修正后的生效首发，将比赛键、构建版本、能力版本、双方槽位与本场编号映射随续跑记录保存。完整能力复用报名快照。两队都按逻辑队号绑定，[先处理的一队][init]可能是客队。
 2. **恢复。** 先用快照产生时的名单与能力重建场景，再调用 `set_state`。恢复前核对构建与版本，恢复后核对步号、比分、名单和基础值。首版新增配置仅用于构造，不将整组新字段写入原有二进制布局。[原生恢复][restore]会比较场景常量，禁止用新阵容直接改写上半场快照。
-3. **仅调位。** 同一个人换位置，要保留他的体能、牌和统计，并更新站位与职责。不能交换两份基础能力后让其他状态留在原槽。[LineupRules](../backend/src/main/scala/services/matches/utils/LineupRules.scala#L30) 目前限制 GRF 比赛中更换战术，这份方案不解除该限制。
+3. **仅调位。** 同一个人换位置，要保留他的体能、牌和统计，并更新站位与职责。不能交换两份基础能力后让其他状态留在原槽。[LineupRules](../../backend/src/main/scala/services/matches/utils/LineupRules.scala#L30) 目前限制 GRF 比赛中更换战术，这份方案不解除该限制。
 4. **替补。** 在第二段第一步之前，保留下场者的个人统计，使用替补本人的基础能力、身份和独立动态状态。原生 [Activate][activate] 会创建动作与控制器，不能只改能力后沿用前任的持牌、疲劳和待执行动作。换人后的 `Player`、统计归属与经理名单必须同时切换。
 5. **实现边界。** 原生 [TeamData][teamdata] 只创建 11 份数据再按场景人数调整容器大小。[Team::InitPlayers][roster] 只激活首发数量的球员，且现有快照路径会访问 `humanoid`。不能简单把替补追加成第 12 个场上槽位。首轮只在隔离测试中验证无换人续跑，保留现有正式比赛入口，直到真实换人验证通过再切换。
 
@@ -168,21 +168,21 @@ void PlayerData::ApplyAttributes(const AttributeRow& values) {
 
 ### 5.1 开局能力从哪里来
 
-当前[英超开局生成器](../backend/tools/build_premier_league_opening.py)从个人能力快照导入 22 项数值。数据来源、样本权重和缺失处理见[个人初始能力](initial-player-ratings.md)。
+当前[英超开局生成器](../../backend/tools/build_premier_league_opening.py)从个人能力快照导入 22 项数值。数据来源、样本权重和缺失处理见[个人初始能力](../overview/initial-player-ratings.md)。
 
 - **接入测试**保留固定能力样例，验证从创建生涯到比赛读回的完整路径。
 - **正式新开局**按球员 ID 关联，未匹配到赛季表现时保留资料来源等级。
-- **旧档**不批量重写，不在比赛查询时猜测缺项。使用新开局 ID，例如在原 ID 后追加 `-grf22-v1`。[OpeningTable](../backend/src/main/scala/services/career/tables/OpeningTable/OpeningTable.scala#L11) 对同 ID 插入会忽略，需确认实际读到的是新版本。旧六维 JSON 通过外层版本或完整旧键集识别，在进入新解码器前返回明确提示。原库保留，先在独立测试库验证。
+- **旧档**不批量重写，不在比赛查询时猜测缺项。使用新开局 ID，例如在原 ID 后追加 `-grf22-v1`。[OpeningTable](../../backend/src/main/scala/services/career/tables/OpeningTable/OpeningTable.scala#L11) 对同 ID 插入会忽略，需确认实际读到的是新版本。旧六维 JSON 通过外层版本或完整旧键集识别，在进入新解码器前返回明确提示。原库保留，先在独立测试库验证。
 
 ### 5.2 现有调用点如何改
 
 | 调用点 | 改造建议 |
 | --- | --- |
-| [WorldRules.setup](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/utils/WorldRules.scala#L26)、[OpeningRules](../backend/src/main/scala/services/career/utils/OpeningRules.scala#L27) | 能力按 0.01–1.00 校验，体能和位置适应性继续 0–100。开局导入和手动创建共用同一校验 |
-| [简略赛果](../backend/src/main/scala/services/matches/api/ResolveMatchSummaryMessage.scala#L37) | 仍按旧模型的 0–100 尺度计算。首版建议用 `(100 × technical_shot + 100 × technical_shortpass + fitness) / 3` 替代旧进攻值。检查联赛场均进球和强弱差，概率常量单独校准 |
-| [更衣室竞争](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L107) | 原先使用传球、终结、站位的整数均值。建议暂用短传、射门、进攻站位的均值乘 100 后取整，保留原来相差 8 分的尺度。进攻站位在此只属于经理系统评估，不能据此声称 GRF 已使用它 |
-| [训练结算](../backend/src/main/scala/services/training/utils/TrainingRules.scala#L54) | 当前主要修改体能。首版不自动增加能力。未来专项训练只改变明确的目标字段，使用小数增量和上限，比赛中已冻结的参赛资料保持原值 |
-| [前端球员类型](../frontend/src/apis/squad/objects/squad.ts#L5)、[SmokeData](../backend/src/test/scala/services/system/SmokeData.scala#L23) | 更新六维字面量、类型、测试构造与 `copy(passing = ...)`。球员卡依身体、技术、精神分组，显示基础值。旧球探摘要仅在有实际调用需求时临时计算 |
+| [WorldRules.setup](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/utils/WorldRules.scala#L26)、[OpeningRules](../../backend/src/main/scala/services/career/utils/OpeningRules.scala#L27) | 能力按 0.01–1.00 校验，体能和位置适应性继续 0–100。开局导入和手动创建共用同一校验 |
+| [简略赛果](../../backend/src/main/scala/services/matches/api/ResolveMatchSummaryMessage.scala#L37) | 仍按旧模型的 0–100 尺度计算。首版建议用 `(100 × technical_shot + 100 × technical_shortpass + fitness) / 3` 替代旧进攻值。检查联赛场均进球和强弱差，概率常量单独校准 |
+| [更衣室竞争](../../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L107) | 原先使用传球、终结、站位的整数均值。建议暂用短传、射门、进攻站位的均值乘 100 后取整，保留原来相差 8 分的尺度。进攻站位在此只属于经理系统评估，不能据此声称 GRF 已使用它 |
+| [训练结算](../../backend/src/main/scala/services/training/utils/TrainingRules.scala#L54) | 当前主要修改体能。首版不自动增加能力。未来专项训练只改变明确的目标字段，使用小数增量和上限，比赛中已冻结的参赛资料保持原值 |
+| [前端球员类型](https://github.com/mengguangxuan/Football_club/blob/605e89e20ae484e2a8f98565ecf562aa2a6f1ea0/frontend/src/apis/squad/objects/squad.ts#L5)、[SmokeData](../../backend/src/test/scala/services/system/SmokeData.scala#L23) | 更新六维字面量、类型、测试构造与 `copy(passing = ...)`。球员卡依身体、技术、精神分组，显示基础值。旧球探摘要仅在有实际调用需求时临时计算 |
 
 这些汇总公式是保持外围业务可用的过渡建议，均不传回 GRF。球队战术继续由 `Tactic` 提供。比如球员短传能力控制执行质量，教练短传指令影响决策偏好，不能通过临时提高 `technical_shortpass` 实现短传战术。
 
@@ -194,7 +194,7 @@ void PlayerData::ApplyAttributes(const AttributeRow& values) {
 | 2　原生写入 | 用单人 22 项互异数据验证 `ApplyAttributes`，再测两队共 22 人 | 逐项读回在误差内。速度 0.40 和 0.90 对应最高速度倍率 0.94 和 0.99。两队处理次序反转也不串人 |
 | 3　行为验证 | 固定动作环境，每次只改一项 | 同距离下耐力 0.90 与 0.40 的疲劳增量之比约为 1.1/1.6，排除体能截断。固定射门动作与随机输入，核对射门偏差因子。再用多组配对场景验证效果，不凭单场比分判断 |
 | 4　中场与身份 | 同进程连续推进、新进程恢复、同队调位、替补接管、红牌、0 分钟修正 | 同一人基础能力不漂移，新人不继承前任的牌、统计或体能。列表顺序打乱后仍按人正确绑定。旧版本失败不破坏原快照 |
-| 5　业务回归 | 用新开局副本跑单元、集成、[GRF 比赛](../backend/src/test/scala/services/system/GrfMatchSmoke.scala)、简略赛果、更衣室及前端构建 | 球员卡、报名快照和 C++ 基础值一致。关闭统计或回放后能力仍生效。正式切换前保留原引擎目录和原数据库 |
+| 5　业务回归 | 用新开局副本跑单元、集成、[GRF 比赛](../../backend/src/test/scala/services/system/GrfMatchSmoke.scala)、简略赛果、更衣室及前端构建 | 球员卡、报名快照和 C++ 基础值一致。关闭统计或回放后能力仍生效。正式切换前保留原引擎目录和原数据库 |
 
 **第一项可交付成果**是一份对照记录。同一槽位放入两名射门能力不同的前锋，固定其他 21 项、难度、体能、身高与动作条件。记录生涯值、报名值、原生基础值、有效值和射门偏差因子。再把其中一人放到另一个槽位，检查能力是否随人移动。这能区分输入映射错误、原生缓存错误和随机比赛波动。
 

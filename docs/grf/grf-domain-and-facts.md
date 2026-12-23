@@ -4,7 +4,7 @@
 
 **建议保留原始动作发生的证据和控球变化，在 Scala 中构造接球、易主及其后果，最后再决定个人归属。** 首先需要评审的是哪些信息一旦离开引擎就无法恢复。下文的“建议采集”均未实施，示例不规定 Scala 类名、字段布局或存档格式。
 
-配套阅读：[现有球场类型设计](match-field-types.md) · [统计需求](statics.md) · [现行统计口径](match-statistics.md)
+配套阅读：[现有球场类型设计](../statistics/match-field-types.md) · [统计需求](../statics.md) · [现行统计口径](../statistics/match-statistics.md)
 
 ## 1. 用一次接球检验模型
 
@@ -30,7 +30,7 @@
 | B 停球后出界 | 有接触，比赛中断，可能判给对方球权 | 与运动战直接易主分开统计 |
 | 仅有旧版 `Touch(B)`，控制记录有缺口 | B 碰过球 | 无法判断停球意图和短暂控球 |
 
-这也解释了当前 API 的限制。[Passing](../backend/src/main/scala/services/matches/utils/Passing.scala) 会暂存可能的接球人，若随后控球的是另一人，结局可能为未知。[Possessions](../backend/src/main/scala/services/matches/utils/Possessions.scala) 按控球观测维护最后控球人。[球员统计](../backend/src/main/scala/services/matches/api/analysis/GetPlayerMatchStatsMessage.scala) 的 `passLosses` 只统计能关联到出球人的传球失权。[个人页面](../frontend/src/pages/coachDesk/components/MatchAnalysis/PlayerReview.tsx) 从球队失权记录筛出最后控球人。两条路径都没有判断 B 停球失误的充分依据。
+这也解释了当前 API 的限制。[Passing](https://github.com/mengguangxuan/Football_club/blob/ef29c56cae65c2f612bcebafe17041310a94dedf/backend/src/main/scala/services/matches/utils/Passing.scala) 会暂存可能的接球人，若随后控球的是另一人，结局可能为未知。[Possessions](https://github.com/mengguangxuan/Football_club/blob/ef29c56cae65c2f612bcebafe17041310a94dedf/backend/src/main/scala/services/matches/utils/Possessions.scala) 按控球观测维护最后控球人。[球员统计](https://github.com/mengguangxuan/Football_club/blob/ef29c56cae65c2f612bcebafe17041310a94dedf/backend/src/main/scala/services/matches/api/analysis/GetPlayerMatchStatsMessage.scala) 的 `passLosses` 只统计能关联到出球人的传球失权。[个人页面](https://github.com/mengguangxuan/Football_club/blob/ef29c56cae65c2f612bcebafe17041310a94dedf/frontend/src/pages/coachDesk/components/MatchAnalysis/PlayerReview.tsx) 从球队失权记录筛出最后控球人。两条路径都没有判断 B 停球失误的充分依据。
 
 ## 2. GRF 内部怎样组织一场比赛
 
@@ -74,7 +74,7 @@
 
 上游 `game_env.cpp` 的 `GameEnv::step` 默认推进 10 个物理步，每个物理步约 10 毫秒。Python 在正常比赛中约每 100 毫秒取得一次观测，遇到非比赛阶段还可能连续推进。项目把 3000 个环境步映射到 5400 个比赛显示秒。
 
-当前[适配器](../backend/tools/grf_match.py)每 5 个比赛显示秒保存一次完整站位，期间保留环境步级的控球与阶段读数。原生触球按顺序取回，同一批记录被附上相同的环境步号。即使有完整回放，也不能用两个环境步端点证明其间没人短暂控过球。
+当前[适配器](../../backend/tools/grf_match.py)每 5 个比赛显示秒保存一次完整站位，期间保留环境步级的控球与阶段读数。原生触球按顺序取回，同一批记录被附上相同的环境步号。即使有完整回放，也不能用两个环境步端点证明其间没人短暂控过球。
 
 建议同时保留显示时钟、现有环境步和更细的物理更新序号及步内顺序。只有顺序不足以对齐时，再保留明确的因果关联。裁判可调整内部时间，同一时刻也能发生多件事，不能单用毫秒值或 `MatchClock` 做唯一标识。
 
@@ -83,9 +83,9 @@
 | 环节 | 已经保留 | 当前限制 |
 | --- | --- | --- |
 | [C++ 补丁](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch) | `RecordedFact` 保存种类、球队、球员槽位、另一人、触球分类与平面位置 | 多个触球路径默认写成 `Touch`，短传、长传和高传合并为 `Pass`。缺少物理步和触球前后球速 |
-| [Python 适配器](../backend/tools/grf_match.py) | 控球读数、比赛模式、采样帧、原生事件和比分核对 | `Recovery` 由观测到的控球队变化生成。候选犯规和确认判罚在本段内匹配后可能合并，原判决时刻不再独立可见 |
-| [Scala 引擎适配器](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala) | 按当时生效的名单把槽位映射到球员，生成 `Timed`、`MatchFrame`，保留中场续跑状态 | 射门目标当前为 `None`。有 `RestartTaken` 类型也不代表已记录每一次实际重启 |
-| [赛后查询](../backend/src/main/scala/services/matches/api/analysis) | 从比赛详情和回放构造传球、得分、控球、失权与球员统计 | 查询可以组合已有证据，无法补回引擎从未导出的执行细节 |
+| [Python 适配器](../../backend/tools/grf_match.py) | 控球读数、比赛模式、采样帧、原生事件和比分核对 | `Recovery` 由观测到的控球队变化生成。候选犯规和确认判罚在本段内匹配后可能合并，原判决时刻不再独立可见 |
+| [Scala 引擎适配器](https://github.com/mengguangxuan/Football_club/blob/ef29c56cae65c2f612bcebafe17041310a94dedf/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala) | 按当时生效的名单把槽位映射到球员，生成 `Timed`、`MatchFrame`，保留中场续跑状态 | 射门目标当前为 `None`。有 `RestartTaken` 类型也不代表已记录每一次实际重启 |
+| [赛后查询](../../backend/src/main/scala/services/matches/api/analysis) | 从比赛详情和回放构造传球、得分、控球、失权与球员统计 | 查询可以组合已有证据，无法补回引擎从未导出的执行细节 |
 
 ## 4. 建议采集清单
 

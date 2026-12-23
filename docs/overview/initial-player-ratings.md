@@ -14,7 +14,7 @@
 
 ## 解释能力值
 
-[估算公式](../backend/tools/player_ratings.py)使用 GRF 的 22 个键。模型 grf22-estimate-v1 是供游戏平衡测试的启发式模型，未做真实能力标定。每个人保留独立记录，不添加随机扰动。同位置、同年龄且缺少更多资料时，估值会相同。
+[估算公式](../../backend/tools/player_ratings.py)使用 GRF 的 22 个键。模型 grf22-estimate-v1 是供游戏平衡测试的启发式模型，未做真实能力标定。每个人保留独立记录，不添加随机扰动。同位置、同年龄且缺少更多资料时，估值会相同。
 
 - MatchStats 使用该赛季已下载记录中出场分钟最多的一条赛事记录。按 ID 匹配，同一人可能转队或被多页收录，避免叠加重复统计。比赛样本保留赛事 ID 和分钟数。此处分钟数不代表所有赛事的合计。
 - BodyProfile 无正出场分钟，仅用可用身高、体重和名单资料。Roster 仅使用位置与已知年龄，缺年龄按 26 岁中性值处理。
@@ -23,7 +23,7 @@
 
 ## 生成与导入
 
-从 backend 目录运行。名单、积分表、赛程及四个引援联赛快照沿用[开局准备流程](scala-backend.md)。预算是本次最多请求数，已有缓存不重复下载。只重算时跳过第一条。
+从 backend 目录运行。名单、积分表、赛程及四个引援联赛快照沿用[开局准备流程](../backend/scala-backend.md)。预算是本次最多请求数，已有缓存不重复下载。只重算时跳过第一条。
 
 ```powershell
 python tools/download_player_stats.py --season 2024 --key-file ../API_football.md --budget 90
@@ -34,6 +34,6 @@ sbt "runMain services.system.ImportRatedOpening data/import/individual-opening.j
 sbt run
 ```
 
-本机已导入时，只需在启动后端的进程设置 FOOTBALL_DB_PATH 并按[引擎说明](grf-manager-status.md)配置新引擎。数据文件、下载缓存和密钥均不进 Git。重复导入相同开局 ID 会拒绝写入，重新估算后内容变化会生成新 ID。完整导入在同一事务内写入开局、引援名单和 athlete 服务私有的 athlete_initial_ratings。每条初值由 opening_id 和 athlete_id 唯一定位。已有生涯及其报名快照继续沿用原值。
+本机已导入时，只需在启动后端的进程设置 FOOTBALL_DB_PATH 并按[引擎说明](../grf/grf-manager-status.md)配置新引擎。数据文件、下载缓存和密钥均不进 Git。重复导入相同开局 ID 会拒绝写入，重新估算后内容变化会生成新 ID。完整导入在同一事务内写入开局、引援名单和 athlete 服务私有的 athlete_initial_ratings。每条初值由 opening_id 和 athlete_id 唯一定位。已有生涯及其报名快照继续沿用原值。
 
 英超新生涯从已验证开局创建 athlete_versions。其余俱乐部只建立引援资料，不会自动加入英超生涯。个人资料不通过全局可写表共享。测试运行 python -B tools/test_player_ratings.py。

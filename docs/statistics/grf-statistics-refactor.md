@@ -4,7 +4,7 @@
 
 ## 给下一个上下文
 
-项目位于 `D:\2026autumn\software_making\football`。先读 [AGENTS.md](../AGENTS.md) 和课程原文 `D:\2026autumn\software_making\samples\samples\rules.txt`。这份文档记录最新的比赛统计方向。旧 [handoff.md](handoff.md) 只用于了解项目背景。
+项目位于 `D:\2026autumn\software_making\football`。先读 [AGENTS.md](../../AGENTS.md) 和课程原文 `D:\2026autumn\software_making\samples\samples\rules.txt`。这份文档记录最新的比赛统计方向。旧 [handoff.md](../handoff.md) 只用于了解项目背景。
 
 **目标是让 GRF 在推进比赛时产出统计，终场时把完整报告和赛果一起存入 SQLite。前端通过 Scala API 读取已保存的报告。** 足球经理系统已经存在，不重新设计生涯、球队、转会、训练或更衣室。保留 `matchplay` 服务比赛展示、回放和现有教练操作所需的内容，逐步解除统计对它的依赖。
 
@@ -27,18 +27,18 @@
 
 已有材料各自回答不同问题。
 
-- [GRF 领域模型与采集草案](grf-domain-and-facts.md)记录 C++ 证据和局限。沿用它的源码调查，调整其第 5、6 节的职责分配。动作识别、控球关系和统计归属尽量留在引擎侧。
-- [统计需求](statics.md)是目标清单。[当前统计口径](match-statistics.md)是迁移时的行为基线。现有口径存在近似值，不能一概作为正确答案。xG、xA、评分和医学预测暂不做。
-- [Scala 后端说明](scala-backend.md)记录构建和启动方式。[球场类型设计](match-field-types.md)用于查旧类型和兼容关系，不再按其中的方向扩建统计类型。
+- [GRF 领域模型与采集草案](../grf/grf-domain-and-facts.md)记录 C++ 证据和局限。沿用它的源码调查，调整其第 5、6 节的职责分配。动作识别、控球关系和统计归属尽量留在引擎侧。
+- [统计需求](../statics.md)是目标清单。[当前统计口径](match-statistics.md)是迁移时的行为基线。现有口径存在近似值，不能一概作为正确答案。xG、xA、评分和医学预测暂不做。
+- [Scala 后端说明](../backend/scala-backend.md)记录构建和启动方式。[球场类型设计](match-field-types.md)用于查旧类型和兼容关系，不再按其中的方向扩建统计类型。
 
 ### 需要拆开的四条实际依赖
 
 | 位置 | 当前行为 | 迁移目标 |
 | --- | --- | --- |
-| [GRF 适配器](../backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala) | 接收事件、帧和快照，按本段阵容槽位解析球员 | 额外接收独立统计，验证身份与结果。渲染帧不再充当统计输入 |
-| [MatchQuery](../backend/src/main/scala/services/matches/api/analysis/MatchQuery.scala) | 读取比赛和全部播放帧，再交给 [RecordedMatch](../backend/src/main/scala/services/matches/utils/RecordedMatch.scala) 及多层查询派生统计 | 新报告查询只读统计表。关系计算逐项移到引擎侧 |
+| [GRF 适配器](https://github.com/mengguangxuan/Football_club/blob/a240540882612f9956f4b40382ec70ea992cf77e/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala) | 接收事件、帧和快照，按本段阵容槽位解析球员 | 额外接收独立统计，验证身份与结果。渲染帧不再充当统计输入 |
+| [MatchQuery](https://github.com/mengguangxuan/Football_club/blob/a240540882612f9956f4b40382ec70ea992cf77e/backend/src/main/scala/services/matches/api/analysis/MatchQuery.scala) | 读取比赛和全部播放帧，再交给 [RecordedMatch](https://github.com/mengguangxuan/Football_club/blob/a240540882612f9956f4b40382ec70ea992cf77e/backend/src/main/scala/services/matches/utils/RecordedMatch.scala) 及多层查询派生统计 | 新报告查询只读统计表。关系计算逐项移到引擎侧 |
 | [WorldFrameTable](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameTable.scala) | 读取生涯时会调用 `MatchReplayTable.restore`。经 `GetMatchMessage` 查状态也会间接恢复回放 | 优先按生涯与比赛键读取报告。未命中时用不恢复回放的轻量状态查询区分未完赛、简略赛果、旧比赛和异常缺报 |
-| [赛后分析页](../frontend/src/pages/coachDesk/components/MatchAnalysis/index.tsx) | 报告以外还读详情里的参赛人、比分、乌龙球、采集标志和事件。个人失权从球队记录按最后控球人筛选 | 报告包含独立展示所需的数据。回放加载失败不阻断统计。个人失权归属由引擎侧给出 |
+| [赛后分析页](https://github.com/mengguangxuan/Football_club/blob/a240540882612f9956f4b40382ec70ea992cf77e/frontend/src/pages/coachDesk/components/MatchAnalysis/index.tsx) | 报告以外还读详情里的参赛人、比分、乌龙球、采集标志和事件。个人失权从球队记录按最后控球人筛选 | 报告包含独立展示所需的数据。回放加载失败不阻断统计。个人失权归属由引擎侧给出 |
 
 ## 2. 目标数据通路
 
@@ -86,8 +86,8 @@ Scala 校验并在同一事务写库 ←── 赛果、统计、回放、续跑
 
 建议先在 `matches/tables/` 新建 `MatchReportTable/`，按课程要求放表方法与初始化文件。主键为 `(world_id, match_id)`，记录终场生涯版本、报告结构版本、统计规则版本、来源、完整性和报告正文。首版可使用 JSON 正文，避免在每个生涯快照内重复保存整份报告。后续有跨赛季检索需求时，再按球员或球队增加可索引的明细，确保只有一份权威结果。
 
-- **中场** 在 [MatchEngineStateTable](../backend/src/main/scala/services/matches/tables/MatchEngineStateTable/MatchEngineStateTable.scala) 所属的续跑存储中并存统计状态和 GRF 快照。中场数据不标为正式终场报告。中场换人修改下一段映射，不覆盖上一段累计。
-- **终场** 在 [AdvanceMatchMessage](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala) 中显式校验统计并随现有 `writeChanges` 传递。用 [WorldFrameWrites](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameWrites.scala) 的 `afterPersist` 在同一连接内保存回放、写入报告并清理续跑状态。该回调在数据库事务提交前执行，写入失败必须向外抛出并回滚。
+- **中场** 在 [MatchEngineStateTable](../../backend/src/main/scala/services/matches/tables/MatchEngineStateTable/MatchEngineStateTable.scala) 所属的续跑存储中并存统计状态和 GRF 快照。中场数据不标为正式终场报告。中场换人修改下一段映射，不覆盖上一段累计。
+- **终场** 在 [AdvanceMatchMessage](../../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala) 中显式校验统计并随现有 `writeChanges` 传递。用 [WorldFrameWrites](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/tables/WorldFrameTable/WorldFrameWrites.scala) 的 `afterPersist` 在同一连接内保存回放、写入报告并清理续跑状态。该回调在数据库事务提交前执行，写入失败必须向外抛出并回滚。
 - **重试** 沿用 `operationId`、请求内容和版本校验。已成功的重复请求返回原回执，不再运行 GRF。未提交就失败的请求只保证数据库不重复结算，不能假设重新模拟的轨迹一定相同。禁止无条件覆盖已确认报告。
 - **异常** 新协议启用后，报告缺失、版本不支持、球员越界或比分矛盾时拒绝提交并保留上次可恢复进度。允许缺少明确标为可选的单项指标。旧协议和新协议要可区分，避免异常时静默降级为空报告。
 - **历史** 终场报告绑定完成版本。若提供历史版本查询，早于终场的版本不能看到未来报告。统计读取始终使用已鉴权的生涯 ID，禁止跨生涯读同名比赛。
@@ -96,11 +96,11 @@ Scala 校验并在同一事务写库 ←── 赛果、统计、回放、续跑
 
 | 阶段 | 工作与主要入口 | 做完如何判断 |
 | --- | --- | --- |
-| 0　固定基线 | 阅读 [grf_match.py](../backend/tools/grf_match.py)、[原生补丁](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch)、[MatchReport](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala) 及现有测试。列出现有页面和导出所需字段、来源、缺失值和版本 | 留下同一场比赛的新旧对照样本及字段表。GRF 当前配置不保证重复模拟一致，比较必须使用同一次运行的输出 |
+| 0　固定基线 | 阅读 [grf_match.py](../../backend/tools/grf_match.py)、[原生补丁](https://github.com/mengguangxuan/Football_club/blob/3e5513e54c7f8ad19e8e4fa5833186b6144226ce/backend/tools/grf_facts.patch)、[MatchReport](../../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala) 及现有测试。列出现有页面和导出所需字段、来源、缺失值和版本 | 留下同一场比赛的新旧对照样本及字段表。GRF 当前配置不保证重复模拟一致，比较必须使用同一次运行的输出 |
 | 1　最小闭环 | 先利用已有进球、射门、比分与阵容映射，增加中场累计、终场报告、SQLite 表及独立读取测试。暂时保留旧页面的数据来源 | 换人前后的进球和射门分别归属。重启后不加载回放可以读回这些字段。重试、写入失败回滚和跨生涯隔离测试通过 |
 | 2　迁移已有统计 | 按传球与助攻、控球与失权、位置与跑动、门将和裁判分批迁移。每批记录旧口径与新结果的差异 | 现有三个页面和 JSON 导出的字段都有来源。差异能解释，未知值不伪装成零。通过数据量与推进耗时对比 |
 | 3　补原生证据 | 对仍缺证据的指标集中调整原生导出。优先真实触球分支、直接控制变化、判罚与重启，再评估射正、扑救、抢断和对抗 | 每个新增指标有正例、反例和证据不足样例。开关采集不改变相同初始条件下的模拟行为。未经验证的指标不阻塞已覆盖项切换 |
-| 4　切换读取 | 新比赛先读报告表，改造 [GetMatchReportMessage](../backend/src/main/scala/services/matches/api/GetMatchReportMessage.scala)、球员和球队查询及三个前端视图。逐场标记来源以便回退 | 停引擎、隔离回放后，完整报告、个人筛选与页面展示均正常。普通赛后查询不执行回放 SQL |
+| 4　切换读取 | 新比赛先读报告表，改造 [GetMatchReportMessage](../../backend/src/main/scala/services/matches/api/GetMatchReportMessage.scala)、球员和球队查询及三个前端视图。逐场标记来源以便回退 | 停引擎、隔离回放后，完整报告、个人筛选与页面展示均正常。普通赛后查询不执行回放 SQL |
 | 5　兼容与精简 | 处理旧档，盘点调用者和持久化格式，移除新比赛不再需要的 Scala 推导路径。最后才精简 `matchplay` | 新版统计不依赖完整事件或帧类型。回放、旧档、教练操作、体能、更衣室和积分榜回归通过 |
 
 ### 旧比赛和八个独立查询怎么处理
@@ -114,7 +114,7 @@ Scala 校验并在同一事务写库 ←── 赛果、统计、回放、续跑
 ## 6. 下一次工作清单
 
 1. 用 `git status -sb` 核对工作区。交接时已有用户的 `.gitignore` 改动，不纳入本次提交。遵守项目的分层测试与提交约定。
-2. Windows 工程根目录为 `D:\2026autumn\software_making\football`。本机 WSL 发行版为 `Ubuntu-24.04`，解释器为 `/home/mengguangxuan/touchline-grf/venv/bin/python`。先确认有效。构建脚本 [build_grf_linux.sh](../backend/tools/build_grf_linux.sh) 从 `backend/football` 的 Git 提交导出源码并应用补丁。不要只修改生成目录或未纳入构建的上游工作树。新引擎先用独立运行目录验证，保留旧快照所需环境。
-3. 先跑现有 [Python 测试](../backend/tools/test_grf_match.py)、[单元测试](../backend/src/test/scala/services/system/FootballUnitTests.scala)、[集成测试](../backend/src/test/scala/services/system/FootballIntegrationTests.scala) 和 [完整比赛测试](../backend/src/test/scala/services/system/FootballBackendSmoke.scala)。命令和环境变量见 [Scala 后端说明](scala-backend.md)。新增测试按统计规则、协议、事务、真实比赛、页面的顺序组织。
-4. 第一个可合并变更聚焦“同一场含中场换人的比赛，终场后从新表独立读回个人进球和射门”。用 [MatchReportSmoke](../backend/src/test/scala/services/system/MatchReportSmoke.scala) 和 [旧档样例](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/test/scala/services/system/ArchivedAnalysisRegression.scala) 做对照。不要先删除 61 个文件或先改页面。
+2. Windows 工程根目录为 `D:\2026autumn\software_making\football`。本机 WSL 发行版为 `Ubuntu-24.04`，解释器为 `/home/mengguangxuan/touchline-grf/venv/bin/python`。先确认有效。构建脚本 [build_grf_linux.sh](../../backend/tools/build_grf_linux.sh) 从 `backend/football` 的 Git 提交导出源码并应用补丁。不要只修改生成目录或未纳入构建的上游工作树。新引擎先用独立运行目录验证，保留旧快照所需环境。
+3. 先跑现有 [Python 测试](../../backend/tools/test_grf_match.py)、[单元测试](../../backend/src/test/scala/services/system/FootballUnitTests.scala)、[集成测试](../../backend/src/test/scala/services/system/FootballIntegrationTests.scala) 和 [完整比赛测试](../../backend/src/test/scala/services/system/FootballBackendSmoke.scala)。命令和环境变量见 [Scala 后端说明](../backend/scala-backend.md)。新增测试按统计规则、协议、事务、真实比赛、页面的顺序组织。
+4. 第一个可合并变更聚焦“同一场含中场换人的比赛，终场后从新表独立读回个人进球和射门”。用 [MatchReportSmoke](../../backend/src/test/scala/services/system/MatchReportSmoke.scala) 和 [旧档样例](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/test/scala/services/system/ArchivedAnalysisRegression.scala) 做对照。不要先删除 61 个文件或先改页面。
 5. 阶段交接记录已覆盖指标、缺失证据、测试输出、构建版本、回退入口及下一项。若新增统计需要修改 GRF 比赛行为、破坏旧档或改变对个人失误的归责标准，先报告，等用户决定。

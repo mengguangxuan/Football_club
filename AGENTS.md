@@ -2,11 +2,12 @@
 
 本文件适用于整个 `football` 仓库。课程规范原文位于本地课程工作区的 `../samples/samples/rules.txt`。在课程允许的调用方式中，本项目选用更严格的服务边界，见第三节。
 
-- [功能计划](docs/football-club-feature-plan.md)
-- [世界类型设计](docs/football-world-types.md)
-- [后端服务边界与时间轴重构方案](docs/backend-service-refactor.md)
-- [后端运行与 API 说明](docs/scala-backend.md)
-- [前端运行与功能说明](docs/frontend.md)
+- [文档目录](docs/README.md) · [课程版战术方案](docs/tactics/tactics-v1.md)
+- [功能计划](docs/overview/football-club-feature-plan.md)
+- [世界类型设计](docs/overview/football-world-types.md)
+- [后端服务边界与时间轴重构方案](docs/backend/backend-service-refactor.md)
+- [后端运行与 API 说明](docs/backend/scala-backend.md)
+- [前端运行与功能说明](docs/frontend/frontend.md)
 
 ## 一、预期功能
 
@@ -42,7 +43,7 @@
 | `AthleteAction` | 有限类型，附带训练、比赛或谈话对象的引用。已经发生的行动由 `CareerEvent` 记录，比赛内行动还保留 `MatchClock`。公开发言保存原文、渠道和立场，可引用相关人物及比赛。 |
 | `Coach` | 教练有稳定身份，任教球队、任期和控制方式通过相关类型表达。历史谈话保留教练任职、球员、发生时间与原文，语义由 AI 根据上下文理解。 |
 
-领域对象放在所属服务的 `objects/` 下。每个有独立领域含义的对象各用一个文件，伴生对象与其类型放在同一文件。API 专用传输类型放在 `objects/apiTypes/`。各类型的维护责任和迁移顺序见[重构方案](docs/backend-service-refactor.md)。
+领域对象放在所属服务的 `objects/` 下。每个有独立领域含义的对象各用一个文件，伴生对象与其类型放在同一文件。API 专用传输类型放在 `objects/apiTypes/`。各类型的维护责任和迁移顺序见[重构方案](docs/backend/backend-service-refactor.md)。
 
 ## 三、后端课程规范
 
@@ -71,7 +72,7 @@
 ## GRF 引擎仓库
 
 - `backend/football` 是 [GRF Fork](https://github.com/mengguangxuan/football) 的 Git 子模块。首次检出或切换主项目版本后，在主项目根目录运行 `git submodule update --init -- backend/football`。先检查子模块是否有本地修改。
-- C++ 引擎、原生绑定和规则测试直接在 Fork 修改。Python 通信、Scala 适配和跨进程测试由主项目维护。构建只读取子模块已提交并由主项目暂存的版本，详见[构建与提交流程](docs/grf-manager-status.md#引擎版本管理)。
+- C++ 引擎、原生绑定和规则测试直接在 Fork 修改。Python 通信、Scala 适配和跨进程测试由主项目维护。构建只读取子模块已提交并由主项目暂存的版本，详见[构建与提交流程](docs/grf/grf-manager-status.md#引擎版本管理)。
 - 涉及引擎时，在子模块提交并验证代码，推送到 Fork 的 `origin/master`，核对远端后再提交主项目的子模块指针和相关改动到 `origin/main`。Google 官方仓库只用作上游。
 
 ## 五、验证、提交与推送

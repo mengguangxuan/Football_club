@@ -2,7 +2,7 @@
 
 > 2026-12-21 更新　后端已切换至单一时间轴。本文保留设计过程，当前入口和旧库处理以[重构记录](backend-refactor-status.md)为准。
 
-**状态**　基于 `7e55bd7` 的实施设计。B0 已接入现有后端，B1 与 B2 的开局、查询和转会已在独立库跑通。下文第 1–7 节描述目标，当前范围见[实施记录](backend-refactor-status.md)。新约定见 [AGENTS.md](../AGENTS.md)。当前 [GRF 经理模式](grf-manager-status.md) 仍需显式开启。
+**状态**　基于 `7e55bd7` 的实施设计。B0 已接入现有后端，B1 与 B2 的开局、查询和转会已在独立库跑通。下文第 1–7 节描述目标，当前范围见[实施记录](backend-refactor-status.md)。新约定见 [AGENTS.md](../../AGENTS.md)。当前 [GRF 经理模式](../grf/grf-manager-status.md) 仍需显式开启。
 
 **比赛部分更新**　实施 B3 前先审阅[Scala 比赛服务精简审计](scala-matches-simplification-audit.md)。新方案取代本文比赛侧的独立报名、计划、出场和事件细表建议，采用版本化单场对象、独立正式报告、续跑快照及纯坐标回放，并给出旧类型和 API 的逐项退役清单。
 
@@ -35,7 +35,7 @@
 | `training` 的 `ScheduleTraining` | 保存训练安排。完成训练时分开处理出勤、身体状态和日历 |
 | `dressingroom` 的 `RecordConversation、TalkToPlayer` | 保存谈话，所需的任职与近期出场信息由其他 API 提供 |
 
-还要消除三条旁路。[账号选队](../backend/src/main/scala/services/accounts/api/ChooseClubMessage.scala) 和 [俱乐部列表](../backend/src/main/scala/services/accounts/api/ListClubsMessage.scala) 直接读取存档表。世界表读写还会调用比赛回放表。[前端 useCareer](../frontend/src/pages/coachDesk/hooks/useCareer.ts) 在操作后重新拉取完整世界。这些调用也要替换，否则仍需保留全局存档。
+还要消除三条旁路。[账号选队](../../backend/src/main/scala/services/accounts/api/ChooseClubMessage.scala) 和 [俱乐部列表](../../backend/src/main/scala/services/accounts/api/ListClubsMessage.scala) 直接读取存档表。世界表读写还会调用比赛回放表。[前端 useCareer](https://github.com/mengguangxuan/Football_club/blob/7e55bd79295d09c634b97c3ca1b700c4d9cbf249/frontend/src/pages/coachDesk/hooks/useCareer.ts) 在操作后重新拉取完整世界。这些调用也要替换，否则仍需保留全局存档。
 
 ## 2. 服务划分与领域类型
 
@@ -88,7 +88,7 @@
 
 ### 3.2 从开赛看 API 的粒度
 
-当前 [StartMatchMessage](../backend/src/main/scala/services/matches/api/StartMatchMessage.scala) 调用 `GetSquadAtMessage` 后仍从 `state.athletes` 自行取人。目标代码的核心段如下，省略外层操作去重、错误处理和时间轴提交。所有查询共享同一读版本。这里的 `at` 为提交前读版本，`step` 为本次写入版本。和老师的借书示例一样，由发起操作的消息组织依赖。
+当前 [StartMatchMessage](../../backend/src/main/scala/services/matches/api/StartMatchMessage.scala) 调用 `GetSquadAtMessage` 后仍从 `state.athletes` 自行取人。目标代码的核心段如下，省略外层操作去重、错误处理和时间轴提交。所有查询共享同一读版本。这里的 `at` 为提交前读版本，`step` 为本次写入版本。和老师的借书示例一样，由发起操作的消息组织依赖。
 
 ```scala
 // matches/api/StartMatchMessage.scala，示意。跨服务调用只传输入值和同一个连接。
@@ -109,13 +109,13 @@ yield CareerEvent.MatchStarted(matchId)
 
 ### 3.3 球员行动与更衣室反应
 
-[现有反应规则](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala) 把连续未上场、批评教练和关系变化放在一起。先保留触发阈值，分开处理三件事。
+[现有反应规则](../../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala) 把连续未上场、批评教练和关系变化放在一起。先保留触发阈值，分开处理三件事。
 
 1. `matches.GetRecentAppearances` 返回相关场次和已有 `Player` 记录。没有详细名单的简略比赛不能当作坐满替补席，实际已出场但显示为零秒也不能当作未出场。
 2. `athlete` 根据这些记录决定是否提出会面、发布声明或申请转会。内部 `SpeakPubliclyMessage(step, athleteId, teamId, statement)` 校验身份、原文、相关人物及比赛引用，写入一次 `AthleteAction`，返回行动引用。教练端无权任意代球员发言。
 3. 发起流程拿到行动引用，调用 `dressingroom.ReactToStatement` 更新关系。谈话、公开发言和关系变化可以同版本发生，各有原始记录。避免让球员服务和更衣室服务递归调用彼此的写命令。
 
-修复 [TrainingRules](../backend/src/main/scala/services/training/utils/TrainingRules.scala) 中把第一个 `AthleteActed` 当作早退的做法。训练反应返回明确的早退人员集合和行动引用，只接受本次训练的 `LeaveTrainingEarly(trainingId)`，且必须属于实际参加者。公开发言不会让训练效果减半。
+修复 [TrainingRules](../../backend/src/main/scala/services/training/utils/TrainingRules.scala) 中把第一个 `AthleteActed` 当作早退的做法。训练反应返回明确的早退人员集合和行动引用，只接受本次训练的 `LeaveTrainingEarly(trainingId)`，且必须属于实际参加者。公开发言不会让训练效果减半。
 
 ## 4. Table 与存储
 
@@ -180,7 +180,7 @@ athlete/
 
 ## 5. 时间轴的实现
 
-**选择按版本保存领域事实，按事件检索历史。** 现有 [CareerEvent](../backend/src/main/scala/services/career/objects/career/CareerEvent.scala) 中 `MatchFinished(matchId)` 无法还原一场比赛的报名、比分和体能。事件只需定位变化，查询时向事实所属服务读取该版本。日常写入不复制 625 名球员，也不要求从开局重演所有事件。
+**选择按版本保存领域事实，按事件检索历史。** 现有 [CareerEvent](../../backend/src/main/scala/services/career/objects/career/CareerEvent.scala) 中 `MatchFinished(matchId)` 无法还原一场比赛的报名、比分和体能。事件只需定位变化，查询时向事实所属服务读取该版本。日常写入不复制 625 名球员，也不要求从开局重演所有事件。
 
 ### 5.1 四张表
 
@@ -250,7 +250,7 @@ CREATE INDEX timeline_by_team ON timeline_events
 
 外层 API 组织整次业务，时间轴只提供以下固定消息。不得提供 `modifyWorld(f)`、接受任意 SQL 的消息，或能写任意领域字段的通用命令。
 
-1. **鉴权与去重**　保持 [RouteAccess](../backend/src/main/scala/services/system/RouteAccess.scala) 的可信身份来源。确认存档归属及本次操作权限。进入同一 SQLite 写事务，`BeginOperationMessage(write, requestKey)` 先按 `(W, operationId)` 查回执。同键同请求返回原 `WorldUpdate`，不再调用 GRF。同键异请求返回 409。未命中才检查 `expectedRevision`。请求键包含消息名、操作者和规范化的类型化参数，集合有固定顺序，不保存令牌。
+1. **鉴权与去重**　保持 [RouteAccess](../../backend/src/main/scala/services/system/RouteAccess.scala) 的可信身份来源。确认存档归属及本次操作权限。进入同一 SQLite 写事务，`BeginOperationMessage(write, requestKey)` 先按 `(W, operationId)` 查回执。同键同请求返回原 `WorldUpdate`，不再调用 GRF。同键异请求返回 409。未命中才检查 `expectedRevision`。请求键包含消息名、操作者和规范化的类型化参数，集合有固定顺序，不保存令牌。
 2. **确认读版本**　返回 `Replay(receipt)` 或 `Pending(operation, at)`。新操作用 `at` 读取参与资格、当前阶段等前置条件。权限检查应区分身份与可重复执行条件，重试已完成的比赛不能因当前已终场而先被拒绝。
 3. **分配版本**　`ReserveRevisionMessage(operation, instant)` 使用下列条件更新。绑定新秒、新纳秒、W、上一步版本、同一新秒和新纳秒。影响行数必须为 1。向 `timeline_revisions` 插一行，返回 `step`。业务消息不能把任何客户端指定的时刻直接交给此接口。开局和日历推进之外一律沿用当前时刻。
 4. **执行本步业务**　各服务使用同一连接写入本版本，只能写自己的表。本步查询默认读上一步完成的版本。需读取刚写入的出场记录等事实时，显式用 `step` 的读版本访问同一事务内的结果。领域消息返回实际产生的事实或引用，发起方调用 `AppendEventsMessage(step, events)` 写有序事件。一步完成后才开始下一步，下一步读取前一步在当前事务内的结果。单步操作不需要循环。
@@ -265,7 +265,7 @@ WHERE world_id = ? AND revision = ?
 
 `operation` 和 `step` 为仅后端可用的凭据，构造入口限定在 `timeline`，不提供外部解码器。携带存档、操作、版本、时刻并绑定当前事务，不能仅靠外部传来的几个数值授权写入。各写消息核验凭据未结束、未跨生涯或跨连接使用。领域前置校验和来源唯一约束仍由各服务负责。
 
-**先修复回滚语义。** [Database.run](../backend/src/main/scala/services/system/Database.scala) 现在按 IO 成功与否决定提交，[APIRoute](../backend/src/main/scala/services/system/api/APIRoute.scala) 会提前将 `Left` 转成正常 HTTP 结果。先引入 `runTransaction`，让业务失败保持 `Either[Failure,A]`，最外层遇到 `Left`、异常、取消或提交错误均回滚，仅成功的 `Right` 提交。提交成功后再发送响应。路由、命令行和测试都使用相同语义。可将失败转为仅供事务层识别的内部异常，在连接释放后恢复原业务错误。不要依赖字符串或 HTTP 状态码猜测是否提交。
+**先修复回滚语义。** [Database.run](../../backend/src/main/scala/services/system/Database.scala) 现在按 IO 成功与否决定提交，[APIRoute](../../backend/src/main/scala/services/system/api/APIRoute.scala) 会提前将 `Left` 转成正常 HTTP 结果。先引入 `runTransaction`，让业务失败保持 `Either[Failure,A]`，最外层遇到 `Left`、异常、取消或提交错误均回滚，仅成功的 `Right` 提交。提交成功后再发送响应。路由、命令行和测试都使用相同语义。可将失败转为仅供事务层识别的内部异常，在连接释放后恢复原业务错误。不要依赖字符串或 HTTP 状态码猜测是否提交。
 
 首版沿用当前同步 GRF 调用和 SQLite `IMMEDIATE` 事务，记录等待时长。只在一次推进请求内持有连接，暂停等待玩家决定时释放。若实测长时间阻塞，再把模拟移到事务外，读取冻结输入后运行，提交时重新验证操作 ID、版本、快照标识和窗口，冲突时丢弃未提交结果。
 
@@ -318,7 +318,7 @@ WHERE a.world_id = ?;
 
 ### 6.1 开局与转会
 
-- 开局复用 [StartImportedCareerMessage](../backend/src/main/scala/services/career/api/StartImportedCareerMessage.scala) 的账号和球队校验。先确认开局支持 22 项能力，再调用第 3 节的批量初始化消息。一个事务写入版本 0 和 `Created`。已有存档通过归属和开局来源识别，不能重复初始化。
+- 开局复用 [StartImportedCareerMessage](../../backend/src/main/scala/services/career/api/StartImportedCareerMessage.scala) 的账号和球队校验。先确认开局支持 22 项能力，再调用第 3 节的批量初始化消息。一个事务写入版本 0 和 `Created`。已有存档通过归属和开局来源识别，不能重复初始化。
 - 转会由 `squad.TransferAthleteMessage` 发起。调用球员 API 检查身份，调用比赛 API 排除进行中的比赛，校验目标球队、已有归属和未来任期。结束旧归属、创建新归属、记录 `AthleteTransferred`。不复制球员，不改历史比赛。已经安排的训练在实际执行时再按原规则检查资格。
 
 ### 6.2 比赛、统计与 GRF
@@ -326,8 +326,8 @@ WHERE a.world_id = ?;
 1. `ScheduleMatch` 调用赛事 API 查日期和参赛资格，再由比赛服务检查双方同期开球冲突。按第 3.2 节开赛。只有 `matches` 调用 GRF。
 2. `ChangeMatchPlan` 区分赛前修正和比赛中的草稿。草稿写 `MatchVersion` 并保留之前的续跑快照。窗口确认由 `AdvanceMatch` 同时提交双方方案，校验比赛、构建、冻结名单、原生阶段、窗口和事件顺序。换人、罚下、调位分别处理。用原生确认的时间和区间写出场记录。
 3. `FullTime` 时先校验正式比分、个人进球、对手乌龙送分、未归属进球和射门合计，再写正式结果、报告及出场。通过 `ApplyMatchFatigueMessage(step, matchId)` 调取同一事务内已确认的出场，按现行规则首发扣 12、替补登场扣 7、未登场不扣，最低 0。只在 `athlete` 中应用一次。随后依据出场调用球员反应和关系 API，删除快照并完成时间轴提交。任何一步失败，仍能从原窗口或快照重试。
-4. 简略赛果保留 `Finished(result, None)`，不伪造个人出场和详细报告。积分榜取 `initialStandings` 加同版本可见的正式赛果。报告始终读 [MatchReportTable](../backend/src/main/scala/services/matches/tables/MatchReportTable/MatchReportTable.scala)，详细比赛缺报告应报错。禁用回放不影响任何业务事实。
-5. 继续沿用 [GRF 分阶段计划](grf-refactor-implementation-plan.md) 的 P7/P8。把原生回执的 `entered、left、dismissed、playedMs` 存在比赛域，避免 [Scala 适配器](../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 只保留展示秒数。P7 的回放按 `afterRevision / throughRevision` 加载，别再依赖全量世界存档重组画面。P8 新指标要有原生证据。
+4. 简略赛果保留 `Finished(result, None)`，不伪造个人出场和详细报告。积分榜取 `initialStandings` 加同版本可见的正式赛果。报告始终读 [MatchReportTable](../../backend/src/main/scala/services/matches/tables/MatchReportTable/MatchReportTable.scala)，详细比赛缺报告应报错。禁用回放不影响任何业务事实。
+5. 继续沿用 [GRF 分阶段计划](../grf/grf-refactor-implementation-plan.md) 的 P7/P8。把原生回执的 `entered、left、dismissed、playedMs` 存在比赛域，避免 [Scala 适配器](../../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 只保留展示秒数。P7 的回放按 `afterRevision / throughRevision` 加载，别再依赖全量世界存档重组画面。P8 新指标要有原生证据。
 
 ### 6.3 日历与训练
 
@@ -336,11 +336,11 @@ WHERE a.world_id = ?;
 1. 目标必须晚于当前时刻。比赛进行中拒绝推进。通过 `matches.GetNextKickoff` 查最早未结算比赛，允许到达开球时刻，禁止越过。有多场同期开球时，未全部处理完不能继续前进。
 2. 通过 `training.ListDueTraining` 取结束时刻不晚于目标且未完成的训练，按 `(endsAt, trainingId)` 固定顺序。逐次申请版本，调用 `CompleteTraining`。训练服务复核开训时可用、结束时仍在队的人员，再取明确的早退事实。
 3. `ApplyTrainingEffectsMessage(step, trainingId, ...)` 接收校验过的训练内容、参加者与早退者。球员服务根据当前状态计算并限制体能范围，返回实际 `Vector[TrainingEffect]`，训练服务保存完成结果。复用原规则，恢复 +14、体能训练 −12、技术训练 −5、战术训练 −7，早退按原整数减半。训练服务不能写世界时钟。
-4. [前端日历](../frontend/src/pages/coachDesk/functions/calendar.ts) 当前先取所有赛程再循环推进。迁移时改为请求“下一个需处理的开球”。非本队比赛调用现有简略结算命令，本队比赛停在比赛中心。每次外部命令用独立操作 ID 和上一步返回版本。跨请求失败时从最后成功版本续办。
+4. [前端日历](https://github.com/mengguangxuan/Football_club/blob/7e55bd79295d09c634b97c3ca1b700c4d9cbf249/frontend/src/pages/coachDesk/functions/calendar.ts) 当前先取所有赛程再循环推进。迁移时改为请求“下一个需处理的开球”。非本队比赛调用现有简略结算命令，本队比赛停在比赛中心。每次外部命令用独立操作 ID 和上一步返回版本。跨请求失败时从最后成功版本续办。
 
 ### 6.4 工作台与历史
 
-替换 [useDesk](../frontend/src/pages/coachDesk/hooks/useDesk.ts) 对 `snapshot.state` 的依赖。登录后先取存档摘要与当前版本。工作台并行请求该版本的任职、球队、近期赛程及战术。积分、谈话、统计按页面加载。写入成功后按回执中的事件刷新受影响数据，若切换生涯或版本，丢弃过期响应。
+替换 [useDesk](https://github.com/mengguangxuan/Football_club/blob/7e55bd79295d09c634b97c3ca1b700c4d9cbf249/frontend/src/pages/coachDesk/hooks/useDesk.ts) 对 `snapshot.state` 的依赖。登录后先取存档摘要与当前版本。工作台并行请求该版本的任职、球队、近期赛程及战术。积分、谈话、统计按页面加载。写入成功后按回执中的事件刷新受影响数据，若切换生涯或版本，丢弃过期响应。
 
 | 原入口 | 目标入口 |
 |---|---|
@@ -357,7 +357,7 @@ WHERE a.world_id = ?;
 
 | 批次 | 改动范围 | 退出条件 |
 |---|---|---|
-| B0 固定基线 | 固定开局、训练、比赛和谈话样例。列出跨服务 Table 访问与 11 个全量写入口。为 [Database](../backend/src/main/scala/services/system/Database.scala)、[APIRoute](../backend/src/main/scala/services/system/api/APIRoute.scala) 补事务失败测试，修改事务边界 | 同一连接上先写后返回 `Left`、抛异常、取消、延迟外键提交失败均不留下数据。账户和旧路由回归通过 |
+| B0 固定基线 | 固定开局、训练、比赛和谈话样例。列出跨服务 Table 访问与 11 个全量写入口。为 [Database](../../backend/src/main/scala/services/system/Database.scala)、[APIRoute](../../backend/src/main/scala/services/system/api/APIRoute.scala) 补事务失败测试，修改事务边界 | 同一连接上先写后返回 `Left`、抛异常、取消、延迟外键提交失败均不留下数据。账户和旧路由回归通过 |
 | B1 时间轴与存档 | 在独立库实现第 5 节、精简的 `career`、初始化消息、存档归属及内部 API。账号不再直接读取存档表 | 同一时刻多版本可查。跨生涯隔离。并发同预期版本只有一个新操作成功。相同请求重试返回同一回执 |
 | B2 球员与球队 | 迁移领域类型及编解码，建立球员、球队、任期表。以两支球队和一次转会验证第一条完整写入。新路径先实现报名所需查询 | 转会前后及同一时刻的两个版本能查出不同归属。体能和伤停只能由球员服务更新。没有复制身份 |
 | B3 赛事和比赛 | 接入赛季、战术、赛程、简略结算及 GRF。迁移报名、出场、快照、独立报告和体能结算。先关闭回放 | 双方换人、半场恢复、非法窗口、报告插入后失败、重复终场、无回放报告、历史能力和积分全部通过。更衣室副作用在 B4 联验 |
@@ -374,7 +374,7 @@ WHERE a.world_id = ?;
 
 1. 纯类型与规则。沿用 22 项属性、阵容、任职、出场及 GRF 协议测试。新增行动匹配、有效期边界、事件顺序与分页测试。
 2. 单表与事务。空 SQLite 库执行 DDL。验证同 ID 不同生涯、历史版本、请求冲突、约束失败、未写回执、业务拒绝及回滚。对比一次仅改战术时的行数，球员版本表应零新增。
-3. 模块协作。固定两队测试开赛、转会、谈话、两次同刻训练与联合失败。再接真实 GRF，复用 [ManagerMatchSmoke](../backend/src/test/scala/services/system/ManagerMatchSmoke.scala) 场景。逐步替换依赖完整世界的断言，保留原先的业务保证。
+3. 模块协作。固定两队测试开赛、转会、谈话、两次同刻训练与联合失败。再接真实 GRF，复用 [ManagerMatchSmoke](../../backend/src/test/scala/services/system/ManagerMatchSmoke.scala) 场景。逐步替换依赖完整世界的断言，保留原先的业务保证。
 4. 完整生涯。跑 `sbt compile`、新增的分项入口和 `sbt "Test / runMain services.system.FootballBackendSmoke"`，前端跑 `npm run build`。真实联调账号、选队、首发、草稿、死球和中场确认、终场报告、历史分页及第二赛季。记录 625 人开局下的响应体、写入量和等待时间。
 
 **设计阶段验证范围。** 已用内存 SQLite 验证第 5 节四表 DDL 和三段 SQL。最小球员版本表使用 `(world_id, athlete_id, revision)` 主键及受范围约束的体能列。验证了相同时刻版本排序、两个生涯同名球员隔离、历史值、过期版本与时间倒退、重复操作键、缺失回执及模拟写失败后的回滚。Scala 实现的验证结果单独记在[实施记录](backend-refactor-status.md)。

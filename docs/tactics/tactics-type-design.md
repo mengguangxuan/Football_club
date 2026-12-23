@@ -12,17 +12,17 @@
 | 此刻谁负责什么？ | 球队根据局面分配的任务 | 临时补防会变成永久换位，或让两名球员同时以为对方负责 |
 | 实际发生了什么？ | 带比赛时钟的动作与结果记录 | 计划中的接球者会被当成真正触球者，实际跑位会被误读为教练命令 |
 
-依据课程第 14、19、24 条及[项目约定](../AGENTS.md)，先确认关系的定义域、值域与生效时间。必须同时存在的事实用组合表达，互斥的可能性用封闭分支表达。身份可以持续新增，动作类别则要让编译器能检查分支遗漏。不要把每一种组合出来的打法都命名成新类型。
+依据课程第 14、19、24 条及[项目约定](../../AGENTS.md)，先确认关系的定义域、值域与生效时间。必须同时存在的事实用组合表达，互斥的可能性用封闭分支表达。身份可以持续新增，动作类别则要让编译器能检查分支遗漏。不要把每一种组合出来的打法都命名成新类型。
 
 ## 保留现有关系，先找表达缺口
 
 | 已有实现 | 已经保证的内容 | 仍靠约定或尚未表达 |
 | --- | --- | --- |
-| [Tactic](../backend/src/main/scala/services/matches/objects/tactics/Tactic.scala) 与 [FormationSlot](../backend/src/main/scala/services/matches/objects/tactics/FormationSlot.scala) | 战术有 ID、版本、阵型和球队输入。槽位有 ID、位置类别和基准点 | 槽位 ID 是字符串。[TacticRules](../backend/src/main/scala/services/matches/utils/TacticRules.scala) 校验唯一性和跨版本顺序，不能由字符串判断它属于哪套战术 |
-| [LineupAssignment](../backend/src/main/scala/services/matches/objects/matchplay/lineup/LineupAssignment.scala) 与 [MatchPlan](../backend/src/main/scala/services/matches/objects/matchplay/lineup/MatchPlan.scala) | 一场比赛将人员和确定版本的方案关联 | 槽位、人员及暂时任务的存续期不同。换人、被罚下、切换战术要分别处理 |
-| [TeamInstructions](../backend/src/main/scala/services/matches/objects/tactics/TeamInstructions.scala) | 16 项有名称的球队输入，按范围校验 | 数值不携带选人范围、触发时机、先后关系或执行结果。不能仅靠新增几个 Double 表达配合 |
-| [GrfRequest.Role](../backend/src/main/scala/services/matches/utils/grf/protocol/GrfRequest.scala) | 枚举覆盖当前协议的十种位置代码 | [转换器](../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L43) 根据位置和 Y 坐标区分左右。右后卫内收后仍可承担右路防守，不能用瞬时坐标重建身份 |
-| [MatchFrame](../backend/src/main/scala/services/matches/objects/matchplay/field/MatchFrame.scala) | 记录时刻、球和实际球员位置 | 可以推导间距，无法确定谁收到补位任务、谁打算传球、跑动为何取消 |
+| [Tactic](../../backend/src/main/scala/services/matches/objects/tactics/Tactic.scala) 与 [FormationSlot](../../backend/src/main/scala/services/matches/objects/tactics/FormationSlot.scala) | 战术有 ID、版本、阵型和球队输入。槽位有 ID、位置类别和基准点 | 槽位 ID 是字符串。[TacticRules](../../backend/src/main/scala/services/matches/utils/TacticRules.scala) 校验唯一性和跨版本顺序，不能由字符串判断它属于哪套战术 |
+| [LineupAssignment](../../backend/src/main/scala/services/matches/objects/matchplay/lineup/LineupAssignment.scala) 与 [MatchPlan](../../backend/src/main/scala/services/matches/objects/matchplay/lineup/MatchPlan.scala) | 一场比赛将人员和确定版本的方案关联 | 槽位、人员及暂时任务的存续期不同。换人、被罚下、切换战术要分别处理 |
+| [TeamInstructions](../../backend/src/main/scala/services/matches/objects/tactics/TeamInstructions.scala) | 16 项有名称的球队输入，按范围校验 | 数值不携带选人范围、触发时机、先后关系或执行结果。不能仅靠新增几个 Double 表达配合 |
+| [GrfRequest.Role](../../backend/src/main/scala/services/matches/utils/grf/protocol/GrfRequest.scala) | 枚举覆盖当前协议的十种位置代码 | [转换器](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L43) 根据位置和 Y 坐标区分左右。右后卫内收后仍可承担右路防守，不能用瞬时坐标重建身份 |
+| [MatchFrame](../../backend/src/main/scala/services/matches/objects/matchplay/field/MatchFrame.scala) | 记录时刻、球和实际球员位置 | 可以推导间距，无法确定谁收到补位任务、谁打算传球、跑动为何取消 |
 
 ## 建议的最小表达方式
 
@@ -80,7 +80,7 @@ enum PassingIntent:
 | 球队决策 | 两个任务争用同一名球员，必要保护人数不足，多条规则同时满足却未规定优先次序 |
 | 引擎传递与复盘 | 单改职责没有传入引擎，重载后重复启动任务，未成功的传球在报告中变成完成 |
 
-尤其要注意 [GrfRequestBuilder.change](../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L67) 目前比较阵型、球队输入和人员映射。若将来把职责放到三者以外，沿用此判断会漏掉仅改职责的调整。开场、临场差量、引擎回执和快照必须成套验证。仅版本号改变、实际执行内容不变则应保留版本历史，避免无意义重置。
+尤其要注意 [GrfRequestBuilder.change](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L67) 目前比较阵型、球队输入和人员映射。若将来把职责放到三者以外，沿用此判断会漏掉仅改职责的调整。开场、临场差量、引擎回执和快照必须成套验证。仅版本号改变、实际执行内容不变则应保留版本历史，避免无意义重置。
 
 ## 用互不依赖的要求检验类型边界
 

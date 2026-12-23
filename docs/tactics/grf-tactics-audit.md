@@ -2,7 +2,7 @@
 
 2026-12-21。项目基线 `fe855d2`，上游 GRF `3d9e754720a95621bba6475c4d3b0d56fe919014`。审计范围为经理模式、原生球队与个人 AI、现有 19 个战术对象。下文区分源码证据、实测和建议。没有修改引擎或游戏存档。
 
-**建议继续按[比赛精简方案](scala-matches-simplification-audit.md#32-战术收敛到原生能力)保留 5 个战术对象文件，移除其余 14 个旧定义。** 第一批接通防守宽度与进攻纵深。下一批优先验证进攻宽度与防守纵深，使教练可以分别调整攻守形状。传球选择、逼抢时机、攻守转换和个人职责仍有产品价值，需在相应决策点实现后再开放。
+**建议继续按[比赛精简方案](../backend/scala-matches-simplification-audit.md#32-战术收敛到原生能力)保留 5 个战术对象文件，移除其余 14 个旧定义。** 第一批接通防守宽度与进攻纵深。下一批优先验证进攻宽度与防守纵深，使教练可以分别调整攻守形状。传球选择、逼抢时机、攻守转换和个人职责仍有产品价值，需在相应决策点实现后再开放。
 
 ## 一、从教练方案到比赛行为
 
@@ -10,9 +10,9 @@
 
 | 环节 | 当前证据 | 影响 |
 |---|---|---|
-| Scala 保存 | [TacticRules](../backend/src/main/scala/services/matches/utils/TacticRules.scala#L14) 校验版本、槽、坐标和职责引用。[TrainingRules](../backend/src/main/scala/services/training/utils/TrainingRules.scala#L32) 按战术 ID、版本和槽验证训练 | 保留稳定槽与历史版本。保存成功只能证明数据合法 |
-| Scala 发给引擎 | [ManagerProtocol](https://github.com/mengguangxuan/Football_club/blob/fe855d238b7d2fc462350721c66097da1e663931/backend/src/main/scala/services/matches/utils/ManagerProtocol.scala#L31) 序列化一套 inPossession 坐标和原生角色。[ManagerMatchEngine](https://github.com/mengguangxuan/Football_club/blob/fe855d238b7d2fc462350721c66097da1e663931/backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala#L33) 开场与确认调整均未发送球队参数。[LineupRules](../backend/src/main/scala/services/matches/utils/LineupRules.scala#L38) 拒绝经理模式下改指令、个人职责及无球坐标 | 当前可控的是人员、阵型和角色。后卫和边锋按 y < 50 区分左右，见 [role](https://github.com/mengguangxuan/Football_club/blob/fe855d238b7d2fc462350721c66097da1e663931/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L144) |
-| Python | [create 和 change_request](../backend/tools/grf_manager.py#L30) 开场只构造阵型、名单等输入。临场复制请求并转换坐标及角色，可透传 tactics | 在 start 的 JSON 中加字段只会影响输入指纹，开场还需原生配置入口 |
+| Scala 保存 | [TacticRules](../../backend/src/main/scala/services/matches/utils/TacticRules.scala#L14) 校验版本、槽、坐标和职责引用。[TrainingRules](../../backend/src/main/scala/services/training/utils/TrainingRules.scala#L32) 按战术 ID、版本和槽验证训练 | 保留稳定槽与历史版本。保存成功只能证明数据合法 |
+| Scala 发给引擎 | [ManagerProtocol](https://github.com/mengguangxuan/Football_club/blob/fe855d238b7d2fc462350721c66097da1e663931/backend/src/main/scala/services/matches/utils/ManagerProtocol.scala#L31) 序列化一套 inPossession 坐标和原生角色。[ManagerMatchEngine](https://github.com/mengguangxuan/Football_club/blob/fe855d238b7d2fc462350721c66097da1e663931/backend/src/main/scala/services/matches/utils/ManagerMatchEngine.scala#L33) 开场与确认调整均未发送球队参数。[LineupRules](../../backend/src/main/scala/services/matches/utils/LineupRules.scala#L38) 拒绝经理模式下改指令、个人职责及无球坐标 | 当前可控的是人员、阵型和角色。后卫和边锋按 y < 50 区分左右，见 [role](https://github.com/mengguangxuan/Football_club/blob/fe855d238b7d2fc462350721c66097da1e663931/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L144) |
+| Python | [create 和 change_request](../../backend/tools/grf_manager.py#L30) 开场只构造阵型、名单等输入。临场复制请求并转换坐标及角色，可透传 tactics | 在 start 的 JSON 中加字段只会影响输入指纹，开场还需原生配置入口 |
 | C++ | [绑定](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager_bindings.hpp#L205) 要求每次提交 11 槽，选填的 tactics 必须同时给出 defenseWidth、offenseDepth，均在 0–1。[Resume](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp#L244) 在合法窗口应用，[ApplyTactics](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp#L43) 写用户参数并立即刷新 AI | 未传 tactics 时沿用原值。纯战术变化也要保留合法槽位，不能凭草稿扣换人名额 |
 | 恢复 | [ProcessLineup](https://github.com/mengguangxuan/football/blob/bbf98e7fcc0ce0bde9646f75f53dc67f3989aa11/third_party/gfootball_engine/src/manager.cpp#L79) 保存两个用户值及阵型。上游 TeamAIController::ProcessState 保存实时参数和进攻倾向 | 新参数须同步覆盖开场、临场、快照、恢复、版本校验和正式生效记录 |
 
@@ -70,7 +70,7 @@
 
 ### 复测
 
-在 WSL 的 `backend/tools` 下运行。仅生成临时比赛，退出后释放。依赖[经理构建](grf-manager-status.md)。
+在 WSL 的 `backend/tools` 下运行。仅生成临时比赛，退出后释放。依赖[经理构建](../grf/grf-manager-status.md)。
 
 ```bash
 ~/touchline-grf-manager/venv/bin/python -B -m unittest test_grf_manager.ManagerTest.test_restore

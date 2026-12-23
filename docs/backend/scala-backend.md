@@ -9,7 +9,7 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 ## 分层测试
 
-[统一入口](../backend/src/test/scala/services/system/FootballBackendSmoke.scala)依次运行以下三层，任一层失败就停止。日常修改可单独运行前两层，均无需启动 GRF。
+[统一入口](../../backend/src/test/scala/services/system/FootballBackendSmoke.scala)依次运行以下三层，任一层失败就停止。日常修改可单独运行前两层，均无需启动 GRF。
 
 | 层次 | 测试内容 | 运行命令 |
 | --- | --- | --- |
@@ -40,13 +40,13 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 ## 详细比赛引擎
 
-比赛操作由 [matches/api](../backend/src/main/scala/services/matches/api) 中各消息的 `plan` 组织。例如，[开赛](../backend/src/main/scala/services/matches/api/StartMatchMessage.scala)读取双方名单、校验阵容并创建比赛状态，[推进](../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala)调用 GRF、处理终场结算并保存正式报告。`FixtureRules` 和 `LineupRules` 提供赛程、阵容和换人校验等纯函数。
+比赛操作由 [matches/api](../../backend/src/main/scala/services/matches/api) 中各消息的 `plan` 组织。例如，[开赛](../../backend/src/main/scala/services/matches/api/StartMatchMessage.scala)读取双方名单、校验阵容并创建比赛状态，[推进](../../backend/src/main/scala/services/matches/api/AdvanceMatchMessage.scala)调用 GRF、处理终场结算并保存正式报告。`FixtureRules` 和 `LineupRules` 提供赛程、阵容和换人校验等纯函数。
 
 新开球的详细比赛统一使用 Google Research Football（GRF）经理模式。Scala 在后台调用无界面的 Python 进程。GRF 使用双方的开球布阵和位置角色，由内置 AI 操控球员。部署和冒烟测试都需要可运行的 GRF 环境。
 
 从主项目根目录运行 `git submodule update --init -- backend/football`，检出主项目锁定的 [GRF Fork](https://github.com/mengguangxuan/football)。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh "$HOME/touchline-grf-statistics"`。此命令为新版指定独立目录。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf-manager`。
 
-构建脚本导出子模块的固定提交，在独立目录编译并运行原生规则测试。Scala 使用协议 12、快照格式 10，首次推进就检查引擎协议，续跑还校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](grf-manager-status.md)。
+构建脚本导出子模块的固定提交，在独立目录编译并运行原生规则测试。Scala 使用协议 12、快照格式 10，首次推进就检查引擎协议，续跑还校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](../grf/grf-manager-status.md)。
 
 在 Windows 上从 PowerShell 启动 Scala 时，设置下列环境变量。将 `<用户>` 替换为 WSL 的用户名。
 
@@ -89,7 +89,7 @@ sbt run
 
 `POST /api/getmatchplayers` 传入 `worldId`、`matchId`、`teamId` 和可选的 `revision`，返回当时的本队名单，含未上场替补。无详细名单返回 409，非参赛队返回 400。换人次数由本队非首发且有 `enteredMs` 的记录数确定。详赛 JSON 不再包含 `substitutionsHome`、`substitutionsAway`。犯规必须指定犯规者，受害者可缺省，移除坐标。
 
-赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId` 和可选的 `revision`。返回 [MatchReport](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala)，结构版本 9，统计规则 11。外层保留 `matchId`、`revision`、`build`、`schemaVersion`、`rulesVersion`、`score`、`halfTime`、`teamIds`、`squads` 和 `statistics`。旧版报告请用原版本查询。
+赛后通过 `POST /api/getmatchreport` 提交 `worldId`、`matchId` 和可选的 `revision`。返回 [MatchReport](../../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala)，结构版本 9，统计规则 11。外层保留 `matchId`、`revision`、`build`、`schemaVersion`、`rulesVersion`、`score`、`halfTime`、`teamIds`、`squads` 和 `statistics`。旧版报告请用原版本查询。
 
 GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`coverage`、`openPlayMs`、`contestedMs` 都在这一层。球员行只包含实际出场者，使用 `playedMs`、`goals`、`shots` 和 `passing.keyPasses` 等原生字段。球队行的 `side` 为 0（主队）或 1（客队）。通过 `teamIds[side]` 和 `squads[side][squadIndex]` 取稳定 ID。报名顺序按开场阵型槽位再接替补，赛中换人和换位不改变此表。请勿使用 `players` 行号代替报名下标。
 
@@ -99,11 +99,11 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 球员与球队共享 `shooting`。`shooting` 中的 `onTarget`、`offTarget`、`blocked`、`unresolved` 合计等于射门数。`woodwork` 单列，一脚射门最多记一次中框。防守方的 `blocks` 等于对手的 `blocked`。门将接住和拨出分别记为 `held`、`parried`，合计不超过对手射正数。`insideBox` 为禁区内射门数，覆盖为 `complete`。`multiDefender` 为射手遭至少两名对手干预的射门数，`goalLineBlocks` 为防守方在门线前一米内将球挡回场内的封堵次数。覆盖字段 `multiDefender`、`goalLineBlocks`、`shotsOnTarget`、`woodwork`、`blocks`、`saves` 均为 `partial`，请同时显示未判定数。
 
-球员 `spatial` 和球队 `shape` 按 `firstHalf`、`secondHalf` 分组，分别报告跑动、热图、带球及疲劳和球队宽度、纵深及防线高度。无样本时均值和峰速为空。球队和球员的 `passContext` 按出脚三区及两米内有对手分别统计全场尝试、成功和未决数。近身组与三区重叠，明细见 `movement.passes[].nearbyOpponent`。详见[统计口径](grf-manager-status.md#2026-12-22-跑动站位带球与传球环境)。
+球员 `spatial` 和球队 `shape` 按 `firstHalf`、`secondHalf` 分组，分别报告跑动、热图、带球及疲劳和球队宽度、纵深及防线高度。无样本时均值和峰速为空。球队和球员的 `passContext` 按出脚三区及两米内有对手分别统计全场尝试、成功和未决数。近身组与三区重叠，明细见 `movement.passes[].nearbyOpponent`。详见[统计口径](../grf/grf-manager-status.md#2026-12-22-跑动站位带球与传球环境)。
 
 球队和球员的 `passContext.crosses` 提供传中尝试、成功和未决数，传球明细 `cross` 标识单次传中。球队 `movement.shotAttempts` 含射手报名下标、出脚采样、结果、中框及多人干预。结果 `Goal`、`Held`、`Parried` 计射正，另有 `Blocked`、`OffTarget` 和 `Unresolved`。可选 `phaseIndex` 指向本队 `movement.phases`，数组下标从零起，只在该场该队报告中有效。
 
-每个回合有 `start`、`finish`、`fromTurnover`、`shots`、`goal`、`counterAttack`。全队反击次数见 `movement.counterAttacks`。失权记录的 `opponentPhase` 指向对手回合，`shotsAgainst`、`goalAgainst`、`counterAttack` 直接给出该回合后果。详见[统计口径与样例](grf-manager-status.md#2026-12-22-射门明细传中球权回合与反击)。
+每个回合有 `start`、`finish`、`fromTurnover`、`shots`、`goal`、`counterAttack`。全队反击次数见 `movement.counterAttacks`。失权记录的 `opponentPhase` 指向对手回合，`shotsAgainst`、`goalAgainst`、`counterAttack` 直接给出该回合后果。详见[统计口径与样例](../grf/grf-manager-status.md#2026-12-22-射门明细传中球权回合与反击)。
 
 球队的 `movement` 提供传球和失权明细。坐标原点为中圈，主队向正 x 进攻。`xMeters`、`yMeters` 是场地米数，`matchMs` 为比赛时钟，`physicsTick` 为物理步。请与回放的 0–100 坐标分开使用。
 
@@ -159,11 +159,11 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 旧双坐标、位置职责和指令枚举不能直接加载。请用独立库新开局，原库留给原版本读取。
 
-开局使用 [PrepareTacticsMessage](../backend/src/main/scala/services/matches/api/PrepareTacticsMessage.scala) 在版本 0 为每队创建默认阵型。[SaveTacticMessage](../backend/src/main/scala/services/matches/api/SaveTacticMessage.scala) 校验生涯所有者及球队当前玩家任职，通过时间轴提交。保存战术传入 `write`、`teamId`、`tactic`。查询指定版本时在球队查询参数外提供 `tacticId` 和 `version`。详见[战术方案](grf-tactics-implementation-plan.md)。
+开局使用 [PrepareTacticsMessage](../../backend/src/main/scala/services/matches/api/PrepareTacticsMessage.scala) 在版本 0 为每队创建默认阵型。[SaveTacticMessage](../../backend/src/main/scala/services/matches/api/SaveTacticMessage.scala) 校验生涯所有者及球队当前玩家任职，通过时间轴提交。保存战术传入 `write`、`teamId`、`tactic`。查询指定版本时在球队查询参数外提供 `tacticId` 和 `version`。详见[战术方案](../tactics/grf-tactics-implementation-plan.md)。
 
 ## 导入真实英超开局
 
-使用本地密钥，通过 `backend/tools/download_premier_league_squads.py` 下载 20 队的阵容。以所选开局日期的积分表 CSV 和 openfootball 赛程 JSON 作为另外两项输入，用 `build_premier_league_opening.py` 生成开局。个人初值使用 [22 项能力估算和导入流程](initial-player-ratings.md)，生成时需要传入 --ratings。工具的参数可通过 `--help` 查看。开局数据存放在已忽略的 `backend/data/import/`。
+使用本地密钥，通过 `backend/tools/download_premier_league_squads.py` 下载 20 队的阵容。以所选开局日期的积分表 CSV 和 openfootball 赛程 JSON 作为另外两项输入，用 `build_premier_league_opening.py` 生成开局。个人初值使用 [22 项能力估算和导入流程](../overview/initial-player-ratings.md)，生成时需要传入 --ratings。工具的参数可通过 `--help` 查看。开局数据存放在已忽略的 `backend/data/import/`。
 
 从 `backend/` 保存开局到默认 SQLite 数据库：
 
@@ -188,7 +188,7 @@ sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-202
 
 ## 当前范围
 
-首次推进前可在报名名单内调整首发。开球后由 GRF 记录实际出场区间、牌和体能。临场调整先写入草稿，死球和中场停窗时读取 `detail.windowId` 以及待执行的重启类型 `restart`。下次推进用 `confirmWindow` 确认。操作顺序见[经理协议](grf-manager-status.md)。
+首次推进前可在报名名单内调整首发。开球后由 GRF 记录实际出场区间、牌和体能。临场调整先写入草稿，死球和中场停窗时读取 `detail.windowId` 以及待执行的重启类型 `restart`。下次推进用 `confirmWindow` 确认。操作顺序见[经理协议](../grf/grf-manager-status.md)。
 
 `events` 保存进球、犯规、出牌、换人、战术生效和半场、终场事件。原生射门计入正式报告，不生成触球。时钟只保存 `matchTimeMs` 与 `sequence`，公开事件序号不含原生统计事件。球员实际出场看 `playerStates` 中的 `enteredMs`。赛前该数组为空，报名信息在 `openingPlans`。首发、球队与出场时长由 `getmatchplayers` 按版本返回。已上场但时长为零的球员有 `enteredMs`，未上场的球员没有。场内体能和牌数保留 GRF 回执值。
 
