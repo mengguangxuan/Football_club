@@ -16,6 +16,18 @@ object TacticRulesTest:
     val first = TacticRules.opening(TeamId("home"))
     val slots = first.formation.slots
     assert(first.instructions == TeamInstructions(.70, .34))
+    val inputs = first.instructions.asJson
+    val keys = inputs.asObject.get.keys.toList
+    assert(keys.size == 16 && first.instructions.values.size == keys.size)
+    assert(decode[TeamInstructions]("""{"defenseWidth":0.7,"offenseDepth":0.34}""").contains(first.instructions))
+    for key <- keys do
+      val changed = inputs.mapObject(_.add(key, Json.fromInt(0)))
+      val instructions = changed.as[TeamInstructions].toOption.get
+      assert(instructions.asJson == changed && instructions.values.count(_ == 0) == 1)
+      assert(TeamInstructions.acknowledgement.decodeJson(inputs.mapObject(_.remove(key))).isLeft)
+      for bad <- List(Json.Null, Json.True, Json.fromString("0.4"), Json.fromInt(-1), Json.fromInt(2)) do
+        assert(inputs.mapObject(_.add(key, bad)).as[TeamInstructions].isLeft)
+    assert(TacticRules.validate(first.copy(instructions = first.instructions.copy(dribbleCenterMagnet = Double.NaN)), None).isLeft)
     assert(first.asJson.as[Tactic] == Right(first))
     assert(first.asJson.mapObject(_.add("positions", Json.arr())).as[Tactic].isLeft)
     assert(slots.head.asJson.mapObject(_.add("outOfPossession", Json.obj())).as[FormationSlot].isLeft)

@@ -29,8 +29,8 @@ private[matches] object GrfStateValidator:
 
   def verifyInstructions(actual: TeamInstructions, expected: TeamInstructions): Unit =
     // GRF stores its user properties as single precision, serialized as decimal strings.
-    require(math.abs(actual.defenseWidth - expected.defenseWidth) <= 1e-6 &&
-      math.abs(actual.offenseDepth - expected.offenseDepth) <= 1e-6, "GRF tactic acknowledgement mismatch")
+    require(actual.values.lazyZip(expected.values).forall((a, b) => math.abs(a - b) <= 1e-6),
+      "GRF tactic acknowledgement mismatch")
 
   // e_GameMode_Normal (0) is open play, never a restart.
   def restartKind(code: Int): Option[RestartKind] = code match

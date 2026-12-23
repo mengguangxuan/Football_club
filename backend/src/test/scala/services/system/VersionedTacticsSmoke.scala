@@ -27,7 +27,13 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       base <- ok(ResolveRevisionMessage(world))
       default <- ok(GetTacticMessage(base, home, TacticId("opening-home"), 1))
       first = default.copy(id = tacticId, instructions = TeamInstructions(.62, .43))
-      second = first.copy(version = 2, instructions = first.instructions.copy(defenseWidth = .85))
+      second = first.copy(version = 2, instructions = first.instructions.copy(
+        offenseWidth = .85, defenseDepth = .62, offenseOwnHalf = .4, defenseOwnHalf = .65,
+        offenseMidfieldFocus = .76, defenseMidfieldFocus = .46,
+        offenseMidfieldFocusStrength = .59, defenseMidfieldFocusStrength = .78,
+        offenseSideFocusStrength = .26, defenseSideFocusStrength = .22,
+        offenseMicroFocusStrength = .67, defenseMicroFocusStrength = .71,
+        dribbleCenterMagnet = .61, dribbleOffensiveness = .82))
       third = second.copy(version = 3, instructions = second.instructions.copy(offenseDepth = .56))
       ready <- ok(SaveTacticMessage(write(created, "first"), actor, home, first))
       reached <- ok(AdvanceWorldMessage(write(ready, "kickoff"), actor, kickoff))

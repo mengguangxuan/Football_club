@@ -4,41 +4,13 @@ from collections import Counter
 import json
 import math
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
 import unittest
 
 import grf_manager as worker
-
-
-def fixture(seed=42, bench=2):
-    source = Path(__file__).resolve().parents[1] / "football/third_party/gfootball_engine/src/utils.hpp"
-    enum = source.read_text().split("enum PlayerStat {")[1].split("player_stat_max")[0]
-    keys = re.findall(r"\b\w+_\w+\b", enum)
-    assert len(set(keys)) == 22
-    positions = [(3, 50, "GK"), (21, 13, "LB"), (18, 36, "CB"), (18, 64, "CB"),
-                 (21, 87, "RB"), (29, 50, "DM"), (36, 35, "CM"), (36, 65, "CM"),
-                 (43, 12, "LM"), (43, 88, "RM"), (49, 50, "CF")]
-    # Pin the reference coordinates of the historical event replay fixtures.
-    formation = [dict(x=x, y=y, role=role, referenceX=x / 50 - 1) for x, y, role in positions]
-    teams = []
-    for side, n in enumerate((11 + bench, 11)):
-        squad = [{key: round(.55 + side * .04 + i * .01 + k * .002, 3)
-                  for k, key in reversed(list(enumerate(keys)))} for i in range(n)]
-        teams.append(dict(formation=[slot.copy() for slot in formation], squad=squad,
-                          tactics=dict(defenseWidth=.70, offenseDepth=.34)))
-    # Preserve fixed event checkpoints at the original GRF clock scale.
-    return dict(protocol=worker.PROTOCOL, seed=seed, match="test", teams=teams, durationFactor=.0554)
-
-
-def expanded_fixture(seed=42):
-    start = fixture(seed)
-    for team in start["teams"]:
-        for slot in team["formation"][1:]:
-            slot["referenceX"] = (slot["x"] - 33.5) / 16
-    return start
+from grf_tactic_fixture import expanded_fixture, fixture, instructions
 
 
 class ManagerTest(unittest.TestCase):
@@ -64,7 +36,7 @@ class ManagerTest(unittest.TestCase):
         pause = self.run_worker(dict(start=start, snapshot=first["snapshot"],
                                      targetMs=5400000, stopAtRestart=True))
         self.assertEqual(pause["status"]["reason"], "Restart")
-        change = dict(side=0, slots=list(range(11)), tactics=dict(defenseWidth=.4, offenseDepth=.7))
+        change = dict(side=0, slots=list(range(11)), tactics=instructions(defenseWidth=.4, offenseDepth=.7))
         half = self.run_worker(dict(start=start, snapshot=pause["snapshot"], targetMs=5400000,
                                     windowId=pause["status"]["windowId"], changes=[change]))
         self.assertEqual(half["confirmedMs"], pause["status"]["matchTimeMs"])
@@ -113,8 +85,8 @@ class ManagerTest(unittest.TestCase):
 
     def test_opening_tactics(self):
         start = fixture()
-        start["teams"][0]["tactics"] = dict(defenseWidth=0, offenseDepth=.83)
-        start["teams"][1]["tactics"] = dict(defenseWidth=.1234567, offenseDepth=1)
+        start["teams"][0]["tactics"] = instructions(defenseWidth=0, offenseDepth=.83)
+        start["teams"][1]["tactics"] = instructions(defenseWidth=.1234567, offenseDepth=1)
         native = self.game(start)._env
         status = native.manager_status(False)
         self.assertEqual(status["physicsTick"], 0)
@@ -124,7 +96,7 @@ class ManagerTest(unittest.TestCase):
             start["teams"][1]["tactics"]["offenseDepth"] = bad
             with self.assertRaises((ValueError, RuntimeError, TypeError)):
                 self.game(start)
-        for bad in (dict(defenseWidth=.5), dict(defenseWidth=.5, offenseDepth=.3, extra=.1)):
+        for bad in (dict(defenseWidth=.5), instructions(extra=.1)):
             start["teams"][1]["tactics"] = bad
             with self.assertRaises((ValueError, RuntimeError, TypeError)):
                 self.game(start)
@@ -214,7 +186,7 @@ class ManagerTest(unittest.TestCase):
         # The diagnostic reads AI targets, excluding keepers and dead balls.
         def span(side, axis, width, depth):
             start = fixture(42)
-            start["teams"][side]["tactics"] = dict(defenseWidth=width, offenseDepth=depth)
+            start["teams"][side]["tactics"] = instructions(defenseWidth=width, offenseDepth=depth)
             native = self.game(start)._env
             native.advance_manager(1800, False)
             state = native.manager_status(True)
@@ -247,27 +219,27 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual(sub["status"]["teams"][0]["used"], 1)
         self.assert_tactics(sub["status"], 0, .70, .34)
         for width, depth in ((0, .34), (.70, 1)):
-            changed = resume([dict(side=0, slots=slots, tactics=dict(defenseWidth=width, offenseDepth=depth))])
+            changed = resume([dict(side=0, slots=slots, tactics=instructions(defenseWidth=width, offenseDepth=depth))])
             self.assertEqual(changed["confirmedMs"], status["matchTimeMs"])
             self.assertEqual(changed["status"]["teams"][0]["used"], 0)
             self.assert_tactics(changed["status"], 0, width, depth)
             self.assert_tactics(changed["status"], 1, .70, .34)
             self.assertNotEqual(changed["frames"], empty["frames"])
         with self.assertRaises((ValueError, RuntimeError)):
-            resume([dict(side=0, slots=slots, tactics=dict(defenseWidth=1, offenseDepth=.34)),
-                    dict(side=1, slots=slots, tactics=dict(defenseWidth=.3, offenseDepth=1.00000001))])
+            resume([dict(side=0, slots=slots, tactics=instructions(defenseWidth=1, offenseDepth=.34)),
+                    dict(side=1, slots=slots, tactics=instructions(defenseWidth=.3, offenseDepth=1.00000001))])
         start["teams"][0]["tactics"]["defenseWidth"] = .2
         with self.assertRaises(ValueError):
             resume([])
 
     def test_away_tactics(self):
         start = fixture()
-        start["teams"][0]["tactics"] = dict(defenseWidth=.8, offenseDepth=.6)
-        start["teams"][1]["tactics"] = dict(defenseWidth=.3, offenseDepth=.9)
+        start["teams"][0]["tactics"] = instructions(defenseWidth=.8, offenseDepth=.6)
+        start["teams"][1]["tactics"] = instructions(defenseWidth=.3, offenseDepth=.9)
         half = self.run_worker(dict(start=start, targetMs=5400000))
         self.assert_tactics(half["status"], 0, .8, .6)
         self.assert_tactics(half["status"], 1, .3, .9)
-        changes = [dict(side=1, slots=list(range(11)), tactics=dict(defenseWidth=.3, offenseDepth=.2))]
+        changes = [dict(side=1, slots=list(range(11)), tactics=instructions(defenseWidth=.3, offenseDepth=.2))]
         second = self.run_worker(dict(start=start, targetMs=3100000, snapshot=half["snapshot"],
                                       windowId=half["status"]["windowId"], changes=changes))
         self.assertEqual(second["confirmedMs"], 2700000)
@@ -700,7 +672,7 @@ class ManagerTest(unittest.TestCase):
         restart = n.advance_manager(5400000, True)
         slots = list(range(11))
         slots[8] = 11
-        tactics = dict(defenseWidth=.8, offenseDepth=.4)
+        tactics = instructions(defenseWidth=.8, offenseDepth=.4)
         n.resume_manager(restart["windowId"], [dict(side=0, slots=slots, tactics=tactics)])
         before = n.advance_manager(1500000, False)
         saved = g.get_state({})

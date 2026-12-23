@@ -33,6 +33,6 @@ private[matches] object TacticRules:
       _ <- requireThat(slots.size == 11 && unique(ids) && ids.forall(_.trim.nonEmpty) && slots.count(_.position == Position.Goalkeeper) == 1, "Formation requires eleven unique slots and one goalkeeper")
       _ <- requireThat(points.forall(p => p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100), "Pitch coordinates must be between 0 and 100")
       _ <- requireThat(previous.forall(_.formation.slots.map(_.id) == ids), "Keep stable slot IDs in the same order")
-      _ <- requireThat(List(instructions.defenseWidth, instructions.offenseDepth).forall(v => v >= 0 && v <= 1),
+      _ <- requireThat(instructions.inRange,
         "GRF instructions must be between 0 and 1")
     yield ()

@@ -24,6 +24,7 @@ private[matches] object GrfResponse:
   final case class Side(slots: Vector[Int], used: Int, shots: Int, ownGoalsFor: Int,
     uncreditedGoals: Int, players: Vector[Appearance], tactics: TeamInstructions)
   object Side:
+    private given Decoder[TeamInstructions] = TeamInstructions.acknowledgement
     given Decoder[Side] = deriveDecoder
 
   final case class Status(phase: ManagerPhase, reason: Reason, windowId: Int, matchTimeMs: Int,

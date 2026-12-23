@@ -136,13 +136,26 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 ## 战术数据
 
-战术由 id、version、formation 和 instructions 组成。阵型固定 11 个有序槽位。槽位示例为 `{"id":"RB","position":"FullBack","point":{"x":38,"y":86}}`，同一套战术后续版本保持槽 ID 和顺序。坐标范围 0–100。两个 GRF 用户输入均为 0–1 的数值，默认指令如下。
+战术由 id、version、formation 和 instructions 组成。阵型固定 11 个有序槽位。槽位示例为 `{"id":"RB","position":"FullBack","point":{"x":38,"y":86}}`，同一套战术后续版本保持槽 ID 和顺序。坐标范围 0–100。16 个 GRF 指令均为 0–1 的数值，包含两端。默认值如下。
 
 ```json
-{"defenseWidth":0.70,"offenseDepth":0.34}
+{
+  "defenseWidth": 0.70, "offenseDepth": 0.34,
+  "offenseWidth": 0.74, "defenseDepth": 0.30,
+  "offenseOwnHalf": 0.50, "defenseOwnHalf": 0.50,
+  "offenseMidfieldFocus": 0.88, "defenseMidfieldFocus": 0.96,
+  "offenseMidfieldFocusStrength": 0.50, "defenseMidfieldFocusStrength": 0.50,
+  "offenseSideFocusStrength": 0.88, "defenseSideFocusStrength": 0.16,
+  "offenseMicroFocusStrength": 0.92, "defenseMicroFocusStrength": 0.96,
+  "dribbleCenterMagnet": 0.72, "dribbleOffensiveness": 0.50
+}
 ```
 
-保存新战术版本不会改变正在进行的比赛。赛中通过换人窗口确认新阵型或球队指令。
+通过 `POST /api/getteamtactics` 查询球队战术，或用 `POST /api/gettactic` 读取指定版本。复制要调整的战术，保留阵型槽位和其他指令，修改 `tactic.instructions`，版本加一，用新的操作 ID 调用 `POST /api/savetactic`。新建战术从版本 1 开始。每次保存的是完整版本。必须提供 `defenseWidth`、`offenseDepth`，其余省略项采用上表默认值，不继承上一版。拒绝未知字段、字符串、布尔值、空值和越界值。查询返回完整的 16 项。
+
+`offense` 和 `defense` 分别控制进攻和防守。Width 调整横向宽度，Depth 调整前后跨度，OwnHalf 越大越偏本方球门。MidfieldFocus 越大中场越靠前，MidfieldFocusStrength 调整影响强度。SideFocusStrength 增加纵向重心对控球态势的权重，MicroFocusStrength 增加向局部比赛焦点靠拢的程度。两个盘带参数分别控制向中路靠拢和向球门推进的倾向。它们都是球队输入，实际位置还受角色、球权和比赛局面影响。
+
+保存新版本不会自动改变正在进行的比赛。赛中通过 `POST /api/changematchplan` 选择战术版本，再由 `POST /api/advancematch` 确认窗口。双方均按完整指令核对引擎回执。
 
 旧双坐标、位置职责和指令枚举不能直接加载。请用独立库新开局，原库留给原版本读取。
 

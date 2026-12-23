@@ -1,5 +1,11 @@
 # GRF 经理模式实施记录
 
+## 2026-12-23　经理协议 14 与球队战术
+
+[引擎 d7f42c3](https://github.com/mengguangxuan/football/commit/d7f42c34c83fd9876b5c9eba955f2661476c3be1) 在开场、临场调整、回执和快照中传递完整的 [16 项球队指令](scala-backend.md#战术数据)。攻防 OwnHalf 的调节幅度暂取 ±0.10，攻防 MidfieldFocusStrength 暂取 ±0.15，输入 0.5 保留原系数。原生快照布局有变化，外层版本仍为 11，按构建 ID 隔离。更新后须重建并切换运行环境，旧在途比赛仍需原程序和原构建。前端未改。
+
+在 backend/tools 使用新构建运行 `python -m unittest test_grf_tactics`。固定种子 42，开场 1800 毫秒主队控球，分别将进攻方或防守方对应的单个站位参数从 0 调到 1，比较十名外场球员的目标坐标。两个盘带参数分别比较开场两分钟的回放。测试还覆盖客队临场调整、主队隔离、无效输入拒绝和快照恢复。这些验证用于确认指令生效，未校准战术强弱。
+
 ## 2026-12-23　全队动态站位与防守回收
 
 [引擎 f63ee4f](https://github.com/mengguangxuan/football/commit/f63ee4f46455a4ece5646ffebfa61da75dadfb61) 修改 GRF 原生 AI。原分配每 400 毫秒按跑动距离匹配全队外场球员和位置，允许不同角色互换。远近站位混用、额外接应和多人追球还会把球员继续拉离责任区。曼联原种子在门将修复版的 46:24，左后卫与后腰、右后卫与中前卫同时互换。截图只用于判断问题类型，未定位到截图对应的物理帧。
@@ -246,7 +252,7 @@ unset PYTHONPATH
 GRF_DEPENDENCY_PYTHON="$HOME/touchline-grf/venv/bin/python" bash tools/build_grf_linux.sh "$HOME/touchline-grf-statistics"
 cd tools
 py="$HOME/touchline-grf-statistics/venv/bin/python"
-"$py" -B -m unittest -fv test_grf_manager test_grf_match
+"$py" -B -m unittest -fv test_grf_tactics test_grf_manager test_grf_match
 ```
 
 构建先运行 [C++ 规则测试](https://github.com/mengguangxuan/football/blob/2b037677a3312f074143674f315ee6970472ba70/third_party/gfootball_engine/src/tests/rules.cpp)。2026-12-22 复测通过 C++ 规则测试和 29 项 Python 测试，其中经理模式 25 项、旧事实处理 4 项。对照组覆盖重启和中场后的跨进程续跑、连续模拟、不同采样频率、统计与回放开关。此轮 WSL 构建标识为 `adb4e5ec66ec2860fd49b6b64930ec9e2cdcbb2464d227b9302997a7d7edb23b`，会随工具链或源文件改变。
