@@ -1,3 +1,4 @@
+import { FinalStats } from './components/FinalStats'
 import type { Match } from '@/objects/matches/matchplay/Match'
 import type { MatchFrame } from '@/objects/matches/matchplay/field/MatchFrame'
 import { useRef, useState } from 'react'
@@ -61,6 +62,7 @@ export function MatchCentre({ id }: { id?: string }) {
                 {live(game) && detail && (
                   <Touchline detail={detail} matchId={game.id} record={record} toggle={() => set(!record)} />
                 )}
+                {played(game) && detail && <FinalStats game={game} teams={teams} />}
                 {detail && (
                   <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
                     <Replay game={game} detail={detail} cache={cache} />

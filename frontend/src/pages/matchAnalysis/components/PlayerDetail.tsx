@@ -1,3 +1,4 @@
+import { PlayerTotals } from './PlayerTotals'
 import { label, matchClock, seconds } from '../functions/labels'
 import { useState } from 'react'
 import { display, group, rows } from '../functions/readReport'
@@ -16,9 +17,7 @@ export function PlayerDetail({
   selected: number
   name: (index: number) => string
 }) {
-  const spatial = group(stats?.spatial),
-    d = group(stats?.defense),
-    s = group(stats?.shooting)
+  const spatial = group(stats.spatial)
   const [half, change] = useState('')
   const halves = (half ? [half] : ['firstHalf', 'secondHalf']).map((h) => group(spatial[h]))
   const bins = heat(halves)
@@ -52,20 +51,14 @@ export function PlayerDetail({
             <p key={i}>
               {(half ? half === 'firstHalf' : i === 0) ? '上' : '下'}半场 · 跑动 {display(r.meters)} m · 冲刺{' '}
               {display(r.sprints)} 次 · 高速 {seconds(r.highMs)} · 冲刺 {seconds(r.sprintMs)} · 模拟疲劳{' '}
-              {display(h.lastFatigue)}
+              {display(h.lastFatigue)} · 带球 {display(h.carryMeters)} m · 渐进带球{' '}
+              {display(h.progressiveCarries)} 次
             </p>
           )
         })}
       </div>
       <div className="space-y-3">
-        <h3 className="font-bold">全场数据</h3>
-        <p>
-          过人 {display(d.takeOnsWon)} · 被过 {display(d.dribbledPast)} · 抢断 {display(d.tackles)} · 拦截{' '}
-          {display(d.interceptions)} · 封堵 {display(s.blocks)}
-        </p>
-        <p>
-          门将接住 {display(s.held)} · 拨出 {display(s.parried)}
-        </p>
+        <PlayerTotals stats={stats} />
         <p>传球去向 · 附近有对手不代表受到压迫</p>
         <ol className="max-h-64 overflow-auto">
           {rows(movement.passes)

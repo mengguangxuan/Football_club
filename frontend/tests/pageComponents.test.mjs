@@ -50,3 +50,23 @@ test('turnover evidence resolves the opposing recovery and linked shot against t
   assert.match(html, /夺回 away/)
   assert.match(html, /射门 away/)
 })
+
+test('finished match summary and analysis share the same report with different detail', async () => {
+  const { Comparison } = await load('pages/matchAnalysis/components/Comparison.tsx')
+  const review = {
+    report: { teamIds: ['h', 'a'], halfTime: { homeGoals: 1, awayGoals: 0 }, statistics: {} },
+    sides: [1, 2].map((shots) => ({ team: { shots }, movement: {} })),
+  }
+  const teams = [
+    { id: 'h', name: '主队' },
+    { id: 'a', name: '客队' },
+  ]
+  const compact = render(Comparison, { review, teams, compact: true })
+  assert.match(compact, /主队.*全场统计.*客队/)
+  assert.match(compact, /半场 1 : 0/)
+  assert.doesNotMatch(compact, /防守与纪律/)
+  const full = render(Comparison, { review, teams })
+  assert.match(full, /进攻与传球/)
+  assert.match(full, /防守与纪律/)
+  assert.doesNotMatch(full, /NaN|Infinity/)
+})

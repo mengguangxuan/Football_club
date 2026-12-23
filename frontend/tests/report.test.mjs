@@ -70,3 +70,27 @@ test('report times keep minute boundaries and distinguish absent data', async ()
   assert.equal(seconds(null), '未采集')
   assert.equal(label('Unresolved'), '未决')
 })
+
+test('full time comparison keeps side order, missing counts and resolved denominators', async () => {
+  const { comparison } = await load('pages/matchAnalysis/functions/comparison')
+  const sides = [
+    {
+      team: {
+        controlledMs: 300,
+        passing: { completed: 3, failed: 1, unresolved: 6 },
+        shooting: { held: 2, parried: 1 },
+        defense: { won: 0, lost: 0 },
+      },
+      movement: {},
+    },
+    { team: { controlledMs: 100, shooting: { held: 2 }, shots: 0 }, movement: {} },
+  ]
+  const stats = Object.values(comparison({ sides })).flat()
+  const values = (label) => stats.find((row) => row.label === label).texts
+  assert.deepEqual(values('控球率'), ['75%', '25%'])
+  assert.deepEqual(values('传球成功率'), ['75%', '—'])
+  assert.deepEqual(values('门将扑救'), ['3', '未采集'])
+  assert.deepEqual(values('射门'), ['未采集', '0'])
+  assert.equal(values('地面对抗成功率')[0], '—')
+  assert.equal(values('已判定传球')[0], '4')
+})
