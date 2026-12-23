@@ -26,7 +26,8 @@ def fixture(seed=42, bench=2):
         squad = [{key: round(.55 + side * .04 + i * .01 + k * .002, 3)
                   for k, key in reversed(list(enumerate(keys)))} for i in range(n)]
         teams.append(dict(formation=formation, squad=squad, tactics=dict(defenseWidth=.70, offenseDepth=.34)))
-    return dict(protocol=worker.PROTOCOL, seed=seed, match="test", teams=teams)
+    # Preserve fixed event checkpoints at the original GRF clock scale.
+    return dict(protocol=worker.PROTOCOL, seed=seed, match="test", teams=teams, durationFactor=.0554)
 
 
 class ManagerTest(unittest.TestCase):
@@ -39,6 +40,36 @@ class ManagerTest(unittest.TestCase):
         game = worker.create(start, self.path)
         self.addCleanup(game.close)
         return game
+
+    def test_manager_duration(self):
+        start = fixture()
+        del start["durationFactor"]  # Use the production clock.
+        for factor in (0, 0.5):
+            with self.assertRaises((ValueError, RuntimeError)):
+                self.game(dict(start, durationFactor=factor))
+        first = self.run_worker(dict(start=start, targetMs=300000))
+        self.assertEqual(first["status"]["matchTimeMs"], 300000)
+        self.assertGreaterEqual(first["status"]["physicsTick"], 10000)
+        pause = self.run_worker(dict(start=start, snapshot=first["snapshot"],
+                                     targetMs=5400000, stopAtRestart=True))
+        self.assertEqual(pause["status"]["reason"], "Restart")
+        change = dict(side=0, slots=list(range(11)), tactics=dict(defenseWidth=.4, offenseDepth=.7))
+        half = self.run_worker(dict(start=start, snapshot=pause["snapshot"], targetMs=5400000,
+                                    windowId=pause["status"]["windowId"], changes=[change]))
+        self.assertEqual(half["confirmedMs"], pause["status"]["matchTimeMs"])
+        self.assert_tactics(half["status"], 0, .4, .7)
+        self.assertEqual((half["status"]["phase"], half["status"]["matchTimeMs"]), ("HalfTime", 2700000))
+        slots = list(range(11))
+        slots[5] = 11
+        final = self.run_worker(dict(start=start, snapshot=half["snapshot"], targetMs=5400000,
+                                     windowId=half["status"]["windowId"], changes=[dict(side=0, slots=slots)]))
+        status = final["status"]
+        self.assertEqual((status["phase"], status["matchTimeMs"]), ("FullTime", 5400000))
+        self.assertEqual(status["teams"][0]["slots"], slots)
+        self.assertEqual(status["teams"][0]["players"][11]["playedMs"], 2700000)
+        self.assertGreaterEqual(status["physicsTick"], 180000)
+        self.assertTrue(1500000 < final["report"]["openPlayMs"] <= 1800000)
+        self.check_spatial(final["report"])
 
     def test_attributes(self):
         for seed in (42, 43):
@@ -574,7 +605,7 @@ class ManagerTest(unittest.TestCase):
         src, dst = self.path / "in.json", self.path / "out.json"
         src.write_text(json.dumps(request))
         subprocess.run([sys.executable, "-B", worker.__file__, str(src), str(dst)],
-                       stdout=subprocess.PIPE, check=True, timeout=45)
+                       stdout=subprocess.PIPE, check=True, timeout=120)
         return json.loads(dst.read_text())
 
     def replay_checkpoints(self, start, checks):

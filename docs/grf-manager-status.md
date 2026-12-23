@@ -1,5 +1,9 @@
 # GRF 经理模式实施记录
 
+2026-12-23　[引擎 94084dd](https://github.com/mengguangxuan/football/commit/94084ddab9d35a53ef65b976e67d66684d3a405b) 将经理模式的物理时间与比赛时钟之比设为 30/90，同步缩放体能消耗。每个 10 毫秒物理步在计时期间推进 30 比赛毫秒。中场和终场仍为 45、90 分钟。开回放后每 1000 比赛毫秒采样，另保留窗口帧。需要重新构建原生绑定，旧在途比赛须用原程序及构建续跑，已结算的结构 9、规则 11 报告可继续查询。
+
+固定事件检查点测试显式使用原时钟比例。新增 test_manager_duration 采用默认比例，检查跨进程分段推进、死球战术、中场换人和终场报告。曼联对考文垂单场对照在首次死球调整同一站位，中场用梅努换下 B 费。活球模拟从 296.61 秒增至 1792.37 秒，死球窗口从 6 增至 17，曼联传球从 26 增至 88。首次死球时刻不同，仅作为一次试跑记录。
+
 2026-12-22　[P8](grf-refactor-implementation-plan.md#2026-12-22-增量审计与下一批开发) 已接入首批统计。经理协议 12，快照格式 10，报告结构 9，统计规则 11。未决传球、射门、对抗、拦截、解围、球权和累计统计随引擎保存。旧快照请用原程序与原构建续跑，旧报告请用原版本查询。新版拒绝旧报告，不补零。
 
 - C++ 从已确认判罚统计犯规、黄牌、直接红牌和越位，从实际离场状态统计罚下。两黄罚下记两黄、零直接红、一次罚下。角球按判给球队计数，开出与否不影响计数。
@@ -132,7 +136,7 @@
 | --- | --- |
 | [protocol](../backend/src/main/scala/services/matches/utils/grf/protocol) | 定义请求、响应、快照和事件。原生报告随响应以 JsonObject 传递。GrfContinuation 编解码数据库中的游标与原生快照。事件仍使用七元数组 |
 | [GrfRequestBuilder](../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala) | 按开场名单绑定报名下标和能力，转换阵型、角色及调整差异 |
-| [GrfClient](../backend/src/main/scala/services/matches/utils/grf/GrfClient.scala) | 对请求编码，调用 Python，处理 45 秒超时与临时文件，解码响应 |
+| [GrfClient](../backend/src/main/scala/services/matches/utils/grf/GrfClient.scala) | 对请求编码，调用 Python，处理 120 秒超时与临时文件，解码响应 |
 | [GrfStateValidator](../backend/src/main/scala/services/matches/utils/grf/GrfStateValidator.scala) | 检查输入、阶段、时钟、窗口、事件顺序、构建和快照指纹一致性 |
 | [GrfEventMapper](../backend/src/main/scala/services/matches/utils/grf/GrfEventMapper.scala) | 核对换人，将引擎事件投影到公开比赛时间线 |
 | [GrfStateMapper](../backend/src/main/scala/services/matches/utils/grf/GrfStateMapper.scala) | 校验球员出场、阵容和比分，应用已确认的状态 |

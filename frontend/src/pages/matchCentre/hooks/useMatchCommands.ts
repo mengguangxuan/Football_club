@@ -3,7 +3,7 @@ import { ChangeMatchPlanApi } from '@/apis/matches/ChangeMatchPlanApi'
 import type { DetailedMatch } from '@/objects/matches/matchplay/DetailedMatch'
 import type { MatchSelection } from '@/objects/matches/matchplay/lineup/MatchSelection'
 import { useCareer } from '@/layouts/career'
-export function useMatchCommands(matchId: string, detail: DetailedMatch, record: boolean) {
+export function useMatchCommands(matchId: string, detail: DetailedMatch | undefined, record: boolean) {
   const { run, team } = useCareer()
   function change(next: MatchSelection) {
     return run(
@@ -22,7 +22,7 @@ export function useMatchCommands(matchId: string, detail: DetailedMatch, record:
               targetMs,
               stopAtRestart,
               recordPlayback: record,
-              confirmWindow: detail.windowId ?? undefined,
+              confirmWindow: detail?.windowId ?? undefined,
             }),
         ),
       '比赛已推进',

@@ -22,7 +22,7 @@ private[matches] object GrfClient:
       val worker = new ProcessBuilder((prefix ++ Vector(python) ++ paths).asJava)
         .redirectErrorStream(true).redirectOutput(log.toFile).start()
       try
-        if !worker.waitFor(45, TimeUnit.SECONDS) then throw new IllegalStateException("GRF worker timed out")
+        if !worker.waitFor(120, TimeUnit.SECONDS) then throw new IllegalStateException("GRF worker timed out")
         if worker.exitValue() != 0 then throw new IllegalStateException(Files.readString(log).takeRight(2000))
       finally
         if worker.isAlive then worker.destroyForcibly()

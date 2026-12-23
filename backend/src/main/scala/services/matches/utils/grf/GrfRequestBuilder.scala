@@ -30,7 +30,7 @@ private[matches] object GrfRequestBuilder:
       val side = teams.indexOf(plan.teamId)
       change(side, opening(side).roster, current(side), plan)
     }
-    val request = GrfRequest(start, saved.map(_.snapshot), target, if recordPlayback then 5000 else 0,
+    val request = GrfRequest(start, saved.map(_.snapshot), target, if recordPlayback then 1000 else 0,
       stop || (confirm.isEmpty && detail.pending.nonEmpty), changes, confirm)
     Prepared(request, saved.fold(0)(_.physicsTick), saved.fold(0)(_.nextEvent), current, applied)
 

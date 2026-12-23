@@ -13,7 +13,7 @@ export function Playback({
   detail: DetailedMatch
   home: string
 }) {
-  const [index, set] = useState(0),
+  const [index, set] = useState(Math.max(0, frames.length - 1)),
     [playing, play] = useState(false)
   const frame = frames[index]
   useEffect(() => {

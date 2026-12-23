@@ -54,7 +54,8 @@ def create(start, traces):
                 builder.AddPlayer(**position(slot))
         settings.set_squads(start["teams"][0]["squad"], start["teams"][1]["squad"],
                             key, start.get("statistics", True),
-                            start["teams"][0]["tactics"], start["teams"][1]["tactics"])
+                            start["teams"][0]["tactics"], start["teams"][1]["tactics"],
+                            start.get("durationFactor", 30 / 90))
 
     scenario.build_scenario = configure
     sys.modules[LEVEL] = scenario

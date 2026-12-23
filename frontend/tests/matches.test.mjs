@@ -41,3 +41,18 @@ test('deep link preserves match identity, revision and view', () => {
   assert.equal(route.params.get('revision'), '4')
   assert.ok(route.analysis)
 })
+
+test('live positions follow IDs and duplicate timestamps use the confirmed lineup', async () => {
+  const { positionAt, clockText } = await load('pages/matchCentre/functions/watch')
+  const frame = (matchTimeMs, ids, x) => ({
+    clock: { matchTimeMs },
+    ball: { x, y: 50 },
+    players: ids.map((athleteId, i) => ({ athleteId, point: { x, y: i * 10 } })),
+  })
+  const frames = [frame(0, ['a', 'b'], 0), frame(1000, ['b', 'a'], 20), frame(1000, ['b', 'c'], 20)]
+  assert.deepEqual(positionAt(frames, 500).players[0].point, { x: 10, y: 5 })
+  assert.equal(positionAt(frames, 500).ball.x, 10)
+  assert.equal(positionAt(frames, 1000).players[1].athleteId, 'c')
+  assert.equal(positionAt([], 500), undefined)
+  assert.equal(clockText(2700000), '45:00')
+})

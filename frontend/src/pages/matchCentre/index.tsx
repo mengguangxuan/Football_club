@@ -1,3 +1,5 @@
+import { LiveSegment } from './components/LiveSegment'
+import { useWatch } from './hooks/useWatch'
 import { FinalStats } from './components/FinalStats'
 import type { Match } from '@/objects/matches/matchplay/Match'
 import type { MatchFrame } from '@/objects/matches/matchplay/field/MatchFrame'
@@ -20,10 +22,23 @@ export function MatchCentre({ id }: { id?: string }) {
   const [record, set] = useState(false)
   const cache = useRef<{ id: string; revision: number; frames: MatchFrame[] } | null>(null)
   const query = useFixtures(id)
+  const viewing = useWatch(id, query.state.status === 'ready' ? query.state.data.game : undefined)
   return (
     <QueryView query={query}>
       {({ games, fixture, teams, game }) => {
         const detail = detailsOf(game)
+        if (game && detail && viewing.segment?.id === game.id) {
+          return (
+            <LiveSegment
+              key={at.revision}
+              {...viewing}
+              segment={viewing.segment}
+              game={game}
+              detail={detail}
+              teams={teams}
+            />
+          )
+        }
         const title = (m: Match) => teamName(teams, m.home) + ' VS ' + teamName(teams, m.away)
         return (
           <div className="space-y-5">
@@ -60,7 +75,13 @@ export function MatchCentre({ id }: { id?: string }) {
                     </button>
                   ))}
                 {live(game) && detail && (
-                  <Touchline detail={detail} matchId={game.id} record={record} toggle={() => set(!record)} />
+                  <Touchline
+                    watch={viewing.watch}
+                    detail={detail}
+                    matchId={game.id}
+                    record={record}
+                    toggle={() => set(!record)}
+                  />
                 )}
                 {played(game) && detail && <FinalStats game={game} teams={teams} />}
                 {detail && (

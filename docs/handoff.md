@@ -2,7 +2,11 @@
 
 更新于 2026-12-23。项目在 `D:\2026autumn\software_making\football`，主分支 `main`。本次交接以已推送的功能提交 [f730340](https://github.com/mengguangxuan/Football_club/commit/f73034059a0ef06ca67b070c7aac3a532806e44e) 为基准。[上一版交接](https://github.com/mengguangxuan/Football_club/blob/f73034059a0ef06ca67b070c7aac3a532806e44e/docs/handoff.md) 保留早期设计讨论，旧目录、旧快照与旧存档说明已过时。
 
-## 现在接到哪里
+## 最新进度（2026-12-23）
+
+已接入完场统计对比和连续观看，经理模式采用 30 分钟模拟、90 分钟比赛时钟。引擎指针更新为 94084dd。本机新解释器为 /home/mengguangxuan/touchline-grf-30min/venv/bin/python，旧引擎与新的 set_squads 参数不兼容。见[比赛中心说明](frontend.md)及[重新构建说明](grf-manager-status.md)。当前开局生成仍按位置分配相同的能力模板，延长模拟不能替代球员个性化。
+
+## 前端重构交接时的状态
 
 **前端两轮重构已完成并推送。当前讨论的是玩家能通过界面执行哪些业务，最近一个例子是转会。** 用户尚未要求实现转会、合同或转会市场。没有待续跑的代码任务。若用户接着问“哪些操作还没有页面”，从下方调用清单继续核实。
 

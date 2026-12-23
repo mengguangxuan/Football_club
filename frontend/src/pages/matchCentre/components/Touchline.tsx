@@ -9,11 +9,13 @@ export function Touchline({
   matchId,
   record,
   toggle,
+  watch,
 }: {
   detail: DetailedMatch
   matchId: string
   record: boolean
   toggle: () => void
+  watch: () => void
 }) {
   const { busy, team } = useCareer()
   const state = plans(detail, team)
@@ -49,8 +51,14 @@ export function Touchline({
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3">
+        <button className="primary" disabled={busy} onClick={() => watch()}>
+          {detail.windowId != null ? '确认并继续观看' : '连续观看'}
+        </button>
+        <small className="text-muted">自动记录画面，每次最多推进 1 分钟，死球和中场自动停下。</small>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
         <label>
-          <input type="checkbox" checked={record} disabled={busy} onChange={toggle} /> 记录接下来的回放
+          <input type="checkbox" checked={record} disabled={busy} onChange={toggle} /> 手动推进时记录回放
         </label>
         <button
           className="secondary"
