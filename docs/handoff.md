@@ -1,86 +1,76 @@
 # 足球俱乐部执教游戏交接
 
-> 2026-12-21 更新。后端 HTTP、开局、比赛、转会、训练和更衣室已使用同一时间轴。全量世界帧路径已移除。旧库保留给原版本读取，前端尚未适配。先读[实施记录](backend-refactor-status.md)和[后端运行说明](scala-backend.md)。下文较早的实现描述仅作历史参考。
+更新于 2026-12-23。项目在 `D:\2026autumn\software_making\football`，主分支 `main`。本次交接以已推送的功能提交 [f730340](https://github.com/mengguangxuan/Football_club/commit/f73034059a0ef06ca67b070c7aac3a532806e44e) 为基准。[上一版交接](https://github.com/mengguangxuan/Football_club/blob/f73034059a0ef06ca67b070c7aac3a532806e44e/docs/handoff.md) 保留早期设计讨论，旧目录、旧快照与旧存档说明已过时。
 
-> 2026-12-20 更新。GRF 经理模式已接通 C++、Scala 和 SQLite，能在无回放条件下换人、续跑与查询终场报告。请先读[当前进度和复测方法](grf-manager-status.md)及[实施计划](grf-refactor-implementation-plan.md)。经理模式须在开赛时显式开启，比赛中心尚未切换。新开局采用 22 项能力，请用独立库。下文保留 12 月 11 日的历史背景。
+## 现在接到哪里
 
-截至 2026-12-11，最新功能提交为 `2d173c0`，完成第一批比赛类型精简。项目位于 `D:\2026autumn\software_making\football`，日常工作分支为 `main`。 [Football_club](https://github.com/mengguangxuan/Football_club)
+**前端两轮重构已完成并推送。当前讨论的是玩家能通过界面执行哪些业务，最近一个例子是转会。** 用户尚未要求实现转会、合同或转会市场。没有待续跑的代码任务。若用户接着问“哪些操作还没有页面”，从下方调用清单继续核实。
 
-## 先读哪里
+- 先读 [AGENTS.md](../AGENTS.md)。本地课程原文在工作区 `samples/samples/rules.txt`，老师的示例在 `samples/samples/sample/{backend-sample,frontend-sample}`。
+- 交接前 `git status -sb` 显示两处已有的本地改动，分别是 `.gitignore` 和 `backend/src/main/scala/services/athlete/objects/athlete/Athlete.scala`。请保留，勿随手暂存或还原。新上下文开始时重新核对工作区。
+- 用户偏好简短中文回复，详细审计和设计写到 `docs/`。先读真实源码和课程规范，优先复用已有领域类型，避免为了历史兼容保留两条业务路径。未经用户决定，不开放全局共享表。
 
-- [AGENTS.md](../AGENTS.md) 是项目约定，包含课程规范、源码目录、验证和提交要求。课程原文在本地工作区的 `samples/samples/rules.txt`。
-- [后端 API 与类型审查](backend-api-type-audit.md) 记录本轮确认的功能缺口、前端尚未接入的路由和可以精简的类型。
-- [世界类型设计](football-world-types.md) 记录领域类型和建模边界。[功能计划](football-club-feature-plan.md) 记录玩家要做的事，其中也包含后续功能。
-- [Scala 后端](scala-backend.md) 记录 API、存档和真实开局导入。[前端](frontend.md) 记录页面与启动步骤。
+## 项目概况
 
-## 项目现状
+玩家扮演足球俱乐部主教练，负责选队、阵容、训练、战术、临场指挥、赛后复盘和更衣室。引援、合同及多赛季经营是长期方向。详见[功能计划](football-club-feature-plan.md)和[世界类型设计](football-world-types.md)，其中包含尚未实现的目标。
 
-玩家可以注册、登录、选队、安排阵容和训练、保存战术、推进比赛并查看二维回放，也能向球员发起谈话。生涯模型支持多赛季，自动生成下一赛季的完整流程待做。后端使用 Scala 3、Cats Effect、Circe 和 SQLite，前端使用 React、TypeScript、Tailwind 和 Vite。
-
-- **服务和页面。** 后端在同一进程内按 `accounts`、`career`、`matches`、`training`、`dressingroom`、`squad` 分模块，共用 SQLite 事务。前端调用器按同样的服务划分。教练工作台的 `index.tsx` 直接列出六个业务区，页面共享状态由 Hook 管理。 [服务边界](scala-backend.md#服务边界) · [工作台入口](../frontend/src/pages/coachDesk/index.tsx)
-- **选队和开局。** 选队目录包含五大联赛各四家俱乐部。当前本地开局数据只有英超，包含 20 队、625 名球员、截至 2026-12-03 的积分和 250 场剩余比赛。缺少开局数据的联赛显示「暂未开放」，已有生涯直接读取存档。 [英超开局](scala-backend.md#导入真实英超开局)
-- **引援资料。** 本地 SQLite 已保存西甲、意甲、德甲和法甲的 76 支球队、2,366 名球员，共 2,367 条名单记录。这批资料还缺面向前端的查询入口。导入使用 `apiTypes/SquadImport`，球员身份复用 `AthleteId`。 [资料导入](scala-backend.md#导入引援资料)
-- **比赛和回放。** 详细比赛使用本地 GRF，每次 API 请求推进至中场或终场，引擎在内部逐步模拟。完整回放每 5 个比赛秒采样站位，帧间补存逐步控球与比赛阶段。关键帧按分钟、进球、射门、犯规和出牌采样，前端可切换两种模式。回放片段独立追加，续跑状态单独保存。当前 GRF 使用开球布阵和位置角色，可换人，球队级战术指令和个体能力还待映射。 [引擎与续跑](scala-backend.md#详细比赛引擎) · [当前模拟范围](scala-backend.md#当前范围)
-- **赛后分析。** `getmatchreport` 同时返回球员统计和双方控球数据，`getmatchanalysis` 仍返回球员数组。新比赛可查看[控球回合、传球失权和拦截](match-field-types.md#4从直接控制到连续回合)，旧回放只展示证据足够的统计。
-- **历史兼容。** 现役模型已移除 `MatchField` 和 `MatchBall`。旧回放的 `TeamGoal` 和 `Shoot` 在 JSON 解码时转成 `Goal` 和 `Shot`，保留已有进球者和三维射门目标。继续推进旧引擎的未完场比赛会返回状态错误。 [比赛事件编解码](../backend/src/main/scala/services/matches/objects/matchplay/timeline/TimelineFactCodec.scala)
-
-## 本轮待办
-
-用户确认优先复用已有类型。新增功能应从明确的玩家操作出发，API 按课程约定实现为可执行的消息。导入文件、接口响应和真实生涯中的数据需要保留各自的语义。
-
-建议下一步先做**导入球队名单查询**、**训练改期和取消**。再根据实际功能处理外部球员入队、新赛季开局和多轮谈话。类型精简可优先处理 `ClubEntry` / `ClubOption` 的公共字段，以及 `CareerChange` 和等价元组的重复表示。确定功能范围时，以新上下文里的用户请求为准。 [待办和统计](backend-api-type-audit.md)
-
-## 已实现的更衣室
-
-| 能力 | 实现和入口 |
+| 层次 | 当前实现与入口 |
 | --- | --- |
-| 教练先开口 | 「更衣室」可向本队球员发消息，接收本地规则回复，回看历史或补录原文。现有 `CoachConversation` 一条记录保存一轮双方发言，旧记录可以继续读取。实现见 [DressingRoom.scala](../backend/src/main/scala/services/dressingroom/utils/DressingRoom.scala)。 |
-| 当前关系 | `Relationship` 保存球队、带方向的两个参与者及关系种类，两端都可以是球员或教练。现有 10 种关系。A 与 B 可以互相竞争，C 跟从 A 由另一条边表示。关系保存在 `CareerState.relationships`。 |
-| 球员主动行动 | `AthleteActionKind` 有 13 种，行动由 `CareerEvent.AthleteActed` 写入时间轴。比赛行动保留场内时钟，训练行动关联训练。查询入口是 `GetAthleteActionsMessage`。 |
-| 公开发言 | `SpeakPublicly` 持有 `PublicStatement`，保存原文、渠道、立场，以及可选的相关人物和比赛。渠道包括新闻发布会、媒体采访、社交媒体和俱乐部渠道。更衣室动态支持单独筛出公开发言并展示原文。界面在 [RoomDynamics.tsx](../frontend/src/pages/coachDesk/components/RoomDynamics.tsx)。 |
+| 后端 | Scala 3、Cats Effect、Circe、SQLite。九个业务服务同进程运行，`system` 负责路由、事务和基础设施。[总入口](../backend/src/main/scala/services/system/Main.scala) · [后端重构记录](backend-refactor-status.md) |
+| 前端 | React、TypeScript、Tailwind、Vite。[路由](../frontend/src/router.tsx)直接挂载十个并列页面，共用[生涯布局](../frontend/src/layouts/CareerLayout.tsx)。[运行说明](frontend.md) |
+| 比赛引擎 | GRF 的 C++ 经理模式负责模拟和统计，Python 负责通信，Scala 负责比赛编排与持久化。[GRF 状态及复测](grf-manager-status.md) |
 
-自动模拟已接入的关系和行动包括以下几项。
+### 服务和时间轴
 
-- 玩家队中条件相近的核心球员可能形成竞争，部分队友可以形成跟从。旧引擎记录的故意避传仍可在生涯时间轴中查询。
-- 同场训练的球员如果存在战术地位竞争，体能较低的一方可能提前离场。提前离场时会按规则调整体能效果，训练记录会标出该行为。
-- 同一教练下，连续在详细模拟的比赛中坐替补席且没有登场，第二场触发请求面谈，第三场触发出场抱怨，第六场可通过媒体采访公开批评，第九场触发离队申请。公开批评会生成一条指向教练的不信任关系。重新登场会解除出场不满。离队申请作为历史行动保存。
-- 诸如拒绝替补上场、向管理层申诉、私下道歉及调解争执等分支已能序列化和展示，自动触发和游戏后果仍待接入。主要规则见 [RelationshipRules.scala](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala) 和 [TrainingRules.scala](../backend/src/main/scala/services/training/utils/TrainingRules.scala)。
+- `accounts` 管账号、会话和选队，`career` 管开局和生涯创建，`timeline` 管版本与事件，`competition` 管赛季和积分。
+- `athlete` 管球员身份、22 项能力和身体状态，`squad` 管球队、教练任职及球员归属，`matches` 管比赛与战术，`training` 管训练，`dressingroom` 管谈话、关系和行动规则。
+- 各服务保存自己负责的事实和历史。跨服务调用所属服务的 API 消息及 `plan(connection)`，同一业务共用连接和事务。课程允许公开 Table，项目约定更严格，Table 只在所属服务内部复用。不要恢复聚合全世界的 `CareerState` 或 `GetWorld`。
+- 前端用 `ReadAt` 固定读取坐标，写入携带 `expectedRevision` 和 `operationId`，以回执版本刷新。结果不明时重试原请求，冲突时重新读取。世界日历与比赛内部时钟分开。[写入处理](../frontend/src/layouts/useWorldWrite.ts) · [日历推进](../frontend/src/layouts/advanceCalendar.ts)
 
-## 已定下的建模边界
+### 比赛、回放与统计
 
-- 从世界本身和类型出发，用场景检验类型。球员的场上分配与实际位置由 `Match` 持有。生涯日历和 `MatchClock` 分开。
-- 时间轴已经存在，叫 [CareerTimeline](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/career/objects/career/CareerTimeline.scala)。它按版本保存 `CareerSnapshot`，每帧包含当时的 `CareerState` 和这一帧的 `CareerEvent`。可按游戏时间或版本回查。同一个游戏时刻可以有多帧。球员的行动作为事件写入历史，关系等状态用快照表达。
-- 多轮 `Conversation` 尚未实现。讨论中的方向是让球员和教练都能发言，也允许球员相互交流。原文保留在消息中，供系统查询的结构化信息在生成或解读消息时保存。听众和被谈论的人可以是两个不同的人，教练实际知道的信息也可以少于世界保存的信息。
-- 「三场后给你出场机会」拟写成关联未来比赛的谈话信息。赛程中的 `Match` 可在开赛前引用，时间轴记录教练说过这句话，真正的登场仍由比赛记录。原话若确指第三场，可保留相对赛程引用，按顺序推算。赛程改期时，指定比赛和相对场次的含义各自成立。项目决定无需引入通用 `Commitment` 类型。
-- 球员整体情绪、球迷情绪和它们与行动之间的因果引用是讨论过的后续领域设计。关系已有时间轴支撑，独立的情绪状态和球迷对公开发言的反应尚未接入。当前球员聊天和公开发言由本地规则生成，Codex 服务尚未接管。
+- 已接通双方报名、赛前调整、死球窗口、中场、通用换人和断点续跑。阶段以引擎返回为准，待执行计划与实际出场分开。前端可编辑站位、防守宽度和进攻纵深，保存版本后可在比赛中心应用。
+- **回放与统计独立。** 回放默认关闭，只记录渲染所需的时钟、球和球员位置等信息。关掉回放仍可得到详赛报告。简赛只有结果。
+- GRF 在 C++ 侧检查统计内部一致性。Scala 只保留一个 [MatchReport](../backend/src/main/scala/services/matches/objects/apiTypes/MatchReport.scala) 承载报告。复盘按同一版本读取比赛和报告，按冻结报名表的 `side + squadIndex` 定位球员，区分未上场和零毫秒出场。当前报告结构 9、规则 11。关键传球、助攻等已有部分覆盖，具体看 `statistics.coverage`。[前端解析](../frontend/src/pages/matchAnalysis/functions/readReport.ts) · [统计需求](statics.md)
+- 引擎源码在子模块 `backend/football`，当前主仓库指针为 `2b03767`。改 C++ 时先在 [GRF Fork](https://github.com/mengguangxuan/football) 验证并推送 `origin/master`，随后更新主仓库子模块指针。Google 上游仅供参考。
+
+## 前端重构和课程规范
+
+1. [58c43b2](https://github.com/mengguangxuan/Football_club/commit/58c43b2) 完成服务和对象对齐。[apis](../frontend/src/apis) 和 [objects](../frontend/src/objects) 平级，按九个服务划分，41 个浏览器调用器、88 个同名对象文件。请求、令牌等通用逻辑归 [system](../frontend/src/system)。
+2. [f730340](https://github.com/mengguangxuan/Football_club/commit/f730340) 完成组件拆分。登录、注册、选队、总览、一线队、战术、训练、更衣室、比赛中心和复盘均在 [pages](../frontend/src/pages) 下。复查全部 58 个 TSX 文件，最长 98 行。用户希望每个组件尽量不超过 100 行。按职责把页面骨架、组件、状态、纯函数和局部类型分开，共享目录只放确实复用的内容。
+3. [前端审计与重构方案](frontend-refactor-audit.md) 记录设计理由和统计口径，其中旧路径和迁移前问题属于历史基线。当前功能以源码和[前端说明](frontend.md)为准。
+
+### 为什么 athlete 后端有 9 个 API，前端只有 1 个
+
+课程第 20、33、48、49 条区分服务间消息和浏览器接口。**第 49 条明确规定，仅供后端使用且未注册到 routes 的内部 API 无需前端调用文件。** 示例中的 user 和 books 分别有 5、9 个消息，都注册了路由。图书服务也会调用用户服务的权限检查消息。同一消息可有两类调用方。
+
+[球员路由](../backend/src/main/scala/services/athlete/routes/AthleteRoutes.scala)只公开 `GetAthletes`。其余 8 个消息用于初始化、注册、校验、可用性、训练效果和比赛疲劳等后端工作。不要为凑数量开放这些写入能力。球员的公开发言由更衣室规则产生，前端通过 [timeline/GetAthleteActionsApi](../frontend/src/apis/timeline/GetAthleteActionsApi.ts) 查询。聊天和反应目前沿用本地规则，未接入 Codex 服务。
+
+### 转会的实际通路
+
+[TransferAthleteApi.ts](../frontend/src/apis/squad/TransferAthleteApi.ts) → [SquadRoutes.scala](../backend/src/main/scala/services/squad/routes/SquadRoutes.scala) → [TransferAthleteMessage.scala](../backend/src/main/scala/services/squad/api/TransferAthleteMessage.scala)。
+
+- 前端请求为 `write、athleteId、teamId`，其中 `teamId` 是目标球队。后端检查球员、目标队、进行中的比赛和归属冲突，结束旧归属、建立新 `SquadMembership`，写入 `AthleteTransferred` 事件。归属变化由 `squad` 管理，球员 ID 保持稳定。
+- **已有后端业务和前端调用器，尚无页面调用。** 现有消息不处理报价、转会费、谈判和合同。若下一轮要设计引援，先明确玩家是直接调整名单还是参与交易，并核查操作权限、目标球员来源、导入资料与生涯内球员的身份关系。
+
+### 哪些调用器还没有界面引用
+
+在 `f730340` 对 `frontend/src` 排除 `apis/` 后按调用器类名检索，以下 9 个未发现直接引用。这个清单用于定位待核实的入口，部分功能可能已由其他业务路径间接完成。
+
+| 服务 | 调用器 |
+| --- | --- |
+| career | `CreateWorldApi` |
+| competition | `AddSeasonApi`、`GetSeasonApi` |
+| matches | `GetMatchPlayersApi`、`GetTacticApi`、`ScheduleMatchApi` |
+| squad | `AppointCoachApi`、`TransferAthleteApi` |
+| timeline | `GetRevisionPageApi` |
+
+下一步如需审计，逐项追踪玩家入口、前端调用器、HTTP 注册和后端实际效果，分清已有替代入口、仅供管理或测试、确实缺少页面三种情况。不要自动把上述九项都做成按钮。用户提出的可移动棋子并讲解战术的战术板仍为待办，当前只实现了基准站位与指令编辑。
 
 ## 本地运行与验证
 
-后端需要 JDK 21、Scala 3 和 sbt。详细比赛和完整后端冒烟测试使用本机 WSL 中的 GRF。PowerShell 示例中的 `<WSL 用户>` 替换为本机 WSL 用户名。 [GRF 环境说明](scala-backend.md#详细比赛引擎)
-
-```powershell
-cd D:\2026autumn\software_making\football\backend
-$env:FOOTBALL_GRF_WSL_DISTRO = 'Ubuntu-24.04'
-$env:FOOTBALL_GRF_PYTHON = '/home/<WSL 用户>/touchline-grf/venv/bin/python'
-sbt run
-```
-
-```powershell
-cd D:\2026autumn\software_making\football\frontend
-npm ci
-npm run dev
-```
-
-前端默认端口为 5173，Vite 把 `/api/` 代理到后端 `127.0.0.1:8080`。改后端端口时设置 `FOOTBALL_API_TARGET`。后端默认使用 `backend/data/football.sqlite3`，测试或临时实例可使用 `FOOTBALL_DB_PATH` 指向独立数据库。启动后可请求后端的 `GET /health`。 [本地前端](http://127.0.0.1:5173/)
-
-- Scala 验证从 `backend/` 执行 `sbt compile` 和 `sbt "Test / runMain services.system.FootballBackendSmoke"`。前端从 `frontend/` 执行 `npm run build`。功能提交 `2d173c0` 已通过这三项，并用旧存档副本验证了浏览器里的进球标签和完整回放终场比分。
-- 仅修改文档时检查 Markdown、相对链接和 `git diff --check`。每次完成修改都检查暂存范围、提交并推送 `origin/main`。用户已授权后续推送本项目。SQLite 数据、导入中间文件、日志、缓存和密钥属于本地数据。根目录的 `API_football.md` 是已由 Git 忽略的本地凭据文件。 [项目约定](../AGENTS.md)
-
-本机 PowerShell 若找不到 `sbt`，可在 `backend/` 用已有缓存运行相同的后端验证。先按上面的示例设置 GRF 环境。
-
-```powershell
-& 'C:/Program Files/Java/jdk-21/bin/java.exe' '-Dsbt.override.build.repos=true' `
-  '-Dsbt.repository.config=target/tactic-sbt/repositories' `
-  '-Dsbt.global.base=target/relationship-check/sbt-global' `
-  -jar target/relationship-check/sbt-launch-1.12.2.jar compile 'Test / runMain services.system.FootballBackendSmoke'
-```
+- 先看[前端运行说明](frontend.md)、[后端说明](scala-backend.md)和 [GRF 环境记录](grf-manager-status.md)。默认前端端口 5173，后端 8080，Vite 通过 `FOOTBALL_API_TARGET` 指定代理目标。测试用 `FOOTBALL_DB_PATH` 指向独立库，避免污染现有生涯。
+- 本机旧英超开局 JSON 曾因六维属性无法导入。请用 [开局生成工具](../backend/tools/build_premier_league_opening.py) 生成 `grf22-v1` 开局，导入与启动服务分别运行。上一轮独立测试库使用 20 队、625 人、250 场剩余比赛。临时测试库和构建缓存不属于仓库。
+- **从小到大测试。** 先用固定输入测纯规则和编码，再测组件、服务协作，最后做真实流程。前端从 `frontend/` 执行 `npm test`、`npm run build`，涉及交互时联调本机后端。后端从 `backend/` 执行 `sbt compile` 和 `sbt "Test / runMain services.system.FootballBackendSmoke"`。仅改文档时检查内容、链接和 `git diff --check`。
+- 最近一轮前端 18 项测试、生产构建和十页浏览器联调通过。新比赛验证了推进、提交及撤销换人，复盘使用已有完赛记录。前一轮另跑过完整详赛、中场换人和报告导出。不要把这些历史结果写成下一次修改后的验证结果。
+- 按 [AGENTS.md](../AGENTS.md) 检查差异和暂存范围，只提交本次改动。主仓库推送到 [origin/main](https://github.com/mengguangxuan/Football_club)，核对远端提交号。用户偏好直接完成授权范围内的工作。
