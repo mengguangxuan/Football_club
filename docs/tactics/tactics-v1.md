@@ -1,100 +1,88 @@
 # 课程版战术方案与验收
 
-2026-12-23 · 第一版设计草案。目标是让教练用自然语言调整阵型和球员行为，能从 Scala 类型读懂指令的含义，并能在比赛中验证它何时生效。
+2026-12-23 · 设计草案。玩家在战术板上拖动摆阵，用自然语言布置行为。课程展示重点是 Scala 类型如何表达教练意图，以及如何从一段比赛核对指令的生效条件。
 
-## 从哪里开始
+[Scala 类型与组合规则](tactics-v1-types.md) · [长期设计](tactics-system.md) · [开源实现与类型审查](tactics-type-design.md)
+
+## 当前支持与第一版范围
 
 | 环节 | 已有能力 | 第一版计划 |
 | --- | --- | --- |
-| 阵型 | [阵型校验](../../backend/src/main/scala/services/matches/utils/TacticRules.scala)检查 11 个有序位置、唯一 ID、一名门将、0–100 坐标及跨版本 ID 顺序 | 允许按基准点自由布置，验证 5-0-5 和不对称阵型在 GRF 中的实际站位 |
-| 球队参数 | [比赛服务](../backend/scala-backend.md#战术数据)已支持 16 项 GRF 参数，前端可编辑两项 | 保留现有参数作为基线，叠加条件指令和球队约束 |
-| 指令输入 | 已有版本化战术和临场调整入口 | Codex 将自然语言转换为修改提案，Scala 校验并保存 |
-| 执行与复盘 | GRF 有动态站位，回放有球和球员坐标 | 引擎解释指令，演示时展示命中条件、候选动作及被约束挡下的原因 |
+| 阵型 | [站位编辑器](../../frontend/src/pages/tactics/components/SlotEditor.tsx)选择阵型位置，输入 X、Y 坐标 | 直接拖动摆阵，保留坐标微调，允许单独修改位置类别 |
+| 球队参数 | [比赛服务](../backend/scala-backend.md#战术数据)已支持 16 项 GRF 参数，前端可编辑两项 | 保留现有参数作为基线，叠加条件指令和跑动人数上限 |
+| 指令输入 | 已有版本化战术和临场调整入口 | Codex 把自然语言转换为结构化提案，玩家预览，Scala 校验并保存 |
+| 执行与复盘 | GRF 有动态站位，回放有球和球员坐标 | 引擎解释规则，展示命中条件、候选动作和未获批准的原因 |
 
-先实现有限的足球行为、可组合的条件和少量球队约束。完整战术语言、任意公式、多人流程编排和通用状态机留待后续研究。长期方向见[系统概述](tactics-system.md)。
+第一版采用有限的行为和分层条件。完整战术语言、任意公式、跨事件记忆和多人流程编排留待后续研究。
 
-## 阵型位置与执行者
+## 在战术板上摆阵
 
-文档统一使用“阵型位置”，对应现有 [FormationSlot](../../backend/src/main/scala/services/matches/objects/tactics/FormationSlot.scala)。位置类别沿用 [Position](../../backend/src/main/scala/services/athlete/objects/athlete/Position.scala)。阵型由位置组合而成，无需枚举每种阵型名称。
+1. 玩家直接拖动标记。按[球场白线以内的绘制区域](../../frontend/src/ui/pitch/Pitch.tsx)换算坐标，纵向 X 和横向 Y 均为 0–100。拖动预览与数值输入共用同一份草稿，松手后仍可调整，保存时才提交新版本。摆阵无需调用 Codex。
+2. 每个标记都要能找到对应的[阵型位置](../../backend/src/main/scala/services/matches/objects/tactics/FormationSlot.scala)。[现有带名单的标记](../../frontend/src/ui/pitch/formationMarkers.ts)使用球员 ID，编辑时需另带阵型位置 ID。拖动只改该位置的基准点，保留 ID、顺序、球员分配、位置类别和绑定指令。将球员拖过另一个标记不会换人。
+3. 玩家可以另选[位置类别](../../backend/src/main/scala/services/athlete/objects/athlete/Position.scala)。将中前卫推到锋线后，若仍标为中前卫，就继续匹配中前卫指令。改为中锋才改变按类别选择的范围。改动前后都要展示受影响的指令。
+4. [保存校验](../../backend/src/main/scala/services/matches/utils/TacticRules.scala)要求 11 个有序阵型位置、唯一 ID、一名门将和合法坐标。同一战术跨版本保持 ID 与顺序。[比赛阵容](../../backend/src/main/scala/services/matches/utils/LineupRules.scala)另行检查实际出场者。罚下一人时允许对应位置空缺。
 
-例如 5-0-5 可以配置一名门将、两名边后卫、三名中后卫、两名边锋和三名中锋。三名中锋各有独立 ID 和基准点。给正中那个阵型位置下达回撤指令，换人后由接替者继承。给某名球员的指令只跟随本人。跑动改变实时坐标，阵型位置分配仍由本场阵容决定。
+例如玩家摆 5-0-5，可以放一名门将、两名边后卫、三名中后卫、两名边锋和三名中锋。三个中锋各有独立的阵型位置 ID。若只给正中那个位置下达回撤指令，接替他的人继续执行，两侧中锋不受影响。阵型名称、每条线人数和左右对称性不参与合法性判断。
 
-## Scala 领域模型草图
+**拖动也可能改变引擎行为。** [当前 GRF 适配器](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L43)按基准点 Y 区分边后卫和边锋的左右角色，Y 小于 50 取左，否则取右。外场球员的参考纵深还取决于全队外场基准点的 X 范围。预览需提示派生角色变化，验收时分别看基准点、目标点和实际坐标。
 
-以下展示类型关系，省略导入、构造器和编解码。沿用项目的球员身份与能力类型。为阵型位置 ID、距离、人数和能力阈值分别定义不透明类型，用智能构造器校验范围。每个独立领域类型单独成文件。
+## 从教练意图到类型
 
-```scala
-enum Target:
-  case Player(id: AthleteId)
-  case At(id: FormationPositionId)
-  case ByPosition(position: Position)
-  case AnyOf(targets: NonEmptyList[Target])
-
-enum Condition:
-  case TeamInPossession, TeamDefending, Trailing, SelfOnWeakSide
-  case CarrierMatches(target: Target)
-  case CarrierAbilityAtLeast(attribute: Attribute, minimum: Rating)
-  case DistanceToBallBelow(limit: Metres)
-  case AllOf(items: NonEmptyList[Condition])
-  case AnyOf(items: NonEmptyList[Condition])
-  case Not(item: Condition)
-
-enum OnBall:
-  case Cross, SwitchPlay, Dribble
-enum OffBall:
-  case Overlap, DropDeep, StayWide, Press
-enum Tendency:
-  case Rarely, Balanced, Often
-
-enum Instruction:
-  case WithBall(target: Target, when: Condition, action: OnBall, tendency: Tendency)
-  case WithoutBall(target: Target, when: Condition, action: OffBall, tendency: Tendency)
-
-enum TeamConstraint:
-  case MaxConcurrent(target: Target, action: OffBall, limit: PlayerCount)
-```
-
-`Target` 按当前出场分配选人，多个分支命中同一人只执行一次。`WithBall` 要求本人控球，`WithoutBall` 要求本人无球，因此后者也适用于本队进攻时的接应。距离条件以执行者为起点。持球者不明时依赖其属性的条件为未知，取反仍为未知，仅明确成立时触发。
-
-## 一条教练指令怎样落地
+同一条规则里，比分看本队，阶段看球队，距离和相对侧看执行者，盘带门槛看持球人。先选候选人，再对每人判断条件。具体字段见[类型草图](tactics-v1-types.md)。
 
 > 擅长盘带的中场拿球时，让弱侧边后卫套上接应。接球后多尝试传中。两名边后卫不能同时套上。
 
-下例用教练指定的盘带门槛 `minimum` 表达“擅长”。中场集合由防守中场、中前卫和进攻中场三个位置类别组合。弱侧取球所在边路的对侧，球在中路时不选弱侧。执行者所属边路看阵型基准点。
+第一版按球的位置近似判断弱侧。将球和阵型基准点统一到本队进攻方向，横向三等分，分界线归中路。球在左路时，基准点在右路的执行者处于弱侧，反之亦然。球或执行者基准点在中路时不匹配强弱侧。即使 GRF 把 Y 为 50 的边后卫编码为右后卫，这一规则也不会将他选作弱侧球员。
+
+以下 `minimum` 是教练确认的盘带门槛，`onePlayer` 是通过校验的人数 1。中场三个类别任选其一，同时要求该持球人的盘带能力达到门槛。
 
 ```scala
-val backs = ByPosition(FullBack)
-val midfield = Target.AnyOf(NonEmptyList.of(
-  ByPosition(DefensiveMidfield), ByPosition(CentralMidfield), ByPosition(AttackingMidfield)))
-val trigger = AllOf(NonEmptyList.of(TeamInPossession, SelfOnWeakSide,
-  CarrierMatches(midfield), CarrierAbilityAtLeast(Dribbling, minimum)))
+val backs = Target.Positions(NonEmptySet.of(FullBack))
+val midfield = Target.Positions(NonEmptySet.of(
+  DefensiveMidfield, CentralMidfield, AttackingMidfield))
+val whenToRun = SupportWhen(
+  self = OffBallFilter(side = Some(RelativeSide.Weak)),
+  carrier = Some(CarrierFilter(midfield, Map(Attribute.Dribbling -> minimum))))
 
-val run = WithoutBall(backs, trigger, Overlap, Often)
-val cross = WithBall(backs, TeamInPossession, Cross, Often)
-val cover = MaxConcurrent(backs, Overlap, onePlayer)
+val run = Rule(backs, Instruction.Support(
+  SupportAction.Run(RunKind.Overlap), whenToRun), Tendency.Often)
+val limit = RunLimit(backs, RunKind.Overlap, onePlayer)
+val cross = Rule(backs, Instruction.WithBall(BallAction.Cross), Tendency.Often)
 ```
 
-这里有一处近似。传中偏好适用于边后卫每次持球，无法限定为刚才套上后的第一次接球。Codex 应在提案中说明扩大了适用范围，供教练确认。若教练要求严格限定，返回暂不支持。持球人仍会比较传球机会，套上不保证收到分球。
+`run` 提高启动套上的倾向，`limit` 让所有边后卫共享一个名额。持球人仍可选择其他接球队友。**传中规则有一处近似**，`cross` 会影响边后卫每次持球。若教练只接受“这次套上后第一次接球”，第一版应提示暂不支持。扩大范围前须由教练确认。
 
-## 从输入到执行
+再看一条独立指令。“落后或距球不超过五米时，中锋加强压迫”可以拆成两条规则。下例中 `fiveMetres` 为距离上限 5 米，两项都成立时只调整一次评分。
 
-1. Codex 读取当前版本和可用的阵型位置、球员及指令，返回结构化修改提案。名字有歧义时请求澄清。比赛逐帧决策不调用 Codex。
-2. Scala 的 `matches` 服务把外部消息解码为领域对象。拒绝未知行为、越界值、失效引用、过期版本和同一目标同一条件下互相矛盾的倾向。未修改的字段沿用原值，保存新版本并记录实际生效时刻。
-3. 引擎协议独立编码规则。旧战术缺省使用空指令和空约束。临场只改一条指令也要触发增量下发，旧协议无法执行时明确报错。
-4. GRF 以同一帧局面求值。倾向调整已有候选动作的评分。多条规则命中同一动作时，球员优先于阵型位置，阵型位置优先于位置类别，同级取较保守的倾向。无命中沿用基线。
-5. 球队统一检查正在执行和拟开始的任务。套上名额已满时保留现有合法跑动，空位按候选评分分配，同分按阵型位置顺序决定。已获准的球员保持任务至接球、结束跑动或丢失球权，避免球转移时换人。丢球后恢复防守站位。
+```scala
+val strikers = Target.Positions(NonEmptySet.of(Striker))
+val press = Instruction.Defend(DefenceAction.Press)
+val behind = Rule(strikers, press, Tendency.Often, score = Some(ScoreState.Trailing))
+val near = Rule(strikers, Instruction.Defend(DefenceAction.Press,
+  DefenceWhen(self = OffBallFilter(within = Some(fiveMetres)))), Tendency.Often)
+```
+
+两条规则都要求对方控球。追平后只剩距离条件可能生效。若原话是“落后且距球不超过五米”，应给 `near` 同时加上比分条件，保留一条规则。
+
+## 从保存到比赛
+
+1. 战术板和 Codex 共用当前战术草稿。Codex 只提出修改，保留未涉及的字段。球员重名、要求超出表达范围时提示教练。比赛逐帧决策不调用 Codex。
+2. Scala 的 `matches` 服务区分外部提案、领域对象和引擎协议。校验范围、引用、冲突和版本，保存新版本。临场应用时由比赛记录实际生效时刻。现有战术的指令与约束集合初始为空。
+3. 开场与临场都传递规则。[增量判断](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L67)要覆盖仅改偏好或人数上限的情形。旧协议无法执行时明确报错。
+4. GRF 从同一帧生成候选动作，合并同人同动作的偏好，再统一检查在执行和新申请的跑动。先保留仍合法的任务，再按候选评分分配余量，同分按阵型位置顺序。新上限收紧时也要重新检查已有任务，超额者退出。
+5. 套上获准后记住执行者与启动侧。转移球不会把任务转交另一名边后卫。接球、跑动结束、丢球、离场或任务被撤销时释放名额。换人继承位置指令，接替者需重新申请跑动。续跑快照须保留未结束的任务，避免重复启动。
 
 ## 实施与 Demo 验收
 
-依次完成 Scala 类型与单元测试、比赛服务保存和查询、GRF 协议与决策、Codex 提案、前端回放。先用固定局面检验规则，再用相同阵容和种子对照默认战术。赛果只作背景。
+依次验证类型与编解码、保存查询、战术板、GRF 协议和决策、Codex 提案与回放。先固定局面测试单条规则，再用同阵容同种子对照默认战术。
 
 | 场景 | 观察与反例 |
 | --- | --- |
-| 类型与校验 | 无球传中无法通过 Scala 类型检查。非法 JSON、重复阵型位置 ID 和过期版本在写入前被拒绝 |
-| 弱侧套上 | 左右镜像局面互换执行者。能力低于门槛时不加分。两边同时申请时最多批准一人 |
-| 中锋回撤 | 只调整指定阵型位置的接应目标，换人后再查继承关系 |
-| 两翼拉宽 | 对照相同球区内两翼目标点的横向间距，检查回放实际移动 |
-| 落后时压迫 | 在相同防守局面切换比分，检查上抢候选评分，追平后撤销加成 |
-| 5-0-5 | 检查保存、下发和稳定控球时的站位，区分阵型基准点与引擎调整后的目标点 |
+| 拖动摆阵 | 有名单和无名单时各摆一次 5-0-5。保存重开后坐标一致、分配不变。跨过 Y 为 50 的线时检查角色提示 |
+| 类型与校验 | 无球传中、把防守转换用于接应应无法通过类型检查。空选择集合、过期版本和失效位置引用应在写入前被拒绝 |
+| 弱侧套上 | 左右镜像互换执行者。中路、传球在途无持球人、能力低于门槛时均不给该规则加分。球转侧后已有任务保留原执行者 |
+| 共享名额 | 另设两侧都符合条件的套上偏好。左右同时申请最多批准一人。限制改为 0 后检查退出与续跑 |
+| 中锋回撤与两翼拉宽 | 只让中间的中锋回撤并换人验证继承。另测两翼拉宽时相同球区的横向目标间距 |
+| 近球压迫 | 比较落后且近球、持平且近球、持平且远球三种局面，预期加分次数分别为 1、1、0 |
 
-验收时保留提案、实际生效版本和对应比赛时刻。回放只证明球员去了哪里，解释原因还需要引擎的决策记录。更多边界用例见[类型设计审查](tactics-type-design.md)。
+保留提案、实际生效版本和对应比赛时刻。回放能证明球员去了哪里，解释原因还需要决策记录。
