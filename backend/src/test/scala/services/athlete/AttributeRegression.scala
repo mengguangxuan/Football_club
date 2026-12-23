@@ -2,7 +2,7 @@ package services.athlete
 
 import io.circe.Json
 import io.circe.syntax.*
-import services.athlete.objects.AthleteAttributes
+import services.athlete.objects.{AthleteAttributes, Attribute}
 import java.nio.file.{Files, Path}
 
 object AttributeRegression:
@@ -17,6 +17,11 @@ object AttributeRegression:
       key -> Json.fromFloatOrNull((i + 1) / 100f)))
     val values = attrs.as[AthleteAttributes].fold(throw _, identity)
     assert(values.asJson == attrs)
+    assert(Attribute.values.length == keys.size)
+    Attribute.values.zipWithIndex.foreach { (attribute, i) =>
+      assert(attribute.read(values) == (i + 1) / 100f, keys(i))
+      assert(attribute.asJson.as[Attribute].contains(attribute))
+    }
     assert(values.physicalVelocity == .04f && values.technicalShot == .15f)
     assert(values.technicalShortPass == .12f)
     assert(attrs.mapObject(_.remove("physical_velocity")).as[AthleteAttributes].isLeft)

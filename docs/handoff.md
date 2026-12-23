@@ -4,9 +4,11 @@
 
 [文档目录](README.md) · [课程版战术方案与验收](tactics/tactics-v1.md)
 
-## 当前进展　Scala 战术 API
+## 当前进展　Scala 战术类型与既有 API
 
-引擎 `d7f42c3`、经理协议 14。沿用比赛服务现有的保存、查询和临场调整消息。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。尚未新增正式类型或协议字段。
+引擎 `d7f42c3`、经理协议 14。沿用比赛服务现有的保存、查询和临场调整消息。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。
+
+[课程版战术类型](tactics/tactics-v1-types.md)已独立实现，入口为 [TacticalDirectives](../backend/src/main/scala/services/matches/objects/tactics/directives/TacticalDirectives.scala)。本轮只定义领域类型及编解码。现有 Tactic、API、存档与 GRF 协议均未接入这些新类型。
 
 ## 上一阶段　全队动态站位与防守回收
 
