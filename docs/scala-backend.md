@@ -150,12 +150,12 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 ## 导入真实英超开局
 
-使用本地密钥，通过 `backend/tools/download_premier_league_squads.py` 下载 20 队的阵容。以所选开局日期的积分表 CSV 和 openfootball 赛程 JSON 作为另外两项输入，用 `build_premier_league_opening.py` 生成开局。两个工具的参数可通过 `--help` 查看。开局数据存放在已忽略的 `backend/data/import/`。
+使用本地密钥，通过 `backend/tools/download_premier_league_squads.py` 下载 20 队的阵容。以所选开局日期的积分表 CSV 和 openfootball 赛程 JSON 作为另外两项输入，用 `build_premier_league_opening.py` 生成开局。个人初值使用 [22 项能力估算和导入流程](initial-player-ratings.md)，生成时需要传入 --ratings。工具的参数可通过 `--help` 查看。开局数据存放在已忽略的 `backend/data/import/`。
 
 从 `backend/` 保存开局到默认 SQLite 数据库：
 
 ```shell
-sbt "runMain services.system.ImportPremierLeague data/import/premier-league-2026-12-04.json"
+sbt "runMain services.system.ImportPremierLeague data/import/individual-opening.json"
 ```
 
 `StartImportedCareerMessage` 验证所选球队后，从数据库为新账号建立独立生涯。积分榜以前置积分为基数，只累加存档里的新赛果。导入器校验 20 支球队及全季 380 场的区间总量。本次使用 API-Football 的当前阵容、截至 2026 年 12 月 3 日的积分表和 openfootball 后续赛程。未来开球时间以数据源公布的时间为准，可能随现实改期。游戏能力值、球队目标和未提供的身体状态由游戏模型初始化。[阵容接口](https://www.api-football.com/news/post/how-to-get-all-data-from-a-league-with-api-football) · [积分表，维基百科，CC BY-SA 4.0](https://en.wikipedia.org/wiki/2026%E2%80%9327_Premier_League#League_table) · [赛程，openfootball](https://github.com/openfootball/football.json/blob/master/2026-27/en.1.json)

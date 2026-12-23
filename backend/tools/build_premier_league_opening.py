@@ -4,43 +4,12 @@ import argparse
 from collections import Counter
 import csv
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-
-POSITIONS = {
-    "Goalkeeper": ("Goalkeeper",),
-    "Defender": ("CentreBack", "FullBack"),
-    "Midfielder": ("CentralMidfield", "DefensiveMidfield", "AttackingMidfield"),
-    "Attacker": ("Striker", "Winger"),
-}
-# Position templates for new games, not real player measurements.
-# Columns are goalkeeper, defender, midfielder and attacker.
-RATINGS = {
-    "physical_balance": (0.941, 0.902, 0.803, 0.631),
-    "physical_reaction": (1.000, 0.857, 0.813, 0.796),
-    "physical_acceleration": (0.796, 0.734, 0.814, 0.997),
-    "physical_velocity": (0.652, 0.734, 0.814, 0.997),
-    "physical_stamina": (0.796, 0.686, 0.736, 0.796),
-    "physical_agility": (0.941, 0.703, 0.863, 1.000),
-    "physical_shotpower": (0.941, 0.839, 0.940, 1.000),
-    "technical_standingtackle": (0.362, 0.901, 0.647, 0.300),
-    "technical_slidingtackle": (0.362, 0.887, 0.578, 0.218),
-    "technical_ballcontrol": (0.507, 0.684, 0.814, 0.878),
-    "technical_dribble": (0.362, 0.525, 0.786, 1.000),
-    "technical_shortpass": (0.941, 0.799, 0.960, 0.960),
-    "technical_highpass": (1.000, 0.775, 0.882, 0.878),
-    "technical_header": (0.362, 0.742, 0.658, 0.631),
-    "technical_shot": (0.507, 0.490, 0.786, 1.000),
-    "technical_volley": (0.362, 0.351, 0.583, 0.713),
-    "mental_calmness": (0.796, 0.686, 0.736, 0.796),
-    "mental_workrate": (0.796, 0.686, 0.736, 0.796),
-    "mental_resilience": (0.796, 0.686, 0.736, 0.796),
-    "mental_defensivepositioning": (1.000, 0.899, 0.657, 0.424),
-    "mental_offensivepositioning": (0.217, 0.490, 0.786, 1.000),
-    "mental_vision": (0.796, 0.782, 0.735, 0.713),
-}
+from player_ratings import POSITIONS
 
 
 def main():
@@ -49,7 +18,13 @@ def main():
     parser.add_argument("--standings", type=Path, required=True)
     parser.add_argument("--fixtures", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--ratings", type=Path, required=True, help="Output from build_player_ratings.py")
     args = parser.parse_args()
+    snapshot = json.loads(args.ratings.read_text(encoding="utf8"))
+    ratings = {row["athleteId"]: row["attributes"] for row in snapshot["players"]}
+    if len(ratings) != len(snapshot["players"]):
+        parser.error("Duplicate athlete ratings")
+    fingerprint = sha256(args.ratings.read_bytes()).hexdigest()[:12]
     root = Path(__file__).resolve().parents[1]
     cache = root / "data" / "import"
     clubs = json.loads((root / "tools" / "premier_league_clubs.json").read_text(encoding="utf-8"))
@@ -90,7 +65,7 @@ def main():
                     "positions": [{"position": value, "proficiency": 85 - 7 * index}
                                   for index, value in enumerate(POSITIONS[position])],
                 },
-                "attributes": {key: values[list(POSITIONS).index(position)] for key, values in RATINGS.items()},
+                "attributes": ratings[player_id],
                 "condition": {"fitness": 90, "unavailableUntil": None},
             })
             assignments.append({"athleteId": player_id, "teamId": team, "startsAt": start, "endsAt": None})
@@ -112,7 +87,7 @@ def main():
         })
 
     opening = {
-        "id": league_id,
+        "id": f"{league_id}-{fingerprint}",
         "setup": {
             "at": start, "seed": 22913, "athletes": athletes, "squads": assignments,
             "coaches": [], "appointments": [],
