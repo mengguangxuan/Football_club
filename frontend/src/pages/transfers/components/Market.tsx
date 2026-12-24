@@ -1,6 +1,7 @@
+import { Signings } from './Signings'
 import { leagueNames } from '@/pages/clubSelection/labels'
 import { Listings } from './Listings'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { useMarketFilters } from '../hooks/useMarketFilters'
 import { useCareer } from '@/layouts/career'
 import { positionLabels } from '@/ui/career/players'
@@ -21,6 +22,7 @@ type Props = Awaited<ReturnType<typeof loadMarket>> & {
 
 export function Market({ filters, players, clubs, finance, playing, tab, setTab, saved, toggle }: Props) {
   const { team } = useCareer()
+  const [review, setReview] = useState('')
   const { name, setName, league, setLeague, club, setClub, position, setPosition, metric, setMetric, within, limit, id, select } = filters
   const others = clubs.filter(c => c.id !== team && (!league || (c.marketLeague ?? 'PremierLeague') === league))
   const own = players.filter(p => p.club.id === team)
@@ -29,6 +31,7 @@ export function Market({ filters, players, clubs, finance, playing, tab, setTab,
     const last = rounds(finance, team, p.club.id, p.id)[0]
     return last ? [[p.id, last] as const] : []
   })), [players, finance, team])
+  const negotiating = players.filter(p => deals.has(p.id) && deals.get(p.id)?.status !== 'Accepted')
   const pool = within ? players.filter(p => {
     const d = deals.get(p.id)
     return (d?.status === 'Accepted' ? d.priceEur : feeFor(finance, p.id)) <= available
@@ -45,6 +48,7 @@ export function Market({ filters, players, clubs, finance, playing, tab, setTab,
     limit(false)
   }
   return <>
+    <Signings review={review} setReview={setReview} players={players} deals={deals} available={available} playing={playing} finance={finance} />
     <Budget playing={playing} finance={finance} team={team} clubs={clubs} players={players} />
     <div className="mb-4 flex flex-wrap items-center gap-2">
       {(Object.keys(tabs) as Tab[]).map(t =>
@@ -55,11 +59,10 @@ export function Market({ filters, players, clubs, finance, playing, tab, setTab,
         仅看预算内（协议价或参考价）</label>}
       <a href="#/squad" className="ml-auto text-sm font-semibold text-accent">一线队 · {own.length} 人 →</a>
     </div>
-    {deals.size > 0 && <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+    {negotiating.length > 0 && <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
       继续谈判
-      {players.filter(p => deals.has(p.id)).map(p => <button className="secondary" key={p.id}
-        onClick={() => { reset('market'); select(p.id) }}>{p.profile.name}
-        {deals.get(p.id)?.status === 'Accepted' && ' · 待签入'}</button>)}
+      {negotiating.map(p => <button className="secondary" key={p.id}
+        onClick={() => { reset('market'); select(p.id) }}>{p.profile.name}</button>)}
     </div>}
     {playing && <p className="mb-4 text-rose-action">比赛进行中，完赛后可以办理转会。</p>}
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,1fr)]">
@@ -94,7 +97,7 @@ export function Market({ filters, players, clubs, finance, playing, tab, setTab,
         <Listings key={JSON.stringify([tab, name, league, club, position, metric, within])}
           rows={rows} metric={metric} tab={tab} saved={saved} toggle={toggle} selected={selected} select={select} />
       </section>
-      {selected && <Profile key={selected.id} finance={finance} player={selected} own={own} clubs={clubs} playing={playing}
+      {selected && <Profile onReview={() => setReview(selected.id)} key={selected.id} finance={finance} player={selected} own={own} clubs={clubs} playing={playing}
         sourceCount={players.filter(p => p.club.id === selected.club.id).length} />}
     </div>
   </>

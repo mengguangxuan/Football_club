@@ -12,6 +12,7 @@ import { peers, positions, type Player } from '../functions/market'
 import { Comparison } from './Comparison'
 
 interface Props {
+  onReview: () => void
   finance: ClubFinances
   player: Player
   own: Player[]
@@ -20,10 +21,9 @@ interface Props {
   sourceCount: number
 }
 
-export function Profile({ finance, player, own, clubs, playing, sourceCount }: Props) {
+export function Profile({ onReview, finance, player, own, clubs, playing, sourceCount }: Props) {
   const { team, busy, run } = useCareer()
   const outgoing = player.club.id === team
-  const action = outgoing ? '转出' : '签入'
   const [target, setTarget] = useState(outgoing ? '' : team)
   const [confirming, confirm] = useState(false)
   const destination = clubs.find(c => c.id === target && c.id !== player.club.id)
@@ -37,8 +37,9 @@ export function Profile({ finance, player, own, clubs, playing, sourceCount }: P
   const balance = ownBudget + (outgoing ? credit + extra : -fee)
   const blocked = shortfall > 0 || busy || playing || sourceCount <= 11 || !destination
   async function submit() {
-    if (blocked || !destination) return
+    if (!outgoing || blocked || !destination) return
     confirm(false)
+    window.scrollTo(0, 0)
     await run(send => send(write => new TransferAthleteApi({ write, athleteId: player.id, teamId: destination.id })),
       name + ' 已加盟' + destination.name + '。请在一线队确认首发和替补。')
   }
@@ -76,14 +77,16 @@ export function Profile({ finance, player, own, clubs, playing, sourceCount }: P
             ? <p className="text-rose-action">{outgoing ? '买方' : '本队'}预算不足，还差 {euros(shortfall)}</p>
             : <p className="text-accent">交易后本队预算 {euros(balance)}</p>)}
         </div>
-        {confirming && destination ? <div className="rounded-xl border border-accent/40 bg-inset p-4">
+        {accepted ? <button className="primary w-full" disabled={blocked}
+          onClick={onReview}>
+          办理签入</button> : confirming && destination ? <div className="rounded-xl border border-accent/40 bg-inset p-4">
           <p className="font-bold">{player.club.name} → {destination.name}</p>
-          <p className="my-3 text-sm text-muted">确认后，{name} 将立即转会并写入存档。本队预算将{outgoing ? '增加 ' + euros(credit + extra) : '扣除 ' + euros(fee)}，首发草稿将重排。</p>
+          <p className="my-3 text-sm text-muted">确认后，{name} 将立即转会并写入存档。本队预算将增加 {euros(credit + extra)}，首发草稿将重排。</p>
           <div className="flex gap-2">
-            <button className="primary" disabled={blocked} onClick={submit}>确认{action}</button>
+            <button className="primary" disabled={blocked} onClick={submit}>确认转出</button>
             <button className="secondary" onClick={() => confirm(false)}>取消</button>
           </div>
-        </div> : <button className="primary w-full" disabled={blocked} onClick={() => confirm(true)}>{action}球员</button>}
+        </div> : <button className="primary w-full" disabled={blocked} onClick={() => confirm(true)}>转出球员</button>}
       </>}
       <Comparison player={player} choices={peers(player, own)} />
     </section>

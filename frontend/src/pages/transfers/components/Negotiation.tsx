@@ -14,7 +14,7 @@ interface Props {
   blocked: boolean
 }
 
-const labels = { Asking: '卖方要价', Counter: '卖方还价', Rejected: '报价被拒 · 维持要价', Accepted: '卖方已接受' }
+const labels = { Asking: '卖方要价', Counter: '卖方还价', Rejected: '报价被拒 · 维持要价', Accepted: '已接受报价，待签入' }
 
 export function Negotiation({ player, history, available, reference, salePercent, blocked }: Props) {
   const { team, run, busy } = useCareer()
@@ -29,9 +29,10 @@ export function Negotiation({ player, history, available, reference, salePercent
   const valid = offerEur === null || (Number.isSafeInteger(offerEur) && offerEur > 0 && offerEur <= max)
   async function submit() {
     setPending(true)
-    await run(send => send(write => new NegotiateTransferApi({
+    const ok = await run(send => send(write => new NegotiateTransferApi({
       write, teamId: team, seller: player.club.id, athleteId: player.id, offerEur, reason,
     })), player.club.name + ' 已回复。')
+    if (!ok) window.scrollTo(0, 0)
     setPending(false)
   }
   return <div className="mb-4 space-y-3 text-sm">
@@ -49,7 +50,7 @@ export function Negotiation({ player, history, available, reference, salePercent
         </div>)}
       </details>
     </div>}
-    {last?.status === 'Accepted' ? <p>协议不冻结预算，球员转会或进入下个预算年度后失效。</p> : <>
+    {last?.status === 'Accepted' ? <p>尚未签入。请点「办理签入」核对金额并确认，球员才会加入一线队。协议不冻结预算，球员转会或进入下个预算年度后失效。</p> : <>
       <div className="space-y-1 rounded-xl border border-line p-3">
         <strong>谈判助手 · {last ? '第 ' + history.length + ' 轮报价' : '了解卖方意向'}</strong>
         <p>{guide.tip}</p>
