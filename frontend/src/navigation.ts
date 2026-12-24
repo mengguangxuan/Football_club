@@ -1,6 +1,7 @@
 export const paths = {
   overview: '/desk',
   squad: '/squad',
+  transfers: '/transfers',
   tactics: '/tactics',
   training: '/training',
   room: '/dressing-room',

@@ -5,6 +5,7 @@ const nav: { page: DeskPage; label: string; glyph: string }[] = [
   { page: 'overview', label: '教练总览', glyph: '◫' },
   { page: 'match', label: '比赛中心', glyph: '◉' },
   { page: 'squad', label: '一线队', glyph: '♟' },
+  { page: 'transfers', label: '转会中心', glyph: '⇄' },
   { page: 'tactics', label: '战术设置', glyph: '⊞' },
   { page: 'training', label: '训练日程', glyph: '▤' },
   { page: 'room', label: '更衣室', glyph: '◔' },

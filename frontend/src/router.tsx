@@ -10,6 +10,7 @@ import { OnboardingHeader } from './ui/auth/OnboardingHeader'
 import { OnboardingStatus } from './ui/auth/OnboardingStatus'
 import { CoachDesk } from './pages/coachDesk'
 import { Squad } from './pages/squad'
+import { Transfers } from './pages/transfers'
 import { Tactics } from './pages/tactics'
 import { Training } from './pages/training'
 import { Room } from './pages/dressingRoom'
@@ -53,6 +54,7 @@ export function Router() {
         {error && <p role="alert">{error}</p>}
         {route.page === 'overview' && <CoachDesk />}
         {route.page === 'squad' && <Squad />}
+        {route.page === 'transfers' && <Transfers />}
         {route.page === 'tactics' && <Tactics />}
         {route.page === 'training' && <Training />}
         {route.page === 'room' && <Room />}
