@@ -42,13 +42,13 @@ val reply = GenerateTextMessage(request).plan()
 | FOOTBALL_AI_WSL_DISTRO | Windows 上默认沿用 FOOTBALL_GRF_WSL_DISTRO |
 | FOOTBALL_AI_PYTHON | Linux 和 WSL 用 python3，原生 Windows 用 python |
 | FOOTBALL_AI_CODEX | 可指定运行环境中的 Codex 可执行文件路径 |
-| FOOTBALL_AI_MODEL | 不指定时由 CLI 选择，忽略用户 config.toml |
+| FOOTBALL_AI_MODEL | 游戏默认 gpt-6-luna，可显式覆盖。忽略开发用的用户 config.toml |
 | FOOTBALL_AI_PARALLELISM | 2 个并发，范围 1 到 8 |
 | FOOTBALL_AI_WAITING | 允许另有 6 个等待，范围 0 到 64，超限直接返回 Busy |
 | FOOTBALL_AI_TIMEOUT_SECONDS | 排队、生成和重试共 60 秒，范围 1 到 300。超时后另需清理进程 |
 | FOOTBALL_AI_RETRIES | 仅对识别出的瞬时故障重试一次，范围 0 到 2 |
 
-[Python 适配器](../../backend/tools/codex_bridge.py)通过标准输入接收请求，在临时目录运行 [Codex exec](https://learn.chatgpt.com/docs/non-interactive-mode)。使用只读沙箱、临时会话，禁用 shell、联网搜索、插件、应用、钩子及子代理。进程日志只返回分类错误。Scala 日志记录模式、状态和耗时，不记录请求正文和回复。CLI 故障分类按诊断文本识别，未知故障归 Failed。每次请求有进程启动成本。
+[Python 适配器](../../backend/tools/codex_bridge.py)通过标准输入接收请求，在临时目录运行 [Codex exec](https://learn.chatgpt.com/docs/non-interactive-mode)。使用只读沙箱、临时会话，禁用 shell、联网搜索、插件、应用、钩子及子代理。进程日志只返回分类错误。游戏请求显式传递 --model，失败时不会自动切换到其他模型。独立运行的开发用 Codex 继续使用自己的配置。Scala 日志记录请求模型、模式、状态和耗时，不记录请求正文和回复。CLI 故障分类按诊断文本识别，未知故障归 Failed。每次请求有进程启动成本。
 
 ## 验证
 

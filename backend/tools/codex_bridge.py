@@ -31,8 +31,9 @@ def run(request, cwd, cancelled):
            "-c", "project_doc_max_bytes=0", "-o", "answer.txt"]
     for feature in ("shell_tool", "apps", "plugins", "hooks", "js_repl", "multi_agent"):
         cmd.extend(["--disable", feature])
-    if request.get("model"):
-        cmd.extend(["--model", request["model"]])
+    if not request.get("model"):
+        return {"error": "InvalidRequest"}
+    cmd.extend(["--model", request["model"]])
     if request.get("schema") is not None:
         (cwd / "schema.json").write_text(json.dumps(request["schema"]), encoding="utf-8")
         cmd.extend(["--output-schema", "schema.json"])

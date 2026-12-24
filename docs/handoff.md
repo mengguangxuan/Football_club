@@ -6,7 +6,7 @@
 
 ## 共享 AI 服务已就绪
 
-[调用示例、配置与事务边界](backend/ai-service.md)。后端 ai 模块提供 GenerateTextMessage 和 GenerateStructuredMessage，未注册通用 HTTP 路由。Windows JVM 经 Ubuntu-24.04 的 Codex CLI 0.179.0 实测中文文本和结构化报价通过。服务首次调用时初始化。下一步可由转会谈判、更衣室或战术翻译接入。业务接入时先实现释放数据库连接后的推理阶段，切勿在现有数据库事务中等待模型。
+[调用示例、配置与事务边界](backend/ai-service.md)。后端 ai 模块提供 GenerateTextMessage 和 GenerateStructuredMessage，未注册通用 HTTP 路由。Windows JVM 经 Ubuntu-24.04 的 Codex CLI 0.179.0 实测中文文本和结构化报价通过。游戏调用默认使用 gpt-6-luna，可用 FOOTBALL_AI_MODEL 覆盖，不改变开发用 Codex 的设置。服务首次调用时初始化。下一步可由转会谈判、更衣室或战术翻译接入。业务接入时先实现释放数据库连接后的推理阶段，切勿在现有数据库事务中等待模型。
 
 ## 当前优先级　投票制 Demo
 

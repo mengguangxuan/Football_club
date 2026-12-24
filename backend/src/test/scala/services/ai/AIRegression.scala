@@ -17,6 +17,11 @@ object AIRegression extends IOApp.Simple:
     AIService.create(config, (_, _) => IO.pure(Right(text))).flatMap(structured.planWith)
 
   private def validation = for
+    _ <- IO {
+      assert(AIConfig.load(Map.empty).model == "gpt-6-luna")
+      assert(AIConfig.load(Map("FOOTBALL_AI_MODEL" -> "  ")).model == "gpt-6-luna")
+      assert(AIConfig.load(Map("FOOTBALL_AI_MODEL" -> "gpt-6.3-astra")).model == "gpt-6.3-astra")
+    }
     valid <- response("""{"action":"offer","fee":12}""")
     _ <- IO(assert(valid.contains(Reply("offer", 12L))))
     _ <- List("not json", "{}", """{"action":"buy","fee":12}""",

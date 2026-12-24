@@ -39,7 +39,7 @@ private[ai] final class AIService private (
     job.map(_.flatMap(decode)).timeoutTo(config.timeout, IO.pure(Left(AIError.Timeout)))
       .handleError(_ => Left(AIError.Failed)).timed.flatMap { (elapsed, result) =>
         val status = result.fold(_.toString, _ => "OK")
-        IO.println(s"AI mode=$kind status=$status elapsedMs=${elapsed.toMillis}").as(result)
+        IO.println(s"AI model=${config.model} mode=$kind status=$status elapsedMs=${elapsed.toMillis}").as(result)
       }
 
 private[ai] object AIService:

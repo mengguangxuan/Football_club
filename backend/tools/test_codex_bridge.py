@@ -20,6 +20,7 @@ class BridgeTest(unittest.TestCase):
 import json, os, sys, time
 from pathlib import Path
 args = sys.argv
+assert args[args.index("--model")+1] == "gpt-6-luna"
 assert "--ephemeral" in args and "read-only" in args
 assert "--ignore-user-config" in args and "shell_tool" in args
 assert "FOOTBALL_DB_PATH" not in os.environ
@@ -41,7 +42,7 @@ Path(args[args.index("-o")+1]).write_text(prompt)
         self.addCleanup(proc.stdout.close)
         self.addCleanup(proc.stdin.close)
         self.addCleanup(lambda: proc.kill() if proc.poll() is None else None)
-        payload = dict(executable=str(self.stub), prompt=text, schema={"type": "object"})
+        payload = dict(model="gpt-6-luna", executable=str(self.stub), prompt=text, schema={"type": "object"})
         proc.stdin.write(json.dumps(payload).encode() + b"\n")
         proc.stdin.flush()
         return proc
