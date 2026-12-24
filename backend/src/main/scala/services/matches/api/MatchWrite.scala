@@ -1,5 +1,7 @@
 package services.matches.api
 
+import services.tactics.api.GetTacticMessage
+import services.tactics.objects.Tactic
 import cats.data.EitherT
 import cats.effect.IO
 import java.sql.Connection

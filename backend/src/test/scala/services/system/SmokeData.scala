@@ -1,5 +1,6 @@
 package services.system
 
+import services.tactics.objects.{Tactic, TacticId, Formation, FormationPoint, FormationSlot, TeamInstructions}
 import services.competition.objects.SeasonId
 import java.time.{Instant, LocalDate}
 import services.matches.objects.*
@@ -34,7 +35,7 @@ private[services] object SmokeData:
     athletes.map(a => SquadMembership(a.id, if homeRoster.contains(a) then home else away, start, None)),
     Vector(CoachAppointment(coach, home, start, None, CoachControl.Player)))
   val slots = positions.zipWithIndex.map { (position, index) =>
-    val point = PitchPoint(5 + index * 8, 20 + (index % 4) * 20)
+    val point = FormationPoint(5 + index * 8, 20 + (index % 4) * 20)
     FormationSlot(s"s$index", position, point)
   }
   val tactic = Tactic(tacticId, 1, Formation(slots), TeamInstructions.default)

@@ -1,7 +1,7 @@
 import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { Lineup } from '@/objects/matches/matchplay/lineup/Lineup'
 import type { Position } from '@/objects/athlete/athlete/Position'
-import type { Tactic } from '@/objects/matches/tactics/Tactic'
+import type { Tactic } from '@/objects/tactics/Tactic'
 export const playerName = (athletes: Athlete[], id: string) =>
   athletes.find((player) => player.id === id)?.profile.name ?? id
 

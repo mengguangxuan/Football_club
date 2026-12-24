@@ -1,8 +1,9 @@
 package services.matches.utils
 
+import services.tactics.objects.Tactic
 import services.career.objects.CareerError
 import services.career.objects.CareerError.*
-import services.matches.objects.{DetailedMatch, ManagerPhase, Match, MatchResult, MatchState, Lineup, LineupStatus, MatchClock, MatchPlan, Tactic}
+import services.matches.objects.{DetailedMatch, ManagerPhase, Match, MatchResult, MatchState, Lineup, LineupStatus, MatchClock, MatchPlan}
 import services.athlete.objects.{Athlete, AthleteId, Position}
 import services.squad.objects.TeamId
 import services.squad.objects.apiTypes.SquadAt

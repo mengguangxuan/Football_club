@@ -1,6 +1,6 @@
 package services.training.objects
 
-import services.matches.objects.TacticId
+import services.tactics.objects.TacticId
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 

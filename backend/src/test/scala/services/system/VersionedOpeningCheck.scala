@@ -1,5 +1,6 @@
 package services.system
 
+import services.tactics.api.GetTeamTacticsMessage
 import cats.effect.{ExitCode, IO, IOApp}
 import cats.syntax.all.*
 import io.circe.parser.decode
@@ -14,7 +15,7 @@ import services.squad.objects.TeamId
 import services.career.objects.{CareerId, ImportedOpening}
 import services.career.objects.apiTypes.WorldWrite
 import services.squad.api.GetRegisteredSquadMessage
-import services.matches.api.{GetNextKickoffMessage, GetTeamFixturesMessage, GetTeamTacticsMessage}
+import services.matches.api.{GetNextKickoffMessage, GetTeamFixturesMessage}
 import services.competition.api.{GetSeasonMessage, GetStandingsMessage}
 import services.timeline.api.ResolveRevisionMessage
 

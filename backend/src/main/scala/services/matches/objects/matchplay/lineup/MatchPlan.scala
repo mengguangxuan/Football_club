@@ -1,5 +1,6 @@
 package services.matches.objects
 
+import services.tactics.objects.Tactic
 import services.squad.objects.{CoachAppointment, TeamId}
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}

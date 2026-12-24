@@ -1,11 +1,11 @@
 package services.system
 
+import services.tactics.api.SaveTacticMessage
 import cats.effect.{IO, IOApp}
 import cats.syntax.all.*
 import services.career.api.CreateVersionedCareerMessage
 import services.career.objects.{CareerError, CareerEvent}
 import services.career.objects.apiTypes.WorldWrite
-import services.matches.api.SaveTacticMessage
 import services.squad.api.{AppointCoachMessage, GetRegisteredCoachMessage, GetRegisteredSquadMessage}
 import services.squad.objects.{Coach, CoachAppointment, CoachControl, CoachId, TeamId}
 import services.timeline.api.{AdvanceWorldMessage, ResolveRevisionMessage}

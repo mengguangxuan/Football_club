@@ -1,5 +1,7 @@
 package services.system
 
+import services.tactics.api.SaveTacticMessage
+import services.tactics.objects.Tactic
 import services.competition.objects.{CompetitionSeason, PointsRule, SeasonId}
 import cats.effect.IO
 import io.circe.{Decoder, Json}
@@ -16,8 +18,6 @@ import services.accounts.tables.AccountTable.AccountTable
 import services.accounts.api.InitializeAccountsMessage
 import services.career.api.CreateWorldMessage
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
-import services.matches.api.SaveTacticMessage
-import services.matches.objects.Tactic
 import services.timeline.api.ResolveRevisionMessage
 import services.timeline.objects.ReadAt
 import services.career.tables.OpeningTable.OpeningTable

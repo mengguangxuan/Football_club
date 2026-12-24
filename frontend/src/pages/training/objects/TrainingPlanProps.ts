@@ -1,7 +1,7 @@
 import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { Match } from '@/objects/matches/matchplay/Match'
 import type { ReadAt } from '@/objects/timeline/ReadAt'
-import type { Tactic } from '@/objects/matches/tactics/Tactic'
+import type { Tactic } from '@/objects/tactics/Tactic'
 import type { FoundationExercise } from '@/objects/training/training/FoundationExercise'
 import type { TacticalExercise } from '@/objects/training/training/TacticalExercise'
 import type { TrainingSession } from '@/objects/training/training/TrainingSession'

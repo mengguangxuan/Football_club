@@ -1,5 +1,6 @@
 package services.matches.utils.grf
 
+import services.tactics.objects.TeamInstructions
 import services.career.objects.CareerError
 import services.matches.objects.*
 import services.matches.utils.grf.GrfRequestBuilder.Prepared

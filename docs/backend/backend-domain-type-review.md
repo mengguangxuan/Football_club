@@ -78,7 +78,7 @@
 ## 5　其余领域与保留理由
 
 - **阵容与任职**　[SquadRules](../../backend/src/main/scala/services/squad/utils/SquadRules.scala#L13) 按起止时间查询成员和任职。保留 `SquadMembership` 与 `CoachAppointment`，不要在 `Athlete` 上再存一个可独立更改的当前球队。边界测试取转会时刻前后和任期终点。
-- **战术**　`FormationSlot` 表达教练安排，`PlayerPosition` 表达实际站位。[TacticRules](../../backend/src/main/scala/services/matches/utils/TacticRules.scala#L14) 检查版本、槽位和坐标。保留有球、无球、转换的拆分。战术方案已保存不代表 GRF 已执行该指令。
+- **战术**　`FormationSlot` 表达教练安排，`PlayerPosition` 表达实际站位。[TacticRules](../../backend/src/main/scala/services/tactics/utils/TacticRules.scala#L26) 检查版本、槽位和坐标。保留有球、无球、转换的拆分。战术方案已保存不代表 GRF 已执行该指令。
 - **账号与目录**　保留目录条目、可选状态、账号资料和凭据的区分。[选队入口](../../backend/src/main/scala/services/accounts/api/ChooseClubMessage.scala#L27)用账号 ID 构造生涯 ID。当前是一种映射约定，未来支持一个账号多份存档时需显式建立关联，无需在本轮改造。
 - **赛果与过程**　保留 `MatchState.Finished(result, detail)` 对摘要比赛的支持。详细比赛同时有正式赛果和过程比分，建议回归测试断言二者一致。赛果统计应以正式赛果为准。
 

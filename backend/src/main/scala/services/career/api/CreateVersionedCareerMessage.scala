@@ -1,5 +1,6 @@
 package services.career.api
 
+import services.tactics.api.PrepareTacticsMessage
 import cats.data.EitherT
 import cats.effect.IO
 import io.circe.syntax.*
@@ -9,7 +10,7 @@ import services.career.objects.{Career, CareerError, CareerEvent, CareerSetup, I
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.career.tables.CareerTable.CareerTable
 import services.squad.api.RegisterSquadMessage
-import services.matches.api.{PrepareFixturesMessage, PrepareTacticsMessage}
+import services.matches.api.PrepareFixturesMessage
 import services.career.utils.OpeningRules
 import services.competition.api.RegisterSeasonMessage
 import services.squad.api.GetRegisteredSquadMessage

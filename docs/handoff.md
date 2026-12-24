@@ -1,14 +1,14 @@
 # 足球俱乐部执教游戏交接
 
-更新于 2026-12-23。项目在 `D:/2026autumn/software_making/football`。先读 [AGENTS.md](../AGENTS.md)。下方“项目概况”起保留早期前端重构和业务入口清单，当前工作以本节为准。
+更新于 2026-12-24。项目在 `D:/2026autumn/software_making/football`。先读 [AGENTS.md](../AGENTS.md)。下方“项目概况”起保留早期前端重构和业务入口清单，当前工作以本节为准。
 
 [文档目录](README.md) · [课程版战术方案与验收](tactics/tactics-v1.md)
 
-## 当前进展　Scala 战术类型与既有 API
+## 当前进展　独立战术服务
 
-引擎 `d7f42c3`、经理协议 14。沿用比赛服务现有的保存、查询和临场调整消息。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。
+引擎 `d7f42c3`、经理协议 14。[tactics](../backend/src/main/scala/services/tactics) 负责默认阵型、规则类型、校验和版本存储。三个公开消息改由 [TacticRoutes](../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala) 注册，路径和数据格式不变。比赛和训练用 GetTacticMessage 读取指定版本，比赛服务保留报名、临场确认和 GRF 执行。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。
 
-[课程版战术类型](tactics/tactics-v1-types.md)已独立实现，入口为 [TacticalDirectives](../backend/src/main/scala/services/matches/objects/tactics/directives/TacticalDirectives.scala)。本轮只定义领域类型及编解码。现有 Tactic、API、存档与 GRF 协议均未接入这些新类型。
+[课程版战术类型](tactics/tactics-v1-types.md)已独立实现，入口为 [TacticalDirectives](../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala)。现有 Tactic、API、存档与 GRF 协议均未接入这些新类型。
 
 ## 上一阶段　全队动态站位与防守回收
 
@@ -68,7 +68,7 @@
 ### 服务和时间轴
 
 - `accounts` 管账号、会话和选队，`career` 管开局和生涯创建，`timeline` 管版本与事件，`competition` 管赛季和积分。
-- `athlete` 管球员身份、22 项能力和身体状态，`squad` 管球队、教练任职及球员归属，`matches` 管比赛与战术，`training` 管训练，`dressingroom` 管谈话、关系和行动规则。
+- `athlete` 管球员身份、22 项能力和身体状态，`squad` 管球队、教练任职及球员归属，`tactics` 管战术版本，`matches` 管比赛和战术生效记录，`training` 管训练，`dressingroom` 管谈话、关系和行动规则。
 - 各服务保存自己负责的事实和历史。跨服务调用所属服务的 API 消息及 `plan(connection)`，同一业务共用连接和事务。课程允许公开 Table，项目约定更严格，Table 只在所属服务内部复用。不要恢复聚合全世界的 `CareerState` 或 `GetWorld`。
 - 前端用 `ReadAt` 固定读取坐标，写入携带 `expectedRevision` 和 `operationId`，以回执版本刷新。结果不明时重试原请求，冲突时重新读取。世界日历与比赛内部时钟分开。[写入处理](../frontend/src/layouts/useWorldWrite.ts) · [日历推进](../frontend/src/layouts/advanceCalendar.ts)
 
@@ -106,7 +106,8 @@
 | --- | --- |
 | career | `CreateWorldApi` |
 | competition | `AddSeasonApi`、`GetSeasonApi` |
-| matches | `GetMatchPlayersApi`、`GetTacticApi`、`ScheduleMatchApi` |
+| matches | `GetMatchPlayersApi`、`ScheduleMatchApi` |
+| tactics | `GetTacticApi` |
 | squad | `AppointCoachApi`、`TransferAthleteApi` |
 | timeline | `GetRevisionPageApi` |
 

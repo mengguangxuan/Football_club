@@ -1,5 +1,5 @@
 import type { DetailedMatch } from '@/objects/matches/matchplay/DetailedMatch'
-import { GetTeamTacticsApi } from '@/apis/matches/GetTeamTacticsApi'
+import { GetTeamTacticsApi } from '@/apis/tactics/GetTeamTacticsApi'
 import type { MatchSelection } from '@/objects/matches/matchplay/lineup/MatchSelection'
 import { useState } from 'react'
 import { read, useCareer } from '@/layouts/career'

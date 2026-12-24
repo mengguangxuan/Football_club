@@ -16,7 +16,7 @@
 
 ## 1. 战术目录从 19 个对象收敛到 5 个
 
-沿用 [matches/objects/tactics](../../backend/src/main/scala/services/matches/objects/tactics)。以下为目标结构，每个类型独立成文件，伴生对象负责 Circe 编解码。保留当前 Tactic.version 的整数语义、Formation.slots 的有序性及字符串槽 ID。
+2026-12-24 战术已迁入 [tactics/objects](../../backend/src/main/scala/services/tactics/objects)。以下为目标结构，每个类型独立成文件，伴生对象负责 Circe 编解码。保留当前 Tactic.version 的整数语义、Formation.slots 的有序性及字符串槽 ID。
 
 ```scala
 final case class TacticId(value: String)
@@ -30,7 +30,7 @@ final case class Tactic(
 
 final case class Formation(slots: Vector[FormationSlot])
 
-final case class FormationSlot(id: String, position: Position, point: PitchPoint)
+final case class FormationSlot(id: String, position: Position, point: FormationPoint)
 
 final case class TeamInstructions(defenseWidth: Double, offenseDepth: Double)
 
@@ -39,27 +39,27 @@ object TeamInstructions:
   // 同一伴生对象中提供 Encoder、Decoder。
 ```
 
-- `point` 是球队视角下的基准阵型坐标。沿用 `PitchPoint` 的 0–100 表示。移除 `outOfPossession`，将 `inPossession` 改名为 `point`。GRF 依据局势调整实际站位，坐标回放另存。沿用 `Position`，把 [role](https://github.com/mengguangxuan/Football_club/blob/8dec9ba601409995b51439818ec28bf79d8b6686/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L144) 移至经理协议内部。十种原生角色只在适配处映射，左右边位沿用 y < 50 为左的约定，测试 y = 50、客队和换边。
+- `point` 是球队视角下的基准阵型坐标。拆分后使用 `FormationPoint`，沿用 0–100 表示。移除 `outOfPossession`，将 `inPossession` 改名为 `point`。GRF 依据局势调整实际站位，坐标回放另存。沿用 `Position`，把 [role](https://github.com/mengguangxuan/Football_club/blob/8dec9ba601409995b51439818ec28bf79d8b6686/backend/src/main/scala/services/matches/utils/GrfMatchEngine.scala#L144) 移至经理协议内部。十种原生角色只在适配处映射，左右边位沿用 y < 50 为左的约定，测试 y = 50、客队和换边。
 - `TeamInstructions` 保存教练输入值。两项均为有限数，范围含 0 和 1。0.70、0.34 来自当前构建的用户默认值。0.5 代表修正量为零。Scala 不保存 AI 实时系数，不把输入换算成米、百分比或防线高度。默认值只由后端创建新方案时显式使用。外部提交缺项、未知键、非数字或越界均拒绝，禁止静默夹取或吞掉旧字段。
 - 移除 `Tactic.positions`、`TeamInstructions.adaptToScore` 和旧字符串兼容解码。删除 `TeamWidth`、`Mentality`、`DefensiveBlock`、`PressingTrigger`、`PassingStyle`、`ProgressionFocus`、`OnLoss`、`OnRegain`、`InPossessionRole`、`OutOfPossessionRole`、`PositionInstruction`、`PossessionInstructions`、`DefensiveInstructions`、`TransitionInstructions`。保留战术训练项目及其战术版本和槽位引用。旧枚举与原生参数的差异见[逐项审计](grf-tactics-audit.md#三19-个-scala-类型的处置)。
-- [TacticRules](../../backend/src/main/scala/services/matches/utils/TacticRules.scala) 改为只校验战术、上版和必要的归属信息。阵型有 11 个非空且唯一的槽 ID，恰好一个门将槽。固定 11 槽与实际在场人数分开。首版建议同一战术 ID 的后续版本保持槽 ID 及顺序稳定，允许修改角色和坐标。换用另一战术时按其槽 ID 提交完整阵容，赛中按原生槽序校验红牌锁槽，不能靠重排绕过罚下。每次确认必须仍有一名在场门将。
+- [TacticRules](../../backend/src/main/scala/services/tactics/utils/TacticRules.scala) 改为只校验战术、上版和必要的归属信息。阵型有 11 个非空且唯一的槽 ID，恰好一个门将槽。固定 11 槽与实际在场人数分开。首版建议同一战术 ID 的后续版本保持槽 ID 及顺序稳定，允许修改角色和坐标。换用另一战术时按其槽 ID 提交完整阵容，赛中按原生槽序校验红牌锁槽，不能靠重排绕过罚下。每次确认必须仍有一名在场门将。
 
 **类型职责。** `Tactic` 表达可复用方案，`Lineup` 表达本次人员分配，`MatchSelection` 指定战术 ID、版本和名单，`MatchPlan` 记录球队、教练、本场方案与真实生效时刻。草稿复用选择值并关联球队，不提前填正式生效时间。无需复制球员能力、原生 Player 或另一套阵型类型。
 
 ## 2. 保存、开局与跨服务访问
 
-现有 [SaveTacticMessage](../../backend/src/main/scala/services/matches/api/SaveTacticMessage.scala) 使用 WorldFrameTable.write，[PrepareTacticsMessage](../../backend/src/main/scala/services/matches/api/PrepareTacticsMessage.scala) 接收并返回 CareerState。两处都要替换。新路径以 [TransferRegisteredAthleteMessage](https://github.com/mengguangxuan/Football_club/blob/958debb5e3c5ca7d2181d8ff853ce4941a1df784/backend/src/main/scala/services/squad/api/TransferRegisteredAthleteMessage.scala) 已验证的事务和幂等流程为参照。下表为目标输入，新增消息在实施时落地。
+[SaveTacticMessage](../../backend/src/main/scala/services/tactics/api/SaveTacticMessage.scala) 通过时间轴追加版本。[PrepareTacticsMessage](../../backend/src/main/scala/services/tactics/api/PrepareTacticsMessage.scala) 仅供初始化调用。其他服务通过公开消息和同一事务连接访问战术。
 
-| matches 消息 | 输入和作用 |
+| tactics 消息 | 输入和作用 |
 |---|---|
 | SaveTacticMessage | WorldWrite、可信 actor、teamId、完整 Tactic。校验存档归属、执教权限和下一版本，成功返回 WorldUpdate |
-| PrepareTacticsMessage | 已分配的 WriteStep、各球队的初始战术。逐项复用本域规则，返回写入的球队及战术引用，由开局发起方统一提交 |
+| PrepareTacticsMessage | 已分配的 WriteStep、各球队 ID。逐项复用本域规则，返回默认战术 ID，由开局发起方统一提交 |
 | GetTacticMessage | ReadAt、teamId、tacticId、version。按固定读版本取确切方案，用于报名、调整、训练和历史查询 |
 | GetTeamTacticsMessage | 工作台需要列举方案时提供。按 ReadAt 返回本队每套战术最后可见的版本。历史查询禁止用它替换指定版本 |
 
 1. 路由将令牌换成可信身份。保存先调用 GetCareerMessage 校验存档，再调用 BeginOperationMessage。为 [TimelineCommand](../../backend/src/main/scala/services/timeline/objects/TimelineCommand.scala) 加入保存命令，去重内容包含球队、战术 ID、版本和完整方案。相同操作重试返回原回执，不再次校验下一版或调用引擎。相同 ID 携带不同内容须拒绝。
 2. 对待执行命令，在 op.base 通过 squad API 核验有效任职和玩家控制权。可复用 [GetRegisteredSquadMessage](../../backend/src/main/scala/services/squad/api/GetRegisteredSquadMessage.scala) 的任职结果。若无法证明操作者与任职的关系，补充所属服务的授权查询。禁止仅凭客户端 teamId 或“球队有教练”授予权限。
-3. matches 私有 TacticTable 使用 `(world_id, tactic_id, version)` 唯一键，保存 team_id、创建 revision、创建教练及类型化战术内容。建议战术归队，创建者留作历史，同 ID 不跨队。首版为 1，以后严格加一。检查归属后 ReserveRevision，追加战术、TacticSaved 事件，再 FinishOperation。版本读取限制创建 revision 不晚于 ReadAt。查询列表先筛可见记录再取最大版本。重复和并发写由版本检查、事务及唯一约束共同防护。
+3. tactics 私有 TacticTable 使用 `(world_id, tactic_id, version)` 唯一键，保存 team_id、创建 revision、创建教练及类型化战术内容。建议战术归队，创建者留作历史，同 ID 不跨队。首版为 1，以后严格加一。检查归属后 ReserveRevision，追加战术、TacticSaved 事件，再 FinishOperation。版本读取限制创建 revision 不晚于 ReadAt。查询列表先筛可见记录再取最大版本。重复和并发写由版本检查、事务及唯一约束共同防护。
 4. 开局由 [CreateVersionedCareerMessage](../../backend/src/main/scala/services/career/api/CreateVersionedCareerMessage.scala) 在球队建立后调用 PrepareTacticsMessage。用同一个版本 0 的 WriteStep，内部消息不另开事务、不另发回执。默认阵型与参数由后端给出，每队有稳定且互不冲突的初始 ID。旧 StartImportedCareerMessage 接收的前端战术不能直接作为新库默认配置。
 5. 训练按所选版本调用 GetTacticMessage 核对槽 ID，保存训练时的引用。比赛服务保存本场冻结方案和版本。timeline 记录提交顺序，比赛内部用原生毫秒和事件顺序。所有跨服务操作通过公开消息的 plan(connection)，不传 CareerState、CareerChange 或全局补丁，不读其他服务表。
 
@@ -81,7 +81,7 @@ object TeamInstructions:
 
 ### 3.2 临场
 
-[ChangeMatchPlanMessage](../../backend/src/main/scala/services/matches/api/ChangeMatchPlanMessage.scala) 从 matches 读取固定版本的比赛和目标战术。赛前修正、赛中草稿、窗口确认分开处理。保存新战术不会自动调整正在进行的比赛。赛中重交当前生效方案撤销草稿，草稿可追加生涯版本，不能推动引擎或改写续跑快照。
+[ChangeMatchPlanMessage](../../backend/src/main/scala/services/matches/api/ChangeMatchPlanMessage.scala) 从 matches 读取比赛，向 tactics 查询固定版本的目标战术。赛前修正、赛中草稿、窗口确认分开处理。保存新战术不会自动调整正在进行的比赛。赛中重交当前生效方案撤销草稿，草稿可追加生涯版本，不能推动引擎或改写续跑快照。
 
 确认时比较目标方案与该队最后生效方案。示例只改防守宽度，保持原有 11 名首发顺序。
 

@@ -1,5 +1,6 @@
 package services.matches.utils.grf
 
+import services.tactics.objects.FormationSlot
 import services.athlete.objects.{AthleteId, Position}
 import services.career.objects.CareerId
 import services.matches.objects.*

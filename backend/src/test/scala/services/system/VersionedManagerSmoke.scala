@@ -1,5 +1,6 @@
 package services.system
 
+import services.tactics.objects.TacticId
 import cats.effect.{IO, IOApp}
 import services.athlete.api.GetAthletesMessage
 import services.athlete.objects.AthleteId

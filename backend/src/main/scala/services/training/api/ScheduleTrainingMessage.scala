@@ -1,5 +1,6 @@
 package services.training.api
 
+import services.tactics.api.GetTacticMessage
 import cats.effect.IO
 import cats.syntax.all.*
 import io.circe.{Decoder, Encoder}
@@ -17,7 +18,6 @@ import services.timeline.api.TimelineWrite
 import services.timeline.objects.{TimelineCommand, WriteStep}
 import services.squad.api.GetRegisteredSquadMessage
 import services.training.tables.TrainingTable.TrainingTable
-import services.matches.api.GetTacticMessage
 
 final case class ScheduleTrainingMessage(
   write: WorldWrite, actor: String,

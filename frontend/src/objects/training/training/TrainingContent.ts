@@ -1,5 +1,5 @@
 import type { FoundationExercise } from '@/objects/training/training/FoundationExercise'
-import type { TacticId } from '@/objects/matches/tactics/TacticId'
+import type { TacticId } from '@/objects/tactics/TacticId'
 import type { TacticalExercise } from '@/objects/training/training/TacticalExercise'
 
 export type TrainingContent =

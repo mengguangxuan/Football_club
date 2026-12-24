@@ -1,5 +1,6 @@
 package services.matches
 
+import services.tactics.objects.{Formation, FormationPoint, TeamInstructions}
 import io.circe.parser.{decode, parse}
 import io.circe.syntax.*
 import scala.util.Try
@@ -16,7 +17,7 @@ object GrfWireTest:
     def shape(back: Double, front: Double) =
       val slots = tactic.formation.slots.zipWithIndex.map { (slot, i) =>
         val x = if i == 0 then 3.0 else if i == 1 then back else front
-        slot.copy(point = PitchPoint(x, slot.point.y))
+        slot.copy(point = FormationPoint(x, slot.point.y))
       }
       val plan = plans.head.copy(tactic = tactic.copy(formation = Formation(slots)))
       val result = GrfRequestBuilder.formation(plan)

@@ -1,6 +1,6 @@
 # 课程版战术类型与组合规则
 
-[返回第一版方案与验收](tactics-v1.md) · [Scala 3 源码](../../backend/src/main/scala/services/matches/objects/tactics) · [类型测试](../../backend/src/test/scala/services/matches/tactics)。已实现独立领域类型、构造校验和编解码，尚未接入 API、存档或比赛执行。以下按阅读顺序展示签名。
+[返回第一版方案与验收](tactics-v1.md) · [Scala 3 源码](../../backend/src/main/scala/services/tactics/objects) · [类型测试](../../backend/src/test/scala/services/tactics)。已实现独立领域类型、构造校验和编解码，尚未接入 API、存档或比赛执行。以下按阅读顺序展示签名。
 
 ## 先分清四个问题
 
@@ -45,7 +45,7 @@ final case class DefenceWhen(
   phase: Option[DefencePhase] = None, self: OffBallFilter = OffBallFilter())
 ```
 
-- 同一集合内任选其一，集合去重且非空。不同字段同时满足，能力表中的每项下限都要由**同一名持球人**满足。[能力下限](../../backend/src/main/scala/services/matches/objects/tactics/conditions/CarrierFilter.scala) 编码为属性与门槛的二元组数组，解码先检查重复再构造映射。不同条件间的“或”用多条完整规则表达，无递归逻辑节点。
+- 同一集合内任选其一，集合去重且非空。不同字段同时满足，能力表中的每项下限都要由**同一名持球人**满足。[能力下限](../../backend/src/main/scala/services/tactics/objects/conditions/CarrierFilter.scala) 编码为属性与门槛的二元组数组，解码先检查重复再构造映射。不同条件间的“或”用多条完整规则表达，无递归逻辑节点。
 - `None` 只表示教练未限制该项。过滤器本身始终有值，`OffBallFilter()` 表示无附加筛选。`carrier = None` 允许本队传球在途时接应，`Some(CarrierFilter(Everyone))` 要求确认一名本队持球人。事实未知时，有关要求不通过。
 - `FormationPositionId` 在当前战术内解析，跨方案须带球队、战术 ID 和版本。`Positions` 读取当前分配的阵型位置类别。球员个人擅长的位置只影响能力评估。
 - `Attribute` 按 [AthleteAttributes](../../backend/src/main/scala/services/athlete/objects/athlete/AthleteAttributes.scala) 的 22 项能力封闭定义。门槛 `Rating` 使用同一量纲 0.01–1，比较本场冻结值。`within` 为本人到球的地面距离上限，用非负有限米数，包含端点。
@@ -91,7 +91,7 @@ final case class RunLimit(group: Target, kind: RunKind, maximum: PlayerCount)
 
 | 时机 | 检查 |
 | --- | --- |
-| 构造与解码（已实现） | [TacticalDirectives.from](../../backend/src/main/scala/services/matches/objects/tactics/directives/TacticalDirectives.scala) 接受规则和跑动上限。相同规则去重，同目标、指令、比分的倾向冲突时拒绝，同组同类上限取最小值。解码拒绝未知字段、空选人集合和越界值 |
+| 构造与解码（已实现） | [TacticalDirectives.from](../../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala) 接受规则和跑动上限。相同规则去重，同目标、指令、比分的倾向冲突时拒绝，同组同类上限取最小值。解码拒绝未知字段、空选人集合和越界值 |
 | 确认阵容（待接入） | 按本场报名解析身份，空位没有执行者。换人后重新匹配位置指令，单独指定原球员的指令不转移 |
 | 同帧决策（待实现） | 同一球员同一动作只调整一次。按个人、阵型位置、位置类别、全队依次优先。同级先用有附加条件且命中的规则，再用无条件规则。仍有冲突时取较低倾向。不同动作由引擎比较可行性与得分 |
 | 联合分配（待实现） | 每人同时最多一项进攻跑动。每个上限都要满足，交叠组各自按不同球员计数。同组同类多条上限取最小值。人数约束始终优先于倾向 |

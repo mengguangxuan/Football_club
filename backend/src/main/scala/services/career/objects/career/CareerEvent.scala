@@ -1,8 +1,9 @@
 package services.career.objects
 
+import services.tactics.objects.TacticId
 import services.competition.objects.SeasonId
 import services.dressingroom.objects.AthleteAction
-import services.matches.objects.{MatchId, TacticId}
+import services.matches.objects.MatchId
 import services.athlete.objects.AthleteId
 import services.squad.objects.{CoachId, TeamId}
 import services.training.objects.TrainingId

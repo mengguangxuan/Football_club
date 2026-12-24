@@ -9,7 +9,7 @@
 | 环节 | 已有能力 | 第一版计划 |
 | --- | --- | --- |
 | 阵型 | [站位编辑器](../../frontend/src/pages/tactics/components/SlotEditor.tsx)选择阵型位置，输入 X、Y 坐标 | 直接拖动摆阵，保留坐标微调，允许单独修改位置类别 |
-| 球队参数 | [比赛服务](../backend/scala-backend.md#战术数据)已支持 16 项 GRF 参数，前端可编辑两项 | 保留现有参数作为基线，叠加条件指令和跑动人数上限 |
+| 球队参数 | [战术服务](../backend/scala-backend.md#战术数据)已支持 16 项 GRF 参数，前端可编辑两项 | 保留现有参数作为基线，叠加条件指令和跑动人数上限 |
 | 指令类型 | [Scala 领域类型](tactics-v1-types.md)已独立实现，可校验和编解码 | 接入版本化战术和比赛执行 |
 | 指令输入 | 已有版本化战术和临场调整入口 | Codex 把自然语言转换为结构化提案，玩家预览，Scala 校验并保存 |
 | 执行与复盘 | GRF 有动态站位，回放有球和球员坐标 | 引擎解释规则，展示命中条件、候选动作和未获批准的原因 |
@@ -19,13 +19,13 @@
 ## 在战术板上摆阵
 
 1. 玩家直接拖动标记。按[球场白线以内的绘制区域](../../frontend/src/ui/pitch/Pitch.tsx)换算坐标，纵向 X 和横向 Y 均为 0–100。拖动预览与数值输入共用同一份草稿，松手后仍可调整，保存时才提交新版本。摆阵无需调用 Codex。
-2. 每个标记都要能找到对应的[阵型位置](../../backend/src/main/scala/services/matches/objects/tactics/FormationSlot.scala)。[现有带名单的标记](../../frontend/src/ui/pitch/formationMarkers.ts)使用球员 ID，编辑时需另带阵型位置 ID。拖动只改该位置的基准点，保留 ID、顺序、球员分配、位置类别和绑定指令。将球员拖过另一个标记不会换人。
+2. 每个标记都要能找到对应的[阵型位置](../../backend/src/main/scala/services/tactics/objects/FormationSlot.scala)。[现有带名单的标记](../../frontend/src/ui/pitch/formationMarkers.ts)使用球员 ID，编辑时需另带阵型位置 ID。拖动只改该位置的基准点，保留 ID、顺序、球员分配、位置类别和绑定指令。将球员拖过另一个标记不会换人。
 3. 玩家可以另选[位置类别](../../backend/src/main/scala/services/athlete/objects/athlete/Position.scala)。将中前卫推到锋线后，若仍标为中前卫，就继续匹配中前卫指令。改为中锋才改变按类别选择的范围。改动前后都要展示受影响的指令。
-4. [保存校验](../../backend/src/main/scala/services/matches/utils/TacticRules.scala)要求 11 个有序阵型位置、唯一 ID、一名门将和合法坐标。同一战术跨版本保持 ID 与顺序。[比赛阵容](../../backend/src/main/scala/services/matches/utils/LineupRules.scala)另行检查实际出场者。罚下一人时允许对应位置空缺。
+4. [保存校验](../../backend/src/main/scala/services/tactics/utils/TacticRules.scala)要求 11 个有序阵型位置、唯一 ID、一名门将和合法坐标。同一战术跨版本保持 ID 与顺序。[比赛阵容](../../backend/src/main/scala/services/matches/utils/LineupRules.scala)另行检查实际出场者。罚下一人时允许对应位置空缺。
 
 例如玩家摆 5-0-5，可以放一名门将、两名边后卫、三名中后卫、两名边锋和三名中锋。三个中锋各有独立的阵型位置 ID。若只给正中那个位置下达回撤指令，接替他的人继续执行，两侧中锋不受影响。阵型名称、每条线人数和左右对称性不参与合法性判断。
 
-**拖动也可能改变引擎行为。** [当前 GRF 适配器](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L43)按基准点 Y 区分边后卫和边锋的左右角色，Y 小于 50 取左，否则取右。外场球员的参考纵深还取决于全队外场基准点的 X 范围。预览需提示派生角色变化，验收时分别看基准点、目标点和实际坐标。
+**拖动也可能改变引擎行为。** [当前 GRF 适配器](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L44)按基准点 Y 区分边后卫和边锋的左右角色，Y 小于 50 取左，否则取右。外场球员的参考纵深还取决于全队外场基准点的 X 范围。预览需提示派生角色变化，验收时分别看基准点、目标点和实际坐标。
 
 ## 从教练意图到类型
 
@@ -68,8 +68,8 @@ val near = Rule(strikers, Instruction.Defend(DefenceAction.Press,
 ## 从保存到比赛
 
 1. 战术板和 Codex 共用当前战术草稿。Codex 只提出修改，保留未涉及的字段。球员重名、要求超出表达范围时提示教练。比赛逐帧决策不调用 Codex。
-2. Scala 的 `matches` 服务区分外部提案、领域对象和引擎协议。校验范围、引用、冲突和版本，保存新版本。临场应用时由比赛记录实际生效时刻。现有战术的指令与约束集合初始为空。
-3. 开场与临场都传递规则。[增量判断](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L67)要覆盖仅改偏好或人数上限的情形。旧协议无法执行时明确报错。
+2. Scala 的 `tactics` 服务区分外部提案和领域对象，校验范围、引用、冲突和版本，保存新版本。`matches` 服务读取所选版本，转换为引擎协议并记录实际生效时刻。现有战术的指令与约束集合初始为空。
+3. 开场与临场都传递规则。[增量判断](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L69)要覆盖仅改偏好或人数上限的情形。旧协议无法执行时明确报错。
 4. GRF 从同一帧生成候选动作，合并同人同动作的偏好，再统一检查在执行和新申请的跑动。先保留仍合法的任务，再按候选评分分配余量，同分按阵型位置顺序。新上限收紧时也要重新检查已有任务，超额者退出。
 5. 套上获准后记住执行者与启动侧。转移球不会把任务转交另一名边后卫。接球、跑动结束、丢球、离场或任务被撤销时释放名额。换人继承位置指令，接替者需重新申请跑动。续跑快照须保留未结束的任务，避免重复启动。
 

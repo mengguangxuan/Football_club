@@ -1,5 +1,5 @@
 import type { Lineup } from '@/objects/matches/matchplay/lineup/Lineup'
-import type { Tactic } from '@/objects/matches/tactics/Tactic'
+import type { Tactic } from '@/objects/tactics/Tactic'
 
 export function assignSlot(lineup: Lineup, tactic: Tactic, slotId: string, athleteId: string): Lineup {
   const occupying = lineup.starters.find((entry) => entry.slotId === slotId)?.athleteId

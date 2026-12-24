@@ -3,7 +3,7 @@ import type { AthleteId } from '@/objects/athlete/athlete/AthleteId'
 import type { CoachId } from '@/objects/squad/coach/CoachId'
 import type { MatchId } from '@/objects/matches/matchplay/MatchId'
 import type { SeasonId } from '@/objects/competition/SeasonId'
-import type { TacticId } from '@/objects/matches/tactics/TacticId'
+import type { TacticId } from '@/objects/tactics/TacticId'
 import type { TeamId } from '@/objects/squad/team/TeamId'
 import type { TrainingId } from '@/objects/training/training/TrainingId'
 

@@ -9,9 +9,6 @@ import services.system.api.APIRoute
 
 object MatchRoutes:
   val apiMessages: Vector[APIRoute] = Vector(
-    atRevision(APIRoute[GetTeamTacticsMessage, Vector[Tactic]]),
-    atRevision(APIRoute[GetTacticMessage, Tactic]),
-    APIRoute[SaveTacticMessage, WorldUpdate],
     APIRoute[ScheduleMatchMessage, WorldUpdate],
     APIRoute[StartMatchMessage, WorldUpdate],
     APIRoute[ChangeMatchPlanMessage, WorldUpdate],

@@ -1,10 +1,11 @@
 package services.matches.utils.grf.protocol
 
+import services.tactics.objects.TeamInstructions
 import io.circe.Encoder
 import io.circe.generic.semiauto.deriveEncoder
 import services.athlete.objects.{AthleteAttributes, AthleteId}
 import services.career.objects.CareerId
-import services.matches.objects.{MatchId, TeamInstructions}
+import services.matches.objects.MatchId
 import services.squad.objects.TeamId
 
 private[matches] final case class GrfRequest(

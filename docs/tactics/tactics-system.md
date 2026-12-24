@@ -52,7 +52,7 @@
 
 ### 16 个输入如何使用
 
-以下按功能合并列出。[TeamInstructions](../../backend/src/main/scala/services/matches/objects/tactics/TeamInstructions.scala) 中前七组各有 `offense` 和 `defense` 两个字段，最后一组为两个盘带字段。所有值在 0 到 1 之间，均为偏好或调整量。
+以下按功能合并列出。[TeamInstructions](../../backend/src/main/scala/services/tactics/objects/TeamInstructions.scala) 中前七组各有 `offense` 和 `defense` 两个字段，最后一组为两个盘带字段。所有值在 0 到 1 之间，均为偏好或调整量。
 
 | 字段后缀或字段名 | 值增大时的倾向 | 不能直接表达 |
 | --- | --- | --- |
@@ -97,4 +97,4 @@
 1. **先检验表达能力。** 为上表各场景写出教练选择、所需事实、可执行动作及失败处理。区分缺少输入、缺少感知和缺少执行算法。先验证不同场景能否组合，再确定 Scala 类型和 API。
 2. **校准现有基线。** 固定阵容和种子，分别测量实际宽度、各线高度、接应距离和传球方向。按球权和区域分组，覆盖不同阵型、强弱队和人数变化，检查默认行为是否保持。
 3. **跨场景验证执行。** 同时选取进攻、防守、转换和定位球任务，检查参与者、时机、交接、取消、资源冲突和反例。比较成功与失败回合，避免仅按进球数验收。
-4. **保留执行证据。** 复用比赛服务的版本和事务边界。通过 `SaveTacticMessage` 保存，`ChangeMatchPlanMessage` 选择，`AdvanceMatchMessage` 确认窗口。任务随快照恢复，核对连续运行与读档续跑。坐标可推导的事实按需计算，指令意图、取消原因等由引擎记录。战术板示意与正式比赛记录分开。
+4. **保留执行证据。** 战术服务通过 `SaveTacticMessage` 保存版本，比赛服务通过 `ChangeMatchPlanMessage` 选择，`AdvanceMatchMessage` 确认窗口。任务随快照恢复，核对连续运行与读档续跑。坐标可推导的事实按需计算，指令意图、取消原因等由引擎记录。战术板示意与正式比赛记录分开。

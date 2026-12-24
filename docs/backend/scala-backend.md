@@ -31,7 +31,8 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 | `timeline` | 版本、日历、操作回执、事件分页和球员主动行动查询 |
 | `competition` | 赛季和积分榜 |
 | `athlete` | 球员、能力、可用状态及体能变化 |
-| `matches` | 比赛排期、战术版本、本场名单和换人、比赛推进、赛果和回放 |
+| `tactics` | 默认阵型、球队战术、校验、版本查询与保存 |
+| `matches` | 比赛排期、本场名单和换人、战术应用、比赛推进、赛果和回放 |
 | `training` | 安排训练、训练参与和到期结算 |
 | `dressingroom` | 谈话、队内关系、出场反馈和球员主动行动 |
 | `squad` | 球队、教练、时点阵容和归属，以及转会与任命 |
@@ -136,6 +137,8 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 ## 战术数据
 
+[tactics](../../backend/src/main/scala/services/tactics) 独立注册[战术路由](../../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala)，通过 [InitializeTacticsMessage](../../backend/src/main/scala/services/tactics/api/InitializeTacticsMessage.scala) 维护原有 `tactic_versions` 表。沿用同一 Scala 进程、数据库连接和时间轴事务。比赛和训练调用 [GetTacticMessage](../../backend/src/main/scala/services/tactics/api/GetTacticMessage.scala) 读取指定版本。战术服务的 `FormationPoint` 表示阵型基准点，比赛服务的 `PitchPoint` 表示场上坐标。两者仍以 x 和 y 传输。
+
 战术由 id、version、formation 和 instructions 组成。阵型固定 11 个有序槽位。槽位示例为 `{"id":"RB","position":"FullBack","point":{"x":38,"y":86}}`，同一套战术后续版本保持槽 ID 和顺序。坐标范围 0–100。16 个 GRF 指令均为 0–1 的数值，包含两端。默认值如下。
 
 ```json
@@ -159,7 +162,7 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 旧双坐标、位置职责和指令枚举不能直接加载。请用独立库新开局，原库留给原版本读取。
 
-开局使用 [PrepareTacticsMessage](../../backend/src/main/scala/services/matches/api/PrepareTacticsMessage.scala) 在版本 0 为每队创建默认阵型。[SaveTacticMessage](../../backend/src/main/scala/services/matches/api/SaveTacticMessage.scala) 校验生涯所有者及球队当前玩家任职，通过时间轴提交。保存战术传入 `write`、`teamId`、`tactic`。查询指定版本时在球队查询参数外提供 `tacticId` 和 `version`。详见[战术方案](../tactics/grf-tactics-implementation-plan.md)。
+开局使用 [PrepareTacticsMessage](../../backend/src/main/scala/services/tactics/api/PrepareTacticsMessage.scala) 在生涯版本 0 为每队创建第 1 版默认战术。[SaveTacticMessage](../../backend/src/main/scala/services/tactics/api/SaveTacticMessage.scala) 校验生涯所有者及球队当前玩家任职，通过时间轴提交。保存战术传入 `write`、`teamId`、`tactic`。查询指定版本时在球队查询参数外提供 `tacticId` 和 `version`。详见[战术方案](../tactics/grf-tactics-implementation-plan.md)。
 
 ## 导入真实英超开局
 

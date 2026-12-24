@@ -17,6 +17,7 @@ import services.squad.api.InitializeRecruitmentMessage
 import services.career.routes.CareerRoutes
 import services.dressingroom.routes.DressingRoomRoutes
 import services.matches.routes.MatchRoutes
+import services.tactics.routes.TacticRoutes
 import services.squad.routes.SquadRoutes
 import services.system.api.APIRoute
 import services.training.routes.TrainingRoutes
@@ -40,7 +41,8 @@ object Main extends IOApp:
 
   private[system] val careerMessages: Vector[APIRoute] =
     CareerRoutes.apiMessages ++ TimelineRoutes.apiMessages ++ CompetitionRoutes.apiMessages ++
-      AthleteRoutes.apiMessages ++ SquadRoutes.apiMessages ++ MatchRoutes.apiMessages ++
+      AthleteRoutes.apiMessages ++ SquadRoutes.apiMessages ++
+      TacticRoutes.apiMessages ++ MatchRoutes.apiMessages ++
       TrainingRoutes.apiMessages ++ DressingRoomRoutes.apiMessages
 
   private[system] def server(port: Int, database: Database): Resource[IO, HttpServer] =

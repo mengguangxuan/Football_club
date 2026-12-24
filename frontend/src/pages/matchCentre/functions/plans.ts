@@ -3,7 +3,7 @@ import type { Lineup } from '@/objects/matches/matchplay/lineup/Lineup'
 import type { LineupAssignment } from '@/objects/matches/matchplay/lineup/LineupAssignment'
 import type { MatchPlan } from '@/objects/matches/matchplay/lineup/MatchPlan'
 import type { MatchSelection } from '@/objects/matches/matchplay/lineup/MatchSelection'
-import type { Tactic } from '@/objects/matches/tactics/Tactic'
+import type { Tactic } from '@/objects/tactics/Tactic'
 export function selection(tactic: Tactic, lineup: Lineup): MatchSelection {
   return { tacticId: tactic.id, tacticVersion: tactic.version, lineup }
 }

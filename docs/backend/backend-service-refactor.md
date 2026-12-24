@@ -30,7 +30,8 @@
 
 | 现有调用方 | 目标操作 |
 |---|---|
-| `matches` 的 `SaveTactic、ScheduleMatch、StartMatch、ChangeMatchPlan、AdvanceMatch、ResolveMatchSummary` | 分别写战术、赛程或单场状态。球员体能由球员 API 更新，关系由更衣室 API 更新 |
+| `tactics` 的 `SaveTactic` | 校验并追加战术版本 |
+| `matches` 的 `ScheduleMatch、StartMatch、ChangeMatchPlan、AdvanceMatch、ResolveMatchSummary` | 写赛程或单场状态。球员体能由球员 API 更新，关系由更衣室 API 更新 |
 | `squad` 的 `AppointCoach、TransferAthlete` | 只变更任职、归属。比赛是否进行中通过比赛 API 判断 |
 | `training` 的 `ScheduleTraining` | 保存训练安排。完成训练时分开处理出勤、身体状态和日历 |
 | `dressingroom` 的 `RecordConversation、TalkToPlayer` | 保存谈话，所需的任职与近期出场信息由其他 API 提供 |
@@ -49,7 +50,8 @@
 | `athlete` | 从 `squad` 迁入 `Athlete、AthleteId、AthleteProfile、AthleteAttributes、AthleteCondition` 及相关值类型。从更衣室迁入 `AthleteAction、AthleteActionKind、PublicStatement` 及渠道、立场 | 负责个人状态和主动行为。所属球队以任期关系为准。提出转会申请不等于完成转会 |
 | `squad` | `Team、TeamBoard、Coach、SquadMembership、CoachAppointment、SquadAt` 和招聘目录 | 负责归属及任职。可用性由球员服务判断 |
 | `competition` | 从 `career` 迁入 `CompetitionSeason、SeasonId、PointsRule、Standing` | 维护赛季及初始积分，按正式赛果推导排名 |
-| `matches` | `Match、MatchState、DetailedMatch、Player、MatchPlan、Tactic、ManagerProgress、MatchReport` 等 | 负责赛程、战术、GRF、出场、报告和回放。不可写长期球员状态 |
+| `tactics` | `Tactic、Formation、FormationSlot、FormationPoint、TeamInstructions、TacticalDirectives` 等 | 负责战术表达、版本和默认配置 |
+| `matches` | `Match、MatchState、DetailedMatch、Player、MatchPlan、ManagerProgress、MatchReport` 等 | 负责赛程、战术生效、GRF、出场、报告和回放。不可写长期球员状态 |
 | `training` | `TrainingSession、TrainingContent、TrainingState、TrainingEffect` | 训练计划、执行和实际效果。只提交训练依据，不设定球员最终体能 |
 | `dressingroom` | `CoachConversation、Relationship、RelationshipPerson、RelationshipKind` | 记录谈话，评估行为对关系的影响。不能代写球员行动 |
 | `system` | 现有 `APIMessage、APIRoute、RouteAccess、Database、Main` | 路由、可信身份、资源、事务。无足球业务表 |
@@ -78,7 +80,8 @@
 | `athlete` | `GetAthlete、GetAthleteActions`，允许按球队、球员、时间、公开与否筛选 | `GetAthletes(at, ids) → Vector[Athlete]`，`GetAvailableAthletes(at, ids, effectiveAt) → Set[AthleteId]`，`ApplyMatchFatigue、ApplyTrainingEffects、SpeakPublicly、RequestTransfer、RequestMeeting` |
 | `squad` | `GetSquad、AppointCoach、TransferAthlete` | `GetSquadAt(at, teamId, effectiveAt) → SquadAt`，`GetMemberships、GetAppointment、GetTeams`，沿用招聘导入 `ImportSquads` |
 | `competition` | `AddSeason、GetStandings` | `GetSeason(at, seasonId) → CompetitionSeason`，`ValidateFixture` 校验参赛队与日期 |
-| `matches` | 保留第 1 节六个命令及 `GetMatch、GetMatchPlayback、GetMatchReport` 和球员、球队统计查询 | `GetNextKickoff、HasPlayingMatch、GetSeasonResults、GetRecentAppearances、GetTactic`。原 `PrepareFixtures、PrepareTactics` 改接受 `step` 与本域输入 |
+| `tactics` | `SaveTactic、GetTeamTactics、GetTactic` | `PrepareTactics` 接受 `step` 和球队 ID |
+| `matches` | 保留第 1 节五个比赛命令及 `GetMatch、GetMatchPlayback、GetMatchReport` 和球员、球队统计查询 | `GetNextKickoff、HasPlayingMatch、GetSeasonResults、GetRecentAppearances`。原 `PrepareFixtures` 改接受 `step` 与本域输入 |
 | `training` | `ScheduleTraining、GetTrainingSessions` | `ListDueTraining(at, through)` 按结束时间、训练 ID 返回待办，`CompleteTraining(step, trainingId)` 每次结束一场训练 |
 | `dressingroom` | `TalkToPlayer、RecordConversation、GetRelationships、GetConversations` | `PrepareTeamRelationships、ReactToTraining、ReviewMatchParticipation、ReactToStatement`。只传相关人员、场次、训练或行动引用 |
 
@@ -105,7 +108,7 @@ for
 yield CareerEvent.MatchStarted(matchId)
 ```
 
-`loadReadyFixture` 从本域表读赛程并检查开球时刻、比赛状态与冲突。`validateSelections` 使用比赛服务自己的战术表和阵容规则。`freezeRegistration` 校验双方恰好覆盖报名 ID，不靠数据库返回顺序分配人员。先按首发槽位，再按替补顺序映射 `(side, squadIndex)`。赛前纠正首发保留原报名能力，并更新排列。首次推进后锁定顺序。GRF 续跑只读冻结资料和原生快照。
+`loadReadyFixture` 从本域表读赛程并检查开球时刻、比赛状态与冲突。`validateSelections` 通过战术服务的 `GetTacticMessage` 读取选定版本，使用比赛服务自己的阵容规则。`freezeRegistration` 校验双方恰好覆盖报名 ID，不靠数据库返回顺序分配人员。先按首发槽位，再按替补顺序映射 `(side, squadIndex)`。赛前纠正首发保留原报名能力，并更新排列。首次推进后锁定顺序。GRF 续跑只读冻结资料和原生快照。
 
 ### 3.3 球员行动与更衣室反应
 
@@ -140,7 +143,8 @@ yield CareerEvent.MatchStarted(matchId)
 | squad | `TeamVersion(W, team_id, R)`、`CoachVersion(W, coach_id, R)` | 含管理层及教练资料。`getAt、getManyAt、appendChanged`。保留 `RecruitmentClub、RecruitmentRoster` 作为外部目录 |
 | squad | `SquadMembership(W, membership_id, R)`、`CoachAppointment(W, appointment_id, R)` | 参与双方、开始、结束、控制方式。`activeAt、close、start`。内部行号只用于串联同一段任期。区间左闭右开，按版本还原后检查球员归属、主教练任期不得重叠 |
 | competition | `Season(W, season_id)`、`SeasonTeam(W, season_id, team_id)` | 创建版本、赛程范围、积分规则和开局积分。`insert、getAt、members`。不另存可独立修改的赛果和实时积分 |
-| matches | `Tactic(W, tactic_id, version)`、`Match(W, match_id)` | 记录创建版本。赛程保存赛季、双方、开球时间，索引 `(W, kickoff, match_id)`。`schedule、getTactic、listThrough` |
+| tactics | `Tactic(W, tactic_id, version)` | 按球队保存不可变版本和创建时的生涯版本。`append、read、latest` |
+| matches | `Match(W, match_id)` | 记录创建版本。赛程保存赛季、双方、开球时间，索引 `(W, kickoff, match_id)`。`schedule、listThrough` |
 | matches | `MatchVersion(W, match_id, R)` | 状态、比分、阶段、原生毫秒与物理步、窗口、草稿及用额。`getAt、advance、finishOnce`。从最后一条有效版本读正式比分，`Finished` 禁止再次推进 |
 | matches | `MatchRegistration(W, match_id, team_id, athlete_id)`、`MatchPlan(W, match_id, plan_index)` | 报名球员快照一次保存，赛前修正及正式计划带写入版本。首发槽序和替补序从首次推进时有效计划确定。`freeze、listAt、appendApplied`。草稿不进入正式计划 |
 | matches | `Appearance(W, match_id, team_id, athlete_id, R)`、`MatchFact(W, match_id, seq)` | 出场状态、原生出入场毫秒、罚下记录及关键事实。事实附写入版本和比赛时钟。`recordConfirmed、recentByAthlete、throughRevision`。使用原生区间，不能按计划或整秒反推 |

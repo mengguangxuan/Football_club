@@ -1,8 +1,9 @@
 package services.matches.utils.grf.protocol
 
+import services.tactics.objects.TeamInstructions
 import io.circe.{Decoder, JsonObject}
 import io.circe.generic.semiauto.deriveDecoder
-import services.matches.objects.{ManagerPhase, TeamInstructions}
+import services.matches.objects.ManagerPhase
 
 private[matches] final case class GrfResponse(
   status: GrfResponse.Status, build: String, events: Vector[GrfEvent], snapshot: Option[GrfSnapshot],
@@ -24,7 +25,10 @@ private[matches] object GrfResponse:
   final case class Side(slots: Vector[Int], used: Int, shots: Int, ownGoalsFor: Int,
     uncreditedGoals: Int, players: Vector[Appearance], tactics: TeamInstructions)
   object Side:
-    private given Decoder[TeamInstructions] = TeamInstructions.acknowledgement
+    // Native acknowledgements must include even neutral inputs. Never fill missing values.
+    private val fields = TeamInstructions.encoder.encodeObject(TeamInstructions.default).keys.toSet
+    private given Decoder[TeamInstructions] = TeamInstructions.decoder
+      .validate(_.keys.exists(_.toSet == fields), "Incomplete GRF tactics")
     given Decoder[Side] = deriveDecoder
 
   final case class Status(phase: ManagerPhase, reason: Reason, windowId: Int, matchTimeMs: Int,

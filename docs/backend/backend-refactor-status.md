@@ -64,7 +64,7 @@
 
 **2026-12-21 B3 赛季与简略结算**　独立库已支持导入赛季、按球队读取赛程、推进到开球、简略结算和按版本计算积分。比赛侧的赛程准备、赛程规则和简略比分计算已去掉对 CareerState 的依赖，边界清单从 52 项降到 49 项。当时详赛和默认 HTTP 入口仍使用旧库。
 
-**2026-12-21 战术 T1**　独立库新增 matches 私有 tactic_versions，开局每队有一个默认战术。按读版本查询、同队追加、操作重试、并发竞争、故障回滚与跨存档隔离见 [VersionedTacticTest](../../backend/src/test/scala/services/system/VersionedTacticTest.scala)。TacticRules、LineupRules 和 PrepareTacticsMessage 已移除对 CareerState 的依赖。HTTP、训练和正式比赛尚未切换新库，详见[战术接入方案](../tactics/grf-tactics-implementation-plan.md)。
+**2026-12-21 战术 T1**　独立库新增 tactic_versions（2026-12-24 已迁至 tactics 服务），开局每队有一个默认战术。按读版本查询、同队追加、操作重试、并发竞争、故障回滚与跨存档隔离见 [VersionedTacticTest](../../backend/src/test/scala/services/system/VersionedTacticTest.scala)。TacticRules、LineupRules 和 PrepareTacticsMessage 已移除对 CareerState 的依赖。HTTP、训练和正式比赛尚未切换新库，详见[战术接入方案](../tactics/grf-tactics-implementation-plan.md)。
 
 ## 已经接入现有后端
 
@@ -105,7 +105,7 @@ sbt "Test / runMain services.system.TimelineRegression"
 sbt "Test / runMain services.system.TrainingRevisionTest"
 sbt "Test / runMain services.system.VersionedCareerSmoke"
 sbt "Test / runMain services.system.VersionedCoachTest"
-sbt "Test / runMain services.matches.TacticRulesTest"
+sbt "Test / runMain services.tactics.TacticRulesTest"
 sbt "Test / runMain services.system.VersionedTacticTest"
 sbt "Test / runMain services.system.VersionedSeasonTest"
 sbt "Test / runMain services.system.VersionedOpeningCheck target/manager-opening.json"

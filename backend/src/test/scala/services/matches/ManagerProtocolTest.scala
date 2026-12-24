@@ -1,5 +1,6 @@
 package services.matches
 
+import services.tactics.objects.{Formation, FormationPoint, TeamInstructions}
 import io.circe.parser.decode
 import io.circe.syntax.*
 import scala.util.Try
@@ -38,7 +39,7 @@ object ManagerProtocolTest:
     assert(onlyPlayers.keys.get.toSet == Set("side", "slots"))
     assert(onlyPlayers.get[Vector[Int]]("slots").exists(_.last == 11))
     val slots = tactic.formation.slots
-    val moved = changed.copy(tactic = changed.tactic.copy(formation = Formation(slots.updated(1, slots(1).copy(point = PitchPoint(21, 33))))))
+    val moved = changed.copy(tactic = changed.tactic.copy(formation = Formation(slots.updated(1, slots(1).copy(point = FormationPoint(21, 33))))))
     assert(change(0, roster(plan), plan, moved).get.asJson.hcursor.keys.get.toSet == Set("side", "slots", "formation", "tactics"))
     assert(Try(verifyInstructions(TeamInstructions.default, changed.tactic.instructions)).isFailure)
     val fixtureData = Match(fixture, season, home, away, kickoff, MatchState.Scheduled)
