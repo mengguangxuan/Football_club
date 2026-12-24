@@ -2,7 +2,7 @@
 
 2026-12-23 · 设计草案。玩家在战术板上拖动摆阵，用自然语言布置行为。课程展示重点是 Scala 类型如何表达教练意图，以及如何从一段比赛核对指令的生效条件。
 
-[Scala 类型与组合规则](tactics-v1-types.md) · [长期设计](tactics-system.md) · [开源实现与类型审查](tactics-type-design.md)
+[Scala 类型与组合规则](tactics-v1-types.md) · [战术 API 草案](tactics-api.md) · [长期设计](tactics-system.md) · [开源实现与类型审查](tactics-type-design.md)
 
 ## 当前支持与第一版范围
 
