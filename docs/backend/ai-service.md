@@ -1,0 +1,56 @@
+# 后端共享 AI 服务
+
+[Scala 模块](../../backend/src/main/scala/services/ai)提供两个内部消息，返回 Cats Effect IO。第一次调用才初始化进程内共享限流器。无需建表、启动常驻模型服务或向浏览器提供通用模型接口。当前各玩法尚未发出模型请求。
+
+## 调用方式
+
+业务模块用自己的固定指令构造 AIRequest。input 放玩家原话，context 放允许当前角色知道的事实，history 放同一生涯、同一角色、同一谈判或话题的历史。每次运行独立的临时 Codex 会话，不自动加载上一次对话。只传与当前任务有关的数据。传入的内容会送到模型服务，不要包含账号、令牌、完整存档或角色不应知道的事实。
+
+```scala
+import io.circe.Json
+import services.ai.api.{GenerateTextMessage, GenerateStructuredMessage}
+import services.ai.objects.{AIRequest, DialogueTurn}
+
+val request = AIRequest(
+  instructions = "你是球队助理教练，用一句话解释当前预算。禁止承诺拨款。",
+  input = "我们还可以买人吗？",
+  context = Json.obj("availableEur" -> Json.fromLong(1200000L)),
+  history = Vector(DialogueTurn("先不买门将。", "好的。"))
+)
+val reply = GenerateTextMessage(request).plan()
+```
+
+结构化输出使用 `GenerateStructuredMessage[A](request, schema).plan()`，业务模块提供 Circe Decoder[A]。见[可执行示例](../../backend/src/test/scala/services/ai/CodexLiveSmoke.scala)。返回值为 `IO[Either[AIError, A]]`。模型接收 JSON Schema，Scala 再检查结构和字段类型，最后执行解码。业务模块仍须复核金额、球员归属、合法动作及权限。
+
+支持根对象、嵌套对象、数组、字符串及字符串枚举、布尔、数字、Long 范围整数和 null。对象须列出所有必填字段并设 additionalProperties 为 false。最多 8 层，schema 最大 32 KiB，超出支持范围返回 InvalidRequest。提示词含历史最多 64 KiB、32 轮，回复最多 64 KiB。
+
+## 事务边界
+
+通用消息的 plan() 无 JDBC 参数。现有 Main.dispatch 将普通路由包在 database.runRoute 中，未来接入业务时需要在 system 层单独编排以下三步。不要在普通写消息或现有路由事务中等待推理。
+
+1. 短事务鉴权并读取指定版本，构造只含必要数据的请求，释放连接。
+2. 执行模型调用。用户可取消 IO。Disabled、Busy、Timeout、Unavailable、Authentication、RateLimited、Transient、InvalidRequest、InvalidOutput 或 Failed 均不会自动写入生涯。保留手动操作入口。
+3. 需要提交时再鉴权，检查版本和草稿是否仍有效。通过所属服务的写消息校验及提交。操作 ID 和冲突处理沿用现有约定。模型没有修改游戏状态的权限。
+
+## 运行
+
+从 backend 目录启动 JVM。需要 Python 3 和已登录的 Codex CLI，实测版本为 0.179.0。Windows JVM 使用 WSL 时，可沿用 GRF 的发行版配置。无发行版设置时使用本机 Python 和 Codex。WSL 中还会查找 ~/.local/bin/codex。首次调用时读取配置，改动后重启 JVM。
+
+| 环境变量 | 默认行为 |
+| --- | --- |
+| FOOTBALL_AI_ENABLED | 默认启用，设为 0 可关闭 |
+| FOOTBALL_AI_WSL_DISTRO | Windows 上默认沿用 FOOTBALL_GRF_WSL_DISTRO |
+| FOOTBALL_AI_PYTHON | Linux 和 WSL 用 python3，原生 Windows 用 python |
+| FOOTBALL_AI_CODEX | 可指定运行环境中的 Codex 可执行文件路径 |
+| FOOTBALL_AI_MODEL | 不指定时由 CLI 选择，忽略用户 config.toml |
+| FOOTBALL_AI_PARALLELISM | 2 个并发，范围 1 到 8 |
+| FOOTBALL_AI_WAITING | 允许另有 6 个等待，范围 0 到 64，超限直接返回 Busy |
+| FOOTBALL_AI_TIMEOUT_SECONDS | 排队、生成和重试共 60 秒，范围 1 到 300。超时后另需清理进程 |
+| FOOTBALL_AI_RETRIES | 仅对识别出的瞬时故障重试一次，范围 0 到 2 |
+
+[Python 适配器](../../backend/tools/codex_bridge.py)通过标准输入接收请求，在临时目录运行 [Codex exec](https://learn.chatgpt.com/docs/non-interactive-mode)。使用只读沙箱、临时会话，禁用 shell、联网搜索、插件、应用、钩子及子代理。进程日志只返回分类错误。Scala 日志记录模式、状态和耗时，不记录请求正文和回复。CLI 故障分类按诊断文本识别，未知故障归 Failed。每次请求有进程启动成本。
+
+## 验证
+
+- 离线验证用 `sbt "Test / runMain services.ai.AIRegression"`，也已加入 FootballBackendSmoke。Python 适配层在 Linux 或 WSL 下运行 `python3 -m unittest discover -s tools -p test_codex_bridge.py`。
+- 实际调用用 `sbt "Test / runMain services.ai.CodexLiveSmoke"`。会用本机登录状态发送两条固定测试输入，消耗模型额度。日常回归不会执行此项。

@@ -35,6 +35,8 @@
 
 ## Scala 后端
 
+- [共享 AI 服务与 Codex 调用](backend/ai-service.md)
+
 - [足球俱乐部 Scala 后端](backend/scala-backend.md)
 - [足球经理后端重构方案与时间轴设计](backend/backend-service-refactor.md)
 - [后端服务边界重构实施记录](backend/backend-refactor-status.md)
