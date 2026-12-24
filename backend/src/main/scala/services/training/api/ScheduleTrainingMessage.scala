@@ -32,7 +32,7 @@ final case class ScheduleTrainingMessage(
   protected def operationKey =
     val canonical = content match
       case TrainingContent.Tactical(_, _, _, slots) =>
-        content.asJson.mapObject(_.mapValues(_.mapObject(_.add("slots", slots.toVector.sorted.asJson))))
+        content.asJson.mapObject(_.mapValues(_.mapObject(_.add("slots", slots.toVector.sortBy(_.value).asJson))))
       case _ => content.asJson
     this.asJson.mapObject(_.add("participants", participants.toVector.sortBy(_.value).asJson).add("content", canonical))
   protected def execute(c: Connection, step: WriteStep, seed: Long): EitherT[IO, CareerError, Vector[CareerEvent]] =

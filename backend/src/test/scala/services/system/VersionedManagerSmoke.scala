@@ -35,11 +35,11 @@ object VersionedManagerSmoke extends IOApp.Simple:
       starters = a.lineup.starters.reverse, substitutes = Vector(substitute, extra.id)))
     val opponent = b.copy(tacticId = TacticId("opening-away"))
     val change = initial.copy(lineup = a.lineup.copy(
-      starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), substitutes = Vector.empty))
+      starters = a.lineup.starters.updated(10, LineupAssignment(slots(10).id, substitute)), substitutes = Vector.empty))
     val first = initial.copy(lineup = a.lineup.copy(
-      starters = a.lineup.starters.updated(9, LineupAssignment("s9", extra.id))))
+      starters = a.lineup.starters.updated(9, LineupAssignment(slots(9).id, extra.id))))
     val second = change.copy(lineup = change.lineup.copy(
-      starters = change.lineup.starters.updated(9, LineupAssignment("s9", extra.id))))
+      starters = change.lineup.starters.updated(9, LineupAssignment(slots(9).id, extra.id))))
     def draft(v: WorldUpdate, name: String, selection: MatchSelection) =
       ChangeMatchPlanMessage(write(v, name), world.value, fixture, home, selection)
     def prepare = for

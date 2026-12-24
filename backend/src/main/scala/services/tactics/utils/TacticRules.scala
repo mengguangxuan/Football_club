@@ -19,7 +19,7 @@ private[tactics] object TacticRules:
       (FullBack, 21, 87), (DefensiveMidfield, 29, 50), (CentralMidfield, 36, 35),
       (CentralMidfield, 36, 65), (Winger, 43, 12), (Winger, 43, 88), (Striker, 49, 50))
     val formation = Formation(points.zipWithIndex.map { case ((position, x, y), i) =>
-      FormationSlot(s"s$i", position, FormationPoint(x, y))
+      FormationSlot(FormationPositionId.opening(i), position, FormationPoint(x, y))
     })
     Tactic(TacticId(s"opening-${team.value}"), 1, formation, TeamInstructions.default)
 
@@ -30,7 +30,7 @@ private[tactics] object TacticRules:
     val instructions = tactic.instructions
     for
       _ <- requireThat(tactic.id.value.trim.nonEmpty && tactic.version > 0 && tactic.version == previous.fold(1)(_.version + 1), "Tactic version must be the next version")
-      _ <- requireThat(slots.size == 11 && unique(ids) && ids.forall(_.trim.nonEmpty) && slots.count(_.position == Position.Goalkeeper) == 1, "Formation requires eleven unique slots and one goalkeeper")
+      _ <- requireThat(slots.size == 11 && unique(ids) && slots.count(_.position == Position.Goalkeeper) == 1, "Formation requires eleven unique slots and one goalkeeper")
       _ <- requireThat(points.forall(p => p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100), "Pitch coordinates must be between 0 and 100")
       _ <- requireThat(previous.forall(_.formation.slots.map(_.id) == ids), "Keep stable slot IDs in the same order")
       _ <- requireThat(instructions.inRange,

@@ -4,11 +4,15 @@
 
 [文档目录](README.md) · [课程版战术方案与验收](tactics/tactics-v1.md)
 
+## 待办　战术第一版完成后评审游戏性与核心玩法循环
+
+- [ ] 以曼联保级开局走完赛前、比赛、中场、赛后到下一轮，记录玩家每一步的目标、取舍、反馈，以及继续下一轮的理由。优先评估保级分差与关键赛程、中场调整依据、赛后新闻和更衣室反应。用已有积分、比赛和用人记录验证反馈，再换争冠队检查是否通用。
+
 ## 当前进展　独立战术服务
 
 引擎 `d7f42c3`、经理协议 14。[tactics](../backend/src/main/scala/services/tactics) 负责默认阵型、规则类型、校验和版本存储。三个公开消息改由 [TacticRoutes](../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala) 注册，路径和数据格式不变。比赛和训练用 GetTacticMessage 读取指定版本，比赛服务保留报名、临场确认和 GRF 执行。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。
 
-[课程版战术类型](tactics/tactics-v1-types.md)已独立实现，入口为 [TacticalDirectives](../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala)。现有 Tactic、API、存档与 GRF 协议均未接入这些新类型。
+[课程版战术类型](tactics/tactics-v1-types.md)已独立实现，入口为 [TacticalDirectives](../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala)。阵型、比赛报名、在场状态和战术训练已统一使用 FormationPositionId，JSON 仍为字符串。条件指令和跑动人数上限尚未接入 Tactic、API、存档和 GRF。
 
 ## 上一阶段　全队动态站位与防守回收
 

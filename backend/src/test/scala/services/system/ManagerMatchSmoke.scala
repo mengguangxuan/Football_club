@@ -33,7 +33,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       case MatchState.Finished(_, Some(detail)) => detail
       case _ => throw new AssertionError("Expected a detailed match"))
     def advance(message: AdvanceMatchMessage) = send[AdvanceMatchMessage, WorldUpdate]("advancematch", message)
-    val changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)),
+    val changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment(slots(10).id, substitute)),
       substitutes = Vector.empty)
     def draft(v: WorldUpdate, name: String, selection: MatchSelection) =
       send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan", ChangeMatchPlanMessage(write(v, name), world.value, fixture, home, selection))
@@ -91,7 +91,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO {
         assert(active.restart.isEmpty)
         assert(active.substitutions(home) == 1 && active.pending.isEmpty)
-        assert(active.playerStates.find(_.athleteId == substitute).exists(_.status == LineupStatus.OnField("s10")))
+        assert(active.playerStates.find(_.athleteId == substitute).exists(_.status == LineupStatus.OnField(slots(10).id)))
         assert(active.events.count(_.fact.isInstanceOf[Substitution]) == 1)
       }
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(resumed, "return"), world.value, fixture, home, a), 400)

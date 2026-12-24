@@ -47,7 +47,7 @@ final case class DefenceWhen(
 
 - 同一集合内任选其一，集合去重且非空。不同字段同时满足，能力表中的每项下限都要由**同一名持球人**满足。[能力下限](../../backend/src/main/scala/services/tactics/objects/conditions/CarrierFilter.scala) 编码为属性与门槛的二元组数组，解码先检查重复再构造映射。不同条件间的“或”用多条完整规则表达，无递归逻辑节点。
 - `None` 只表示教练未限制该项。过滤器本身始终有值，`OffBallFilter()` 表示无附加筛选。`carrier = None` 允许本队传球在途时接应，`Some(CarrierFilter(Everyone))` 要求确认一名本队持球人。事实未知时，有关要求不通过。
-- `FormationPositionId` 在当前战术内解析，跨方案须带球队、战术 ID 和版本。`Positions` 读取当前分配的阵型位置类别。球员个人擅长的位置只影响能力评估。
+- `FormationPositionId` 在当前战术内解析，跨方案须带球队、战术 ID 和版本。阵型位置、比赛报名、在场状态、战术训练和条件指令共用这一类型。JSON 仍传非空白字符串。类型区分引用的对象，位置是否属于指定版本仍须查该版本的阵型。`Positions` 读取当前分配的阵型位置类别。球员个人擅长的位置只影响能力评估。
 - `Attribute` 按 [AthleteAttributes](../../backend/src/main/scala/services/athlete/objects/athlete/AthleteAttributes.scala) 的 22 项能力封闭定义。门槛 `Rating` 使用同一量纲 0.01–1，比较本场冻结值。`within` 为本人到球的地面距离上限，用非负有限米数，包含端点。
 
 ## 按决策场景限定行为

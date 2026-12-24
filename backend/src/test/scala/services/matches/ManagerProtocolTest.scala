@@ -34,7 +34,7 @@ object ManagerProtocolTest:
     val delta = change(0, roster(plan), plan, changed).get.asJson.hcursor
     assert(delta.get[TeamInstructions]("tactics").contains(changed.tactic.instructions))
     assert(!delta.downField("formation").succeeded)
-    val swapped = plan.copy(lineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute))))
+    val swapped = plan.copy(lineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment(plan.tactic.formation.slots(10).id, substitute))))
     val onlyPlayers = change(0, roster(plan), plan, swapped).get.asJson.hcursor
     assert(onlyPlayers.keys.get.toSet == Set("side", "slots"))
     assert(onlyPlayers.get[Vector[Int]]("slots").exists(_.last == 11))
@@ -72,7 +72,7 @@ object ManagerProtocolTest:
     val confirmed = red.copy(events = Vector(Timed(MatchClock(100, 1), reducedPlan)))
     assert(confirmed.currentPlan(home).contains(reducedPlan) && confirmed.currentPlan(away).isEmpty)
     assert(LineupRules.change(fixtureData, confirmed, reducedPlan, revised, ten, rosterAt).isRight)
-    val refill = ten.copy(starters = ten.starters :+ LineupAssignment("s10", substitute), substitutes = Vector.empty)
+    val refill = ten.copy(starters = ten.starters :+ LineupAssignment(plan.tactic.formation.slots(10).id, substitute), substitutes = Vector.empty)
     assert(LineupRules.change(fixtureData, confirmed, reducedPlan, revised, refill, rosterAt).isLeft)
     val finalDetail = playing.copy(phase = ManagerPhase.FullTime, clock = MatchClock(5400000, 0),
       playerStates = starters.map(_.copy(leftMs = Some(5400000))) :+ unused)

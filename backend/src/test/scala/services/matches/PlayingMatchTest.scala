@@ -38,7 +38,7 @@ object PlayingMatchTest extends IOApp.Simple:
       def checkFinalTick: IO[Unit] =
         val id = MatchId("final-tick")
         val changed = full.copy(playerStates = full.playerStates.reverse.map { p =>
-          if p.athleteId == substitute then p.copy(status = LineupStatus.OnField("s10"),
+          if p.athleteId == substitute then p.copy(status = LineupStatus.OnField(slots(10).id),
             enteredMs = Some(5400000), leftMs = Some(5400000))
           else if p.athleteId == homeRoster(10).id then p.copy(status = LineupStatus.Withdrawn)
           else if p.athleteId == homeRoster(9).id then p.copy(status = LineupStatus.Dismissed, leftMs = Some(1234))

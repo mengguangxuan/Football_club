@@ -5,14 +5,14 @@ import io.circe.syntax.*
 import services.athlete.objects.Position
 import services.matches.utils.grf.GrfRequestBuilder
 import services.matches.utils.grf.protocol.GrfResponse
-import services.tactics.objects.{FormationPoint, FormationSlot, TeamInstructions}
+import services.tactics.objects.{FormationPoint, FormationPositionId, FormationSlot, TeamInstructions}
 
 object GrfTacticProtocolTest:
   def main(args: Array[String]): Unit = verify()
 
   def verify(): Unit =
     def role(position: Position, y: Double) =
-      GrfRequestBuilder.role(FormationSlot("s", position, FormationPoint(20, y))).toString
+      GrfRequestBuilder.role(FormationSlot(FormationPositionId.from("s").toOption.get, position, FormationPoint(20, y))).toString
     val roles = Vector("GK", "CB", "LB", "DM", "CM", "AM", "LM", "CF")
     assert(Position.values.toVector.map(role(_, 20)) == roles)
     assert(role(Position.FullBack, 50) == "RB" && role(Position.Winger, 80) == "RM")

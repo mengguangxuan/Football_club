@@ -74,14 +74,14 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       revisedWorld <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(played, "revised-tactic"), world.value, home, revised))
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(revisedWorld, "unknown-tactic"), world.value, fixture, home,
         a.copy(tacticVersion = 99)), 404)
-      changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), substitutes = Vector.empty)
+      changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment(slots(10).id, substitute)), substitutes = Vector.empty)
       changed <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
         ChangeMatchPlanMessage(write(revisedWorld, "substitute"), world.value, fixture, home, a.copy(lineup = changedLineup)))
       _ <- verifyBreak(changed.revision)
     yield changed
 
   private def correctStarters(opened: WorldUpdate): IO[WorldUpdate] =
-    val correction = a.copy(lineup = Lineup(a.lineup.starters.updated(10, LineupAssignment("s10", substitute)), Vector.empty))
+    val correction = a.copy(lineup = Lineup(a.lineup.starters.updated(10, LineupAssignment(slots(10).id, substitute)), Vector.empty))
     for
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(opened, "away-edit"), world.value, fixture, away, b), 409)
       corrected <- send[ChangeMatchPlanMessage, WorldUpdate]("changematchplan",
@@ -95,7 +95,7 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
         val detail = correctedDetail
         assert(registered.forall(p => p.playedSeconds == 0 && !p.started))
         assert(registered.exists(p => p.athleteId == homeRoster(10).id && p.status == LineupStatus.Substitute))
-        assert(registered.exists(p => p.athleteId == substitute && p.status == LineupStatus.OnField("s10")))
+        assert(registered.exists(p => p.athleteId == substitute && p.status == LineupStatus.OnField(slots(10).id)))
         assert(detail.events.isEmpty && detail.openingPlans.size == 2 && detail.playerStates.isEmpty)
         assert(detail.substitutions(home) == 0 && detail.openingPlans.head.lineup.substitutes == Vector(homeRoster(10).id))
       }
@@ -113,7 +113,7 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
       _ <- IO {
         val off = atBreakPlayers.find(_.athleteId == homeRoster(10).id).get
         val on = atBreakPlayers.find(_.athleteId == substitute).get
-        assert(off.started && off.status == LineupStatus.OnField("s10") && off.playedSeconds == 2700)
+        assert(off.started && off.status == LineupStatus.OnField(slots(10).id) && off.playedSeconds == 2700)
         assert(!on.started && on.status == LineupStatus.Substitute && on.playedSeconds == 0)
         assert(!atBreak.appearances.exists(_.athleteId == substitute) && atBreak.substitutions(home) == 0 && atBreak.pending.size == 1)
       }

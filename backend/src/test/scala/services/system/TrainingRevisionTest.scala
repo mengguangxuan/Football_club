@@ -27,9 +27,9 @@ object TrainingRevisionTest extends IOApp.Simple:
       saved <- ok(session(initial, "b"))
       overlap <- db.runTransaction(session(saved, "overlap").plan)
       tactical = session(saved, "a").copy(participants = Set(second),
-        content = TrainingContent.Tactical(TacticalExercise.BuildUp, TacticId("opening-home"), 1, Set("s1")))
+        content = TrainingContent.Tactical(TacticalExercise.BuildUp, TacticId("opening-home"), 1, Set(slots(1).id)))
       foreign <- db.runTransaction(tactical.copy(content =
-        TrainingContent.Tactical(TacticalExercise.BuildUp, TacticId("opening-away"), 1, Set("s1"))).plan)
+        TrainingContent.Tactical(TacticalExercise.BuildUp, TacticId("opening-away"), 1, Set(slots(1).id))).plan)
       _ <- IO(assert(overlap.isLeft && foreign.isLeft))
       ready <- ok(tactical)
       advance = AdvanceWorldMessage(write(ready, "finish"), world.value, end)

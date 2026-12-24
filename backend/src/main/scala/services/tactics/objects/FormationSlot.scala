@@ -4,7 +4,7 @@ import services.athlete.objects.Position
 import io.circe.{Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
-final case class FormationSlot(id: String, position: Position, point: FormationPoint)
+final case class FormationSlot(id: FormationPositionId, position: Position, point: FormationPoint)
 
 object FormationSlot:
   given Encoder[FormationSlot] = deriveEncoder

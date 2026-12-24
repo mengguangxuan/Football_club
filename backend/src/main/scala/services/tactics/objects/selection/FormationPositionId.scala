@@ -6,6 +6,8 @@ import io.circe.{Decoder, Encoder}
 opaque type FormationPositionId = String
 
 object FormationPositionId:
+  private[tactics] def opening(index: Int): FormationPositionId = s"s$index"
+
   def from(value: String): Either[String, FormationPositionId] =
     Either.cond(value.trim.nonEmpty, value, "Formation position ID must not be blank")
 
