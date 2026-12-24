@@ -1,3 +1,4 @@
+import { marketClub } from './clubNames'
 import { GetClubFinancesApi } from '@/apis/finance/GetClubFinancesApi'
 import { GetTeamsApi } from '@/apis/squad/GetTeamsApi'
 import { GetMarketSquadsApi } from '@/apis/squad/GetMarketSquadsApi'
@@ -9,9 +10,10 @@ import { live } from '@/ui/career/matches'
 
 export async function loadMarket(at: ReadAt, team: string) {
   const base = read(at)
-  const [clubs, { games }, finance, members] = await Promise.all([
+  const [rawClubs, { games }, finance, members] = await Promise.all([
     new GetTeamsApi(base).send(), fixturesAt(at, team), new GetClubFinancesApi(base).send(), new GetMarketSquadsApi(base).send(),
   ])
+  const clubs = rawClubs.map(marketClub)
   const teams = new Map(clubs.map(c => [c.id, c]))
   const athletes = members.length
     ? await new GetAthletesApi({ ...base, ids: members.map(m => m.athleteId) }).send() : []

@@ -114,3 +114,14 @@ test('assistant adjusts after counter and rejection without exceeding the ask', 
   assert.match(offerNote(counter, 86000000, 90000000), /接受/)
   assert.equal(advice(undefined, 0, 0, 80).bid, null)
 })
+
+test('market uses the seller’s Chinese name and preserves unknown clubs', async () => {
+  const { marketClub } = await load('pages/transfers/functions/clubNames')
+  const { readFile } = await import('node:fs/promises')
+  const totals = JSON.parse(await readFile(new URL('../../backend/src/main/resources/market-squads.json', import.meta.url)))
+  const names = Object.keys(totals).map(id => marketClub({ id, name: '' }).name)
+  assert.equal(new Set(names).size, 76)
+  assert.ok(names.every(Boolean))
+  assert.equal(marketClub({ id: 'market-541', name: 'Real Madrid CF' }).name, '皇家马德里')
+  assert.equal(marketClub({ id: 'other', name: '自定义球队' }).name, '自定义球队')
+})

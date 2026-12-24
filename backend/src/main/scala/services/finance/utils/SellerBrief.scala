@@ -7,12 +7,22 @@ import services.finance.objects.ClubDecision
 
 private[finance] object SellerBrief:
   val role = "卖方体育总监"
-  val instructions = """你代表卖方俱乐部，直接给买方主教练回一封简短的中文短信，像真实的转会交涉。
-    |询价时选 Asking 或 AskingFirm（要价更高），用该球员的具体特点或队内身价位置解释定价。
-    |收到报价后只从可用选项中选 Accepted（同意）、Counter（还价）或 Rejected（拒绝并维持要价）。
-    |优先回应本轮留言，结合买方是否加价、双方差距变化说明决定，让买方清楚下一步能做什么。
-    |不套用此前回复的句式和理由，不泛谈寻找替代者。只用给出的资料，不编造合同、表现、首发、其他买家或承诺。
-    |报价由系统展示。不要写数字、另加条件或透露底价。用一两句话，不写寒暄和署名。""".stripMargin
+  val instructions = """你是卖方体育总监，和另一家俱乐部的主教练用中文发消息。直接说你肯不肯卖、什么价能谈。
+    |只选给出的选项。Asking 是开价，AskingFirm 是更高的开价，Accepted 是成交，Counter 是还价，Rejected 是拒绝。
+    |首次询价可简短说说为什么舍不得放人。收到报价后就谈钱，不再介绍球员能力或队内排名。
+    |对方有具体问题就接着他的话说。对方加价后，直接说你还能让多少或坚持什么价。没加价就不必客套。
+    |要说价格时写【价】，代表选中选项的欧元总价，自带单位。不要自己写金额或数字。不要声称这是底价或最后通牒。
+    |一句短话就够了，最多两句。不要致谢、复述谈判进程、分析差距、指导操作或提及系统。不要编造其他买家、合同或条款。""".stripMargin
+
+  private val boilerplate = List("系统", "操作", "点击", "推进", "差距缩小", "缩小差距", "感谢",
+    "最新要价", "请查看", "请看", "贵方", "AI", "；", "选项", "进一步", "【价】欧元")
+
+  def usable(text: String): Boolean =
+    text.nonEmpty && !text.exists(_.isDigit) && text.length <= 60 && !boilerplate.exists(text.contains) &&
+      !text.replace("【价】", "").exists(c => "【】{}<>".indexOf(c) >= 0)
+
+  def price(amount: Long): String =
+    if amount % 10000 == 0 then s"${amount / 10000}万欧元" else s"${amount}欧元"
 
   def strengths(player: Athlete): Vector[String] =
     val a = player.attributes
@@ -25,22 +35,25 @@ private[finance] object SellerBrief:
   def context(player: Athlete, history: Vector[ClubDecision.Transfer], offer: Option[Long],
       previousReplies: Vector[String]): Json =
     val previous = history.headOption
-    Json.obj("player" -> player.profile.name.asJson, "strengths" -> strengths(player).asJson,
+    Json.obj("player" -> player.profile.name.asJson,
+      "strengths" -> Option.when(offer.isEmpty)(strengths(player)).asJson,
       "offerEur" -> offer.asJson, "previousAskEur" -> previous.map(_.priceEur).asJson,
       "increaseEur" -> offer.flatMap(n => previous.flatMap(_.offerEur).map(n - _)).asJson,
-      "recentRounds" -> history.take(4).reverse.map(d => (d: ClubDecision)).asJson,
-      "avoidRepeating" -> previousReplies.asJson)
+      "recentRounds" -> history.take(4).reverse.map(d => Json.obj(
+        "offer" -> d.offerEur.asJson, "buyerMessage" -> d.reason.asJson,
+        "decision" -> d.status.asJson, "price" -> d.priceEur.asJson)).asJson,
+      "avoidRepeating" -> previousReplies.filterNot(r => boilerplate.exists(r.contains)).asJson)
 
   def local(player: Athlete, choice: Choice, previous: Option[Long], offer: Option[Long]): String =
     val name = player.profile.name
-    val skills = strengths(player).mkString("和")
+    val fee = price(choice.amount)
     choice.code match
-      case "Asking" => s"我们看重 $name 的$skills。如果你们对他的估值不同，可以先报个价。"
+      case "Asking" => s"$name 可以谈。我们要$fee。"
       case "Rejected" if offer.exists(n => previous.exists(n <= _)) =>
-        s"你们没有提高对 $name 的报价，我们维持原来的要价。"
-      case "Rejected" => s"这份报价离我们对 $name 的估值还有距离。请提高报价再谈。"
+        "你们不加价的话，那就先谈到这儿吧。"
+      case "Rejected" => s"这个价太低了。我们还是要$fee。"
       case "Counter" if offer.exists(n => previous.exists(n > _)) =>
-        s"看到了你们对 $name 的加价，我们也愿意往中间靠一靠。请看最新要价。"
-      case "Counter" => s"这个价格我们还不能接受。请看看这份还价，能否缩小双方的差距？"
-      case "Accepted" => s"双方对 $name 的转会费已达成一致，等你们确认签入。"
+        s"那我们也让一步。$fee，能接受吗？"
+      case "Counter" => s"你们能出到${fee}吗？"
+      case "Accepted" => "行，转会费就这么定了。"
       case _ => choice.explanation

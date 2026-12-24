@@ -19,6 +19,7 @@ const labels = { Asking: '卖方要价', Counter: '卖方还价', Rejected: '报
 export function Negotiation({ player, history, available, reference, salePercent, blocked }: Props) {
   const { team, run, busy } = useCareer()
   const last = history[0]
+  const seller = player.club.name
   const max = Math.min(available, last?.priceEur ?? reference)
   const guide = advice(last, available, reference, salePercent)
   const [amount, setAmount] = useState(guide.bid === null ? '' : String(guide.bid))
@@ -35,15 +36,16 @@ export function Negotiation({ player, history, available, reference, salePercent
   }
   return <div className="mb-4 space-y-3 text-sm">
     {last && <div className="space-y-2 rounded-xl bg-inset p-3">
-      <strong className="text-accent">{labels[last.status]} · {euros(last.priceEur)}</strong>
-      <p className="break-words">{last.ai ? 'AI' : '本地规则'} · {last.reply}</p>
+      <strong className="text-accent">{seller} · {labels[last.status]} {euros(last.priceEur)}</strong>
+      {!last.reply.includes('系统') && <p className="break-words">{last.reply}</p>}
       {last.offerEur !== null && <p>上次报价 {euros(last.offerEur)}
         {last.status !== 'Accepted' && ' · 相差 ' + euros(last.priceEur - last.offerEur)}</p>}
       <details>
         <summary className="cursor-pointer text-muted">谈判记录（{history.length}）</summary>
         {history.map(d => <div key={d.revision} className="mt-2 break-words border-t border-line pt-2">
           <p>我方 · {d.offerEur ? euros(d.offerEur) : '询价'} {d.reason}</p>
-          <p>{labels[d.status]} {euros(d.priceEur)} · {d.reply}</p>
+          <p>{seller} · {labels[d.status]} {euros(d.priceEur)}</p>
+          <p className="text-muted">{d.reply}</p>
         </div>)}
       </details>
     </div>}

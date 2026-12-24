@@ -18,7 +18,7 @@ export function Board({ finance, playing }: { finance: ClubFinances; playing: bo
     const sold = finance.payments.filter(p => p.seller === team && p.revision > d.revision)
       .reduce((sum, p) => sum + p.feeEur, 0)
     return <div className="mt-4 space-y-2 rounded-xl bg-inset p-4 text-sm">
-      <p className="font-bold">董事会回信 · {d.ai ? 'AI' : '本地规则'} · 申请 {euros(d.requestedEur)}</p>
+      <p className="font-bold">董事会回信 · 申请 {euros(d.requestedEur)}</p>
       <p className="text-muted break-words">你的申请 · {d.reason}</p>
       <p className="break-words">{d.reply}</p>
       <p className="text-accent">{waiting ? '附条件批准，需再出售 ' + euros(d.grantedEur - sold) + ' 的球员后到账'

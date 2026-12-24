@@ -36,6 +36,6 @@ private[finance] object DecisionOptions:
         answer <- response.toOption
         choice <- choices.find(_.code == answer.choice)
         text = answer.message.trim
-        if text.nonEmpty && text.length <= 240 && !text.exists(_.isDigit)
+        if seller || (text.nonEmpty && text.length <= 240 && !text.exists(_.isDigit))
       yield (choice, text, true)).getOrElse(fallback)
     }.timeoutTo(22.seconds, IO.pure(fallback)).handleError(_ => fallback)
