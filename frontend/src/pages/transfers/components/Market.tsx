@@ -1,9 +1,10 @@
+import { priceLabel } from '../functions/valuation'
 import { useState } from 'react'
 import { useCareer } from '@/layouts/career'
 import { positionLabels } from '@/ui/career/players'
 import { abilityLabels } from '@/ui/career/abilityLabels'
 import { Crest } from '@/ui/club/Crest'
-import { filterPlayers, points, positions, tabs, type Metric, type Tab } from '../functions/market'
+import { filterPlayers, points, positions, tabs, type MarketSort, type Tab } from '../functions/market'
 import type { loadMarket } from '../functions/loadMarket'
 import { Profile } from './Profile'
 
@@ -19,7 +20,7 @@ export function Market({ players, clubs, playing, tab, setTab, saved, toggle }: 
   const [name, setName] = useState('')
   const [club, setClub] = useState('')
   const [position, setPosition] = useState('')
-  const [metric, setMetric] = useState<Metric>('technical_shortpass')
+  const [metric, setMetric] = useState<MarketSort>('expensive')
   const [id, select] = useState('')
   const others = clubs.filter(c => c.id !== team)
   const own = players.filter(p => p.club.id === team)
@@ -53,7 +54,9 @@ export function Market({ players, clubs, playing, tab, setTab, saved, toggle }: 
             <option value="">全部位置</option>
             {Object.entries(positionLabels).map(([k,v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <select className="field" aria-label="按能力排序" value={metric} onChange={e => setMetric(e.target.value as Metric)}>
+          <select className="field" aria-label="排序方式" value={metric} onChange={e => setMetric(e.target.value as MarketSort)}>
+            <option value="expensive">参考身价 · 从高到低</option>
+            <option value="affordable">参考身价 · 从低到高</option>
             {Object.entries(abilityLabels).map(([k,v]) => <option key={k} value={k}>{v} · 从高到低</option>)}
           </select>
         </div>
@@ -70,13 +73,19 @@ export function Market({ players, clubs, playing, tab, setTab, saved, toggle }: 
               <Crest id={p.club.id} size="sm" />
               <span className="min-w-0 flex-1"><strong className="block truncate">{p.profile.name}</strong>
                 <span className="block truncate text-xs text-muted">{p.club.name} · {positions(p)}</span></span>
-              <span className="text-right font-mono text-lg text-accent">{points(p, metric)}
-                <small className="block text-xs text-muted">{abilityLabels[metric]}</small></span>
+              <span className="shrink-0 text-right text-sm font-semibold tabular-nums text-accent">
+                {metric === 'expensive' || metric === 'affordable' ? priceLabel(p.id) : <>{points(p, metric)}
+                <small className="block text-xs text-muted">{abilityLabels[metric]}</small></>}
+              </span>
             </button>
             {tab !== 'outgoing' && <button className="p-2 text-xl text-accent" aria-label={'关注 ' + p.profile.name}
               aria-pressed={saved.includes(p.id)} onClick={() => toggle(p.id)}>{saved.includes(p.id) ? '★' : '☆'}</button>}
           </div>)}
         </div>
+        <p className="border-t border-line px-4 py-3 text-xs leading-5 text-muted">
+          参考身价来自 <a className="underline" href="https://www.kaggle.com/datasets/minmaxer/transfermarkt-player-market-values-2026-11" target="_blank" rel="noreferrer">minmaxer · Transfermarkt</a>
+          （2026 年 11 月快照，已筛选并匹配球员） · <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
+        </p>
       </section>
       {selected && <Profile key={selected.id} player={selected} own={own} clubs={clubs} playing={playing}
         sourceCount={players.filter(p => p.club.id === selected.club.id).length} />}

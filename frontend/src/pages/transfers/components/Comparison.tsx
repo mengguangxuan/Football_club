@@ -1,3 +1,4 @@
+import { priceLabel } from '../functions/valuation'
 import { useState } from 'react'
 import { abilityLabels } from '@/ui/career/abilityLabels'
 import { points, positions, type Metric, type Player } from '../functions/market'
@@ -14,7 +15,7 @@ export function Comparison({ player, choices }: { player: Player; choices: Playe
     <label className="text-sm font-bold">与队内球员对比
       <select className="field my-3 font-normal" value={id} disabled={!choices.length} onChange={e => setId(e.target.value)}>
         {!choices.length && <option>暂无其他球员</option>}
-        {choices.map(p => <option key={p.id} value={p.id}>{p.profile.name} · {positions(p)}</option>)}
+        {choices.map(p => <option key={p.id} value={p.id}>{p.profile.name} · {positions(p)} · {priceLabel(p.id)}</option>)}
       </select>
     </label>
     <div className="mb-3 flex justify-between gap-3 text-xs">

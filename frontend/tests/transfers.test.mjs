@@ -26,3 +26,18 @@ test('search handles accents, team and secondary positions together', () => {
 test('comparison prioritizes shared positions and excludes self', () => {
   assert.deepEqual(peers(target, [own, defender, target]), [defender, own])
 })
+
+const { priceLabel, valuation } = await load('pages/transfers/functions/valuation')
+test('reference values follow the player ID and keep the actual valuation date', () => {
+  assert.deepEqual(valuation('api-football-1460'), { transfermarktId: 433177, eur: 110000000, date: '2026-06-03' })
+  assert.equal(priceLabel('api-football-1460'), '€1.1亿')
+  assert.equal(priceLabel('api-football-1485'), '€3,500万')
+  assert.equal(priceLabel('unknown'), '暂无估值')
+})
+test('missing valuations sort last in either direction', () => {
+  const high = player('api-football-1100', 'Haaland', 'city', .9)
+  const low = player('api-football-1460', 'Saka', 'arsenal', .8)
+  const sorted = sort => filterPlayers([target, high, low], 'home', 'market', [], '', '', '', sort)
+  assert.deepEqual(sorted('affordable'), [low, high, target])
+  assert.deepEqual(sorted('expensive'), [high, low, target])
+})

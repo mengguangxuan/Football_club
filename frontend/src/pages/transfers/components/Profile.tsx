@@ -1,3 +1,4 @@
+import { priceLabel, valuation } from '../functions/valuation'
 import { useState } from 'react'
 import { useCareer } from '@/layouts/career'
 import { TransferAthleteApi } from '@/apis/squad/TransferAthleteApi'
@@ -21,6 +22,7 @@ export function Profile({ player, own, clubs, playing, sourceCount }: Props) {
   const [target, setTarget] = useState(outgoing ? '' : team)
   const [confirming, confirm] = useState(false)
   const destination = clubs.find(c => c.id === target && c.id !== player.club.id)
+  const value = valuation(player.id)
   const name = player.profile.name
   const blocked = busy || playing || sourceCount <= 11 || !destination
   async function submit() {
@@ -39,6 +41,12 @@ export function Profile({ player, own, clubs, playing, sourceCount }: Props) {
         </div>
       </div>
       <p className="my-3 text-sm">体能 {player.condition.fitness} · {player.available ? '可出场' : '暂不可出场'}</p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-inset px-4 py-3">
+        <div className="text-xs text-muted">参考身价
+          {value && <time className="mt-1 block" dateTime={value.date}>估值于 {value.date}</time>}
+        </div>
+        <strong className="text-xl text-accent">{priceLabel(player.id)}</strong>
+      </div>
       {outgoing && <select className="field mb-3" aria-label="转入球队" value={target} disabled={busy}
         onChange={e => { setTarget(e.target.value); confirm(false) }}>
         <option value="">选择转入球队</option>
