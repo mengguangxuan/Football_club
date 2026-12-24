@@ -68,6 +68,8 @@ enum TargetGap:
 
 [当前 GRF 适配](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala) 只比较站位、人员和球队参数。接入时新增规则和人数上限的传输、增量比较、回执校验与续跑状态。协议不支持非空指令时，在报名或改阵时明确拒绝，禁止静默丢弃。过期窗口按现有校验返回 400，引擎确认失败返回 409，整个事务回滚。
 
+具体字段见 [GRF 指令协议](grf-directive-protocol.md)。预览中的 eligible 只列当前可执行者，传输时还要保留可能替补上场的人。引擎的[决策记录](grf-directive-checks.md)通过实际生效的方案版本还原到教练条目。
+
 ## 验收场景
 
 | 输入或操作 | 应观察到的结果 |

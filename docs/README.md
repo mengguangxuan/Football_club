@@ -20,6 +20,7 @@
 - [课程版战术方案与验收](tactics/tactics-v1.md)
 - [课程版战术类型与组合规则](tactics/tactics-v1-types.md)
 - [战术 API 设计草案](tactics/tactics-api.md) · [本场预览与应用](tactics/match-plan-api.md)
+- [把指令传给 GRF](tactics/grf-directive-protocol.md) · [逐步决策与球员控制](tactics/grf-directive-execution.md) · [如何验证战术生效](tactics/grf-directive-checks.md)
 - [教练战术系统设计概述](tactics/tactics-system.md)
 - [Scala 战术类型设计审查](tactics/tactics-type-design.md)
 - [GRF 战术能力与 Scala 战术类型审计](tactics/grf-tactics-audit.md)
