@@ -11,6 +11,8 @@ import services.squad.objects.TeamId
 import services.timeline.api.{GetRevisionPageMessage, ResolveRevisionMessage}
 import services.timeline.objects.ReadAt
 import SmokeData.*
+import services.finance.OfflineDecision
+import services.finance.api.NegotiateTransferMessage
 
 object VersionedCareerSmoke extends IOApp.Simple:
   def run: IO[Unit] = SmokeDatabase.empty { db =>
@@ -59,15 +61,23 @@ object VersionedCareerSmoke extends IOApp.Simple:
         assert(!second.members(player.id) && destination.members(player.id))
         assert(athlete.contains(Vector(player)))
       }
-      back <- db.runTransaction(transfer.copy(write = WorldWrite(world, 1, "return"), teamId = home).plan)
+      inquiry = NegotiateTransferMessage(WorldWrite(world, 1, "ask"), world.value, home, away, player.id, None, "")
+      ask <- db.runTransaction(OfflineDecision(inquiry)(_))
+      quote <- ask.toOption.get
+      _ <- db.runTransaction(quote.plan)
+      bid <- db.runTransaction(OfflineDecision(inquiry.copy(write = WorldWrite(world, 2, "bid"), offerEur = Some(1300000)))(_))
+      agreement <- bid.toOption.get
+      _ <- db.runTransaction(agreement.plan)
+      back <- db.runTransaction(transfer.copy(write = WorldWrite(world, 3, "return"), teamId = home).plan)
       last <- read(world)
       backHome <- members(last, home)
       historic <- members(current, away)
       log <- db.runTransaction(GetRevisionPageMessage(world, -1, 10).plan)
       _ <- IO {
-        assert(back.exists(_.revision == 2) && backHome.members(player.id) && historic.members(player.id))
+        assert(back.exists(_.revision == 4) && backHome.members(player.id) && historic.members(player.id))
         assert(log.exists(_.entries.flatMap(_.events) == Vector(CareerEvent.Created,
-          CareerEvent.AthleteTransferred(player.id, away), CareerEvent.AthleteTransferred(player.id, home))))
+          CareerEvent.AthleteTransferred(player.id, away), CareerEvent.TransferDiscussed(home, player.id),
+          CareerEvent.TransferDiscussed(home, player.id), CareerEvent.AthleteTransferred(player.id, home))))
         println("Versioned career opened, transferred twice at one instant and checked across two independent careers")
       }
     yield ()

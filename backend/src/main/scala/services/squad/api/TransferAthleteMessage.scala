@@ -41,7 +41,8 @@ final case class TransferAthleteMessage(write: WorldWrite, actor: String, athlet
       _ <- EitherT.cond[IO](source.coach.exists(_.control == CoachControl.Player) ||
         buyerCoach.exists(_.control == CoachControl.Player), (), CareerError.InvalidState("只能办理涉及执教球队的转会"))
       _ <- EitherT.cond[IO](source.members.size > 11, (), CareerError.InvalidState("原队需保留至少 11 名球员"))
-      _ <- EitherT(SettleTransferMessage(step, athleteId, seller, teamId).plan(c))
+      _ <- EitherT(SettleTransferMessage(step, athleteId, seller, teamId,
+        buyerCoach.exists(_.control == CoachControl.Player)).plan(c))
       closed = current.map { (key, m) =>
         if m.startsAt == at.instant then (key, m, true)
         else (key, m.copy(endsAt = Some(at.instant)), false)

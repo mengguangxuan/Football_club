@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { load } from './modules.mjs'
 const { filterPlayers, peers } = await load('pages/transfers/functions/market')
 const { priceLabel, valuation } = await load('pages/transfers/functions/valuation')
-const { quote } = await load('pages/transfers/functions/budget')
+const { quote, rounds, releasedOnSale } = await load('pages/transfers/functions/budget')
 
 const player = (id, name, club, speed, ...positions) => ({
   id, club: { id: club }, attributes: { physical_velocity: speed },
@@ -49,4 +49,26 @@ test('transfer preview uses buyer funds, sale share and explicit unpriced fee', 
     { fee: 35000000, credit: 28000000, shortfall: 0, available: 35000000 })
   assert.equal(quote(state, 'api-football-1460', 'home').shortfall, 75000000)
   assert.equal(quote(state, 'unknown', 'home').credit, 800000)
+})
+
+test('agreed fee overrides valuation and a move invalidates earlier rounds', () => {
+  const deal = { athleteId: '3', buyer: 'home', seller: 'away', priceEur: 1200000, status: 'Accepted', revision: 4 }
+  const state = { budgets: [{ teamId: 'home', availableEur: 1300000 }], salePercent: 80,
+    decisions: [{ Transfer: deal }], payments: [] }
+  assert.equal(quote(state, '3', 'home', deal.priceEur).fee, 1200000)
+  assert.deepEqual(rounds(state, 'home', 'away', '3'), [deal])
+  assert.deepEqual(rounds(state, 'home', 'other', '3'), [])
+  state.payments.push({ revision: 5, athleteId: '3' })
+  assert.deepEqual(rounds(state, 'home', 'away', '3'), [])
+})
+
+test('conditional grant counts gross sales after approval and unlocks once', () => {
+  const sale = revision => ({ revision, seller: 'home', feeEur: 500000 })
+  const state = { payments: [sale(1), sale(3)], decisions: [
+    { Budget: { teamId: 'home', revision: 2, conditional: true, grantedEur: 1000000 } },
+  ] }
+  assert.equal(releasedOnSale(state, 'home', 499999), 0)
+  assert.equal(releasedOnSale(state, 'home', 500000), 1000000)
+  state.payments.push(sale(4))
+  assert.equal(releasedOnSale(state, 'home', 500000), 0)
 })

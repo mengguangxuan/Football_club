@@ -28,6 +28,10 @@ private[timeline] object TimelineEventTable:
           case AthleteTransferred(id, team) =>
             q.setString(5, team.value)
             q.setString(6, id.value)
+          case BudgetDecided(team) => q.setString(5, team.value)
+          case TransferDiscussed(team, id) =>
+            q.setString(5, team.value)
+            q.setString(6, id.value)
           case CoachAppointed(team, _) => q.setString(5, team.value)
           case RelationshipsChanged(team) => q.setString(5, team.value)
           case ConversationRecorded(team, id) =>

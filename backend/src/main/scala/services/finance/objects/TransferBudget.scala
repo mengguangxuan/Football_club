@@ -6,7 +6,7 @@ import services.squad.objects.TeamId
 
 final case class TransferBudget(teamId: TeamId, accounts: Option[ClubAccounts], annualEur: Long,
     summerNetEur: Long, supportEur: Long, emergencyEur: Long, spentEur: Long, returnedEur: Long,
-    availableEur: Long)
+    availableEur: Long, extraEur: Long = 0L)
 
 object TransferBudget:
   given Encoder[TransferBudget] = deriveEncoder

@@ -10,5 +10,6 @@ export interface TransferBudget {
   emergencyEur: number
   spentEur: number
   returnedEur: number
+  extraEur: number
   availableEur: number
 }

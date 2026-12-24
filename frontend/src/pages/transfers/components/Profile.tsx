@@ -1,4 +1,5 @@
-import { quote, euros } from '../functions/budget'
+import { Negotiation } from './Negotiation'
+import { quote, euros, rounds, releasedOnSale } from '../functions/budget'
 import type { ClubFinances } from '@/objects/finance/apiTypes/ClubFinances'
 import { priceLabel, valuation } from '../functions/valuation'
 import { useState } from 'react'
@@ -27,9 +28,12 @@ export function Profile({ finance, player, own, clubs, playing, sourceCount }: P
   const destination = clubs.find(c => c.id === target && c.id !== player.club.id)
   const value = valuation(player.id)
   const name = player.profile.name
-  const { fee, credit, shortfall, available } = quote(finance, player.id, target)
+  const history = rounds(finance, team, player.club.id, player.id)
+  const accepted = history[0]?.status === 'Accepted'
+  const { fee, credit, shortfall, available } = quote(finance, player.id, target, accepted ? history[0].priceEur : undefined)
+  const extra = outgoing ? releasedOnSale(finance, team, fee) : 0
   const ownBudget = finance.budgets.find(b => b.teamId === team)?.availableEur ?? 0
-  const balance = ownBudget + (outgoing ? credit : -fee)
+  const balance = ownBudget + (outgoing ? credit + extra : -fee)
   const blocked = shortfall > 0 || busy || playing || sourceCount <= 11 || !destination
   async function submit() {
     if (blocked || !destination) return
@@ -58,22 +62,27 @@ export function Profile({ finance, player, own, clubs, playing, sourceCount }: P
         <option value="">选择转入球队</option>
         {clubs.filter(c => c.id !== team).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>}
-      <div className="mb-3 space-y-1 text-sm">
-        <p>{value ? '按参考身价成交' : '未估值球员统一费用'} · {euros(fee)}</p>
-        {outgoing && <p>返还预算 {euros(credit)}{destination && ' · 买方可用 ' + euros(available)}</p>}
-        {destination && (shortfall > 0
-          ? <p className="text-rose-action">{outgoing ? '买方' : '本队'}预算不足，还差 {euros(shortfall)}</p>
-          : <p className="text-accent">交易后本队预算 {euros(balance)}</p>)}
-      </div>
       {sourceCount <= 11 && <p className="mb-2 text-sm text-rose-action">原队需保留至少 11 名球员。</p>}
-      {confirming && destination ? <div className="rounded-xl border border-accent/40 bg-inset p-4">
-        <p className="font-bold">{player.club.name} → {destination.name}</p>
-        <p className="my-3 text-sm text-muted">确认后，{name} 将立即转会并写入存档。本队预算将{outgoing ? '增加 ' + euros(credit) : '扣除 ' + euros(fee)}，首发草稿将重排。</p>
-        <div className="flex gap-2">
-          <button className="primary" disabled={blocked} onClick={submit}>确认{action}</button>
-          <button className="secondary" onClick={() => confirm(false)}>取消</button>
+      {!outgoing && <Negotiation player={player} history={history} available={ownBudget}
+        reference={fee} blocked={playing || sourceCount <= 11} />}
+      {(outgoing || accepted) && <>
+        <div className="mb-3 space-y-1 text-sm">
+          {extra > 0 && <p>同时解锁董事会拨款 {euros(extra)}</p>}
+          <p>{accepted ? '协议转会费' : value ? '按参考身价成交' : '未估值球员统一费用'} · {euros(fee)}</p>
+          {outgoing && <p>返还预算 {euros(credit)}{destination && ' · 买方可用 ' + euros(available)}</p>}
+          {destination && (shortfall > 0
+            ? <p className="text-rose-action">{outgoing ? '买方' : '本队'}预算不足，还差 {euros(shortfall)}</p>
+            : <p className="text-accent">交易后本队预算 {euros(balance)}</p>)}
         </div>
-      </div> : <button className="primary w-full" disabled={blocked} onClick={() => confirm(true)}>{action}球员</button>}
+        {confirming && destination ? <div className="rounded-xl border border-accent/40 bg-inset p-4">
+          <p className="font-bold">{player.club.name} → {destination.name}</p>
+          <p className="my-3 text-sm text-muted">确认后，{name} 将立即转会并写入存档。本队预算将{outgoing ? '增加 ' + euros(credit + extra) : '扣除 ' + euros(fee)}，首发草稿将重排。</p>
+          <div className="flex gap-2">
+            <button className="primary" disabled={blocked} onClick={submit}>确认{action}</button>
+            <button className="secondary" onClick={() => confirm(false)}>取消</button>
+          </div>
+        </div> : <button className="primary w-full" disabled={blocked} onClick={() => confirm(true)}>{action}球员</button>}
+      </>}
       <Comparison player={player} choices={peers(player, own)} />
     </section>
   )

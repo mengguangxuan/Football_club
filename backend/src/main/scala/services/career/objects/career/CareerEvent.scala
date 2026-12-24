@@ -22,6 +22,8 @@ enum CareerEvent:
   case TrainingCompleted(trainingId: TrainingId)
   case CalendarAdvanced
   case AthleteTransferred(athleteId: AthleteId, teamId: TeamId)
+  case BudgetDecided(teamId: TeamId)
+  case TransferDiscussed(teamId: TeamId, athleteId: AthleteId)
   case CoachAppointed(teamId: TeamId, coachId: CoachId)
   case RelationshipsChanged(teamId: TeamId)
   case AthleteActed(action: AthleteAction)

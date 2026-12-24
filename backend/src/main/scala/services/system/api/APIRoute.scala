@@ -14,19 +14,21 @@ import scala.reflect.ClassTag
 
 final case class APIRoute(
   name: String,
-  run: (String, Connection) => IO[APIRoute.Result]
+  run: (String, Connection) => IO[APIRoute.Result],
+  prepare: Option[DeferredRoute.Prepare] = None
 )
 
 object APIRoute:
   type Result = Either[(Int, Json), Json]
 
   def apply[Message <: APIMessage[Either[CareerError, Response]]: ClassTag: Decoder, Response: Encoder]: APIRoute =
-    withErrors[Message, Response, CareerError] {
-      case CareerError.InvalidInput(text) => 400 -> errorBody("InvalidInput", text)
-      case CareerError.InvalidState(text) => 409 -> errorBody("InvalidState", text)
-      case CareerError.Conflict(text) => 409 -> errorBody("Conflict", text)
-      case CareerError.Missing(text) => 404 -> errorBody("Missing", text)
-    }
+    withErrors[Message, Response, CareerError](failure)
+
+  def failure(error: CareerError): (Int, Json) = error match
+    case CareerError.InvalidInput(text) => 400 -> errorBody("InvalidInput", text)
+    case CareerError.InvalidState(text) => 409 -> errorBody("InvalidState", text)
+    case CareerError.Conflict(text) => 409 -> errorBody("Conflict", text)
+    case CareerError.Missing(text) => 404 -> errorBody("Missing", text)
 
   def withErrors[Message <: APIMessage[Either[Failure, Response]]: ClassTag: Decoder, Response: Encoder, Failure](
     failure: Failure => (Int, Json)

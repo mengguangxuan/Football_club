@@ -1,3 +1,4 @@
+import { Board } from './Board'
 import type { ClubFinances } from '@/objects/finance/apiTypes/ClubFinances'
 import type { Team } from '@/objects/squad/team/Team'
 import { playerName } from '@/ui/career/players'
@@ -7,13 +8,14 @@ import { euros } from '../functions/budget'
 import type { Player } from '../functions/market'
 
 interface Props {
+  playing: boolean
   finance: ClubFinances
   team: string
   clubs: Team[]
   players: Player[]
 }
 
-export function Budget({ finance, team, clubs, players }: Props) {
+export function Budget({ playing, finance, team, clubs, players }: Props) {
   const b = finance.budgets.find(row => row.teamId === team)
   if (!b) return <p role="alert">未找到本队预算。</p>
   const a = b.accounts
@@ -35,6 +37,8 @@ export function Budget({ finance, team, clubs, players }: Props) {
         <p className="mt-1 font-bold tabular-nums">{euros(Number(amount))}</p>
       </div>)}
     </div>
+    <Board finance={finance} playing={playing} />
+    <p className="mt-2 text-xs text-muted">启用 AI 时，申请、谈判留言及相关球队资料会发送给 Codex。请勿填写私人信息。超时将采用本地规则。</p>
     <details className="mt-3 border-t border-line pt-3 text-sm">
       <summary className="cursor-pointer text-accent">董事会预算说明与转会流水（{ledger.length}）</summary>
       <div className="mt-4 grid gap-5 md:grid-cols-2">
@@ -43,6 +47,7 @@ export function Budget({ finance, team, clubs, players }: Props) {
           <p>年度额度 {euros(b.annualEur)}</p>
           {year === 2026 && <p>扣除夏窗净支出 {euros(b.summerNetEur)}（负数为净收入）</p>}
           {b.supportEur > 0 && <p>冬窗保底补足 {euros(b.supportEur)}</p>}
+          {b.extraEur > 0 && <p>申请追加到账 {euros(b.extraEur)}</p>}
           {b.emergencyEur > 0 && <p className="text-accent">保级紧急追加 {euros(b.emergencyEur)}</p>}
           <p className="text-xs leading-5 text-muted">每年 7 月重置。买入全额扣款，卖出后董事会保留 {100 - finance.salePercent}%。</p>
         </div>

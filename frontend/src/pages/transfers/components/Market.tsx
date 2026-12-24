@@ -1,33 +1,46 @@
 import { Listings } from './Listings'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useCareer } from '@/layouts/career'
 import { positionLabels } from '@/ui/career/players'
 import { abilityLabels } from '@/ui/career/abilityLabels'
 import { filterPlayers, tabs, type MarketSort, type Tab } from '../functions/market'
 import type { loadMarket } from '../functions/loadMarket'
 import { Budget } from './Budget'
-import { feeFor } from '../functions/budget'
+import { feeFor, rounds } from '../functions/budget'
 import { Profile } from './Profile'
 
 type Props = Awaited<ReturnType<typeof loadMarket>> & {
+  filters: ReturnType<typeof useMarketFilters>
   tab: Tab
   setTab: (tab: Tab) => void
   saved: string[]
   toggle: (id: string) => void
 }
 
-export function Market({ players, clubs, finance, playing, tab, setTab, saved, toggle }: Props) {
-  const { team } = useCareer()
+export function useMarketFilters() {
   const [name, setName] = useState('')
   const [club, setClub] = useState('')
   const [position, setPosition] = useState('')
   const [metric, setMetric] = useState<MarketSort>('expensive')
   const [within, limit] = useState(false)
   const [id, select] = useState('')
+  return { name, setName, club, setClub, position, setPosition, metric, setMetric, within, limit, id, select }
+}
+
+export function Market({ filters, players, clubs, finance, playing, tab, setTab, saved, toggle }: Props) {
+  const { team } = useCareer()
+  const { name, setName, club, setClub, position, setPosition, metric, setMetric, within, limit, id, select } = filters
   const others = clubs.filter(c => c.id !== team)
   const own = players.filter(p => p.club.id === team)
   const available = finance.budgets.find(b => b.teamId === team)?.availableEur ?? 0
-  const pool = within ? players.filter(p => feeFor(finance, p.id) <= available) : players
+  const deals = useMemo(() => new Map(players.flatMap(p => {
+    const last = rounds(finance, team, p.club.id, p.id)[0]
+    return last ? [[p.id, last] as const] : []
+  })), [players, finance, team])
+  const pool = within ? players.filter(p => {
+    const d = deals.get(p.id)
+    return (d?.status === 'Accepted' ? d.priceEur : feeFor(finance, p.id)) <= available
+  }) : players
   const rows = filterPlayers(pool, team, tab, saved, name, club, position, metric)
   const selected = rows.find(p => p.id === id) ?? rows[0]
   function reset(next: Tab) {
@@ -39,16 +52,22 @@ export function Market({ players, clubs, finance, playing, tab, setTab, saved, t
     limit(false)
   }
   return <>
-    <Budget finance={finance} team={team} clubs={clubs} players={players} />
+    <Budget playing={playing} finance={finance} team={team} clubs={clubs} players={players} />
     <div className="mb-4 flex flex-wrap items-center gap-2">
       {(Object.keys(tabs) as Tab[]).map(t =>
         <button key={t} aria-pressed={tab === t} className={tab === t ? 'primary' : 'secondary'}
           onClick={() => reset(t)}>{tabs[t]}</button>)}
       {tab !== 'outgoing' && <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" className="accent-accent" checked={within} onChange={e => limit(e.target.checked)} />
-        仅看预算内</label>}
+        仅看预算内（协议价或参考价）</label>}
       <a href="#/squad" className="ml-auto text-sm font-semibold text-accent">一线队 · {own.length} 人 →</a>
     </div>
+    {deals.size > 0 && <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+      继续谈判
+      {players.filter(p => deals.has(p.id)).map(p => <button className="secondary" key={p.id}
+        onClick={() => { reset('market'); select(p.id) }}>{p.profile.name}
+        {deals.get(p.id)?.status === 'Accepted' && ' · 待签入'}</button>)}
+    </div>}
     {playing && <p className="mb-4 text-rose-action">比赛进行中，完赛后可以办理转会。</p>}
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,1fr)]">
       <section className="panel min-w-0 overflow-hidden">

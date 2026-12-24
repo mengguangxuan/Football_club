@@ -26,11 +26,13 @@ val reply = GenerateTextMessage(request).plan()
 
 ## 事务边界
 
-通用消息的 plan() 无 JDBC 参数。现有 Main.dispatch 将普通路由包在 database.runRoute 中，未来接入业务时需要在 system 层单独编排以下三步。不要在普通写消息或现有路由事务中等待推理。
+通用消息的 plan() 无 JDBC 参数。现有 Main.dispatch 将普通路由包在 database.runRoute 中，董事会申请和卖方谈判通过 [DeferredRoute](../../backend/src/main/scala/services/system/api/DeferredRoute.scala) 和 RouteAccess.deferred 分三步执行。不要在普通写消息或现有路由事务中等待推理。
 
 1. 短事务鉴权并读取指定版本，构造只含必要数据的请求，释放连接。
 2. 执行模型调用。用户可取消 IO。Disabled、Busy、Timeout、Unavailable、Authentication、RateLimited、Transient、InvalidRequest、InvalidOutput 或 Failed 均不会自动写入生涯。保留手动操作入口。
 3. 需要提交时再鉴权，检查版本和草稿是否仍有效。通过所属服务的写消息校验及提交。操作 ID 和冲突处理沿用现有约定。模型没有修改游戏状态的权限。
+
+[财务决策](../../backend/src/main/scala/services/finance/utils/DecisionOptions.scala)只允许模型从后端给出的选项中选择，并附上简短解释。董事会获得球队资料、排名、预算和申请，卖方获得两队名称、球员姓名、身价、队内身价更高的人数、本轮报价及最近四轮记录。玩家填写的理由和留言也会发送。财务服务等待上限为 22 秒，模型不可用或输出未通过校验时按首个规则选项处理，页面标明来源。重放已提交的操作不会再次调用模型。
 
 ## 运行
 

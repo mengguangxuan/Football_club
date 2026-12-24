@@ -18,6 +18,8 @@ export type CareerEvent =
   | { TrainingScheduled: { trainingId: TrainingId } }
   | { TrainingCompleted: { trainingId: TrainingId } }
   | { CalendarAdvanced: Record<string, never> }
+  | { BudgetDecided: { teamId: TeamId } }
+  | { TransferDiscussed: { teamId: TeamId; athleteId: AthleteId } }
   | { AthleteTransferred: { athleteId: AthleteId; teamId: TeamId } }
   | { CoachAppointed: { teamId: TeamId; coachId: CoachId } }
   | { RelationshipsChanged: { teamId: TeamId } }

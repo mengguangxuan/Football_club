@@ -51,12 +51,16 @@ object Main extends IOApp:
       AccountRoutes.publicMessages.map(_ -> Access.Public) ++
       (AccountRoutes.signedInMessages ++ CareerRoutes.signedInMessages).map(_ -> Access.SignedIn))
       .map((route, access) => route.name -> (route -> access)).toMap
-    Resource.make(IO.blocking {
-      val http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0)
-      http.createContext("/", exchange => handle(exchange, routes, database).unsafeRunSync())
-      http.start()
-      http
-    })(server => IO.blocking(server.stop(0)))
+    Resource.make(IO(java.util.concurrent.Executors.newFixedThreadPool(16)))(pool =>
+      IO(pool.shutdownNow()).void).flatMap { pool =>
+      Resource.make(IO.blocking {
+        val http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0)
+        http.setExecutor(pool)
+        http.createContext("/", exchange => handle(exchange, routes, database).unsafeRunSync())
+        http.start()
+        http
+      })(server => IO.blocking(server.stop(0)))
+    }
 
   private def handle(exchange: HttpExchange, routes: Map[String, (APIRoute, Access)], database: Database): IO[Unit] =
     dispatch(exchange, routes, database).attempt.flatMap {
@@ -86,12 +90,14 @@ object Main extends IOApp:
           if bytes.length > maxBodyBytes then IO.pure(413 -> APIRoute.errorBody("BodySize", "Request body is too large"))
           else
             val body = new String(bytes, UTF_8)
-            database.runRoute { connection =>
-              access match
-                case Access.Public => route.run(body, connection)
-                case Access.SignedIn => RouteAccess.signedIn(route, body, token, connection)
-                case Access.Career => RouteAccess.career(route, body, token, connection)
-            }
+            route.prepare match
+              case Some(prepare) => RouteAccess.deferred(route, body, token, database, prepare)
+              case None => database.runRoute { connection =>
+                access match
+                  case Access.Public => route.run(body, connection)
+                  case Access.SignedIn => RouteAccess.signedIn(route, body, token, connection)
+                  case Access.Career => RouteAccess.career(route, body, token, connection)
+              }
         }
 
   private def send(exchange: HttpExchange, status: Int, json: Json): IO[Unit] = IO.blocking {

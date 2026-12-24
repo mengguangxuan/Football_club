@@ -5,26 +5,47 @@ import services.athlete.objects.AthleteId
 import services.career.api.CreateVersionedCareerMessage
 import services.career.objects.CareerError
 import services.career.objects.apiTypes.WorldWrite
-import services.finance.api.GetClubFinancesMessage
+import services.finance.OfflineDecision
+import services.finance.api.*
 import services.squad.api.TransferAthleteMessage
 import services.timeline.api.ResolveRevisionMessage
 import SmokeData.*
 
 object FinanceRegression extends IOApp.Simple:
   def run: IO[Unit] = SmokeDatabase.use { db =>
-    val star = awayRoster.head.copy(id = AthleteId("api-football-1100"))
-    val initial = setup.copy(athletes = setup.athletes.map(a => if a.id == awayRoster.head.id then star else a),
-      squads = setup.squads.map(m => if m.athleteId == awayRoster.head.id then m.copy(athleteId = star.id) else m))
+    val star = homeRoster.head.copy(id = AthleteId("api-football-1100"))
+    val initial = setup.copy(athletes = setup.athletes.map(a => if a.id == homeRoster.head.id then star else a),
+      squads = setup.squads.map(m => if m.athleteId == homeRoster.head.id then m.copy(athleteId = star.id) else m))
     def read(revision: Option[Long] = None) = for
       at <- db.runTransaction(ResolveRevisionMessage(world, revision).plan)
       state <- db.runTransaction(GetClubFinancesMessage(at.toOption.get).plan)
     yield state.toOption.get
-    val buy = TransferAthleteMessage(WorldWrite(world, 0, "buy"), world.value, awayBench, home)
+    val buy = TransferAthleteMessage(WorldWrite(world, 3, "buy"), world.value, awayBench, home)
     for
       _ <- db.runTransaction(CreateVersionedCareerMessage(WorldWrite(world, -1, "open"), world.value, initial).plan)
       before <- read()
-      rejected <- db.runTransaction(buy.copy(athleteId = star.id).plan)
-      _ <- IO(assert(rejected.left.exists(_.toString.contains("预算不足"))))
+      costly <- db.runTransaction(TransferAthleteMessage(WorldWrite(world, 0, "costly"), world.value, star.id, away).plan)
+      _ <- IO(assert(costly.left.exists(_.toString.contains("预算不足"))))
+      bypass <- db.runTransaction(buy.copy(write = WorldWrite(world, 0, "direct")).plan)
+      _ <- IO(assert(bypass.left.exists(_.toString.contains("协议"))))
+      inquiry = NegotiateTransferMessage(WorldWrite(world, 0, "ask"), world.value, home, away, awayBench, None, "")
+      deferral <- db.runTransaction(OfflineDecision(inquiry)(_))
+      competing <- db.runTransaction(OfflineDecision(inquiry.copy(write = WorldWrite(world, 0, "race")))(_))
+      ask <- deferral.toOption.get
+      _ <- db.runTransaction(ask.plan)
+      late <- competing.toOption.get
+      conflict <- db.runTransaction(late.plan)
+      _ <- IO(assert(conflict.isLeft))
+      bid = (rev: Long, amount: Long) => inquiry.copy(write = WorldWrite(world, rev, s"bid$rev"), offerEur = Some(amount))
+      rejected <- db.runTransaction(OfflineDecision(bid(1, 30000000))(_))
+      _ <- IO(assert(rejected.left.exists(_.toString.contains("预算"))))
+      bargain <- db.runTransaction(OfflineDecision(bid(1, 1000000))(_))
+      counter <- bargain.toOption.get
+      _ <- db.runTransaction(counter.plan)
+      deal <- db.runTransaction(OfflineDecision(bid(2, 1150000))(_))
+      accepted <- deal.toOption.get
+      _ <- db.runTransaction(accepted.plan)
+      agreed <- read()
       rolled <- db.runTransaction { c =>
         buy.plan(c).map { result =>
           assert(result.isRight, result)
@@ -32,17 +53,28 @@ object FinanceRegression extends IOApp.Simple:
         }
       }
       unchanged <- read()
-      _ <- IO(assert(rolled.isLeft && unchanged == before))
+      _ <- IO(assert(rolled.isLeft && unchanged == agreed))
       moved <- db.runTransaction(buy.plan)
       repeat <- db.runTransaction(buy.plan)
       past <- read(Some(0))
       now <- read()
       _ <- IO {
         assert(moved.isRight && moved == repeat && past == before && now.payments.size == 1)
-        assert(now.budgets.find(_.teamId == home).get.availableEur == 24000000)
-        assert(now.budgets.find(_.teamId == away).get.availableEur == 25800000)
-        assert(now.payments.head.creditedEur == 800000)
+        assert(now.budgets.find(_.teamId == home).get.availableEur == 23850000)
+        assert(now.budgets.find(_.teamId == away).get.availableEur == 25920000)
+        assert(now.payments.head.creditedEur == 920000)
         println("Finance: insufficient funds, rollback, replay, both balances and historical reads passed")
       }
+      request = RequestBudgetMessage(WorldWrite(world, 4, "board"), world.value, home, 1000000, "补强")
+      job <- db.runTransaction(OfflineDecision(request, Some("conditional"))(_))
+      decision <- job.toOption.get
+      posted <- db.runTransaction(decision.plan)
+      replay <- db.runTransaction(decision.plan)
+      waiting <- read()
+      again <- db.runTransaction(OfflineDecision(request.copy(write = WorldWrite(world, 5, "again")))(_))
+      _ <- IO(assert(posted.isRight && replay == posted && again.isLeft && waiting.budgets == now.budgets))
+      _ <- db.runTransaction(TransferAthleteMessage(WorldWrite(world, 5, "sell"), world.value, awayBench, away).plan)
+      released <- read()
+      _ <- IO(assert(released.budgets.find(_.teamId == home).get.extraEur == 1000000))
     yield ()
   }

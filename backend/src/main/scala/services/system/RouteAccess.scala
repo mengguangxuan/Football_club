@@ -19,6 +19,12 @@ private[system] object RouteAccess:
     }
 
   private[system] def career(route: APIRoute, body: String, token: Option[String], connection: Connection): IO[APIRoute.Result] =
+    trustedCareer(route, body, token, connection).flatMap {
+      case Left(error) => IO.pure(Left(error))
+      case Right(payload) => route.run(payload.noSpaces, connection)
+    }
+
+  private def trustedCareer(route: APIRoute, body: String, token: Option[String], connection: Connection): IO[APIRoute.Result] =
     authenticate(token, body, connection) { (account, _, payload) =>
       val cursor = payload.hcursor
       val ids = Vector(cursor.get[String]("worldId").toOption, cursor.downField("write").get[String]("worldId").toOption).flatten
@@ -30,7 +36,19 @@ private[system] object RouteAccess:
       }
       if account.clubId.isEmpty || ids.isEmpty || ids.exists(_ != account.id) || !eligibleSetup then
         IO.pure(Left(403 -> APIRoute.errorBody("Forbidden", "只能操作本人所选球队的生涯存档")))
-      else route.run(payload.mapObject(_.add("actor", Json.fromString(account.id))).noSpaces, connection)
+      else IO.pure(Right(payload.mapObject(_.add("actor", Json.fromString(account.id)))))
+    }
+
+  def deferred(route: APIRoute, body: String, token: Option[String], db: Database,
+      prepare: services.system.api.DeferredRoute.Prepare): IO[(Int, Json)] =
+    db.runTransaction { c =>
+      trustedCareer(route, body, token, c).flatMap {
+        case Left(error) => IO.pure(Left(error))
+        case Right(trusted) => prepare(trusted.noSpaces, c)
+      }
+    }.flatMap {
+      case Left(error) => IO.pure(error)
+      case Right(job) => job.flatMap(commit => db.runRoute(c => career(commit, body, token, c)))
     }
 
   private def authenticate(token: Option[String], body: String, connection: Connection)(
