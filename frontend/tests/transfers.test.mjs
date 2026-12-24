@@ -72,3 +72,24 @@ test('conditional grant counts gross sales after approval and unlocks once', () 
   state.payments.push(sale(4))
   assert.equal(releasedOnSale(state, 'home', 500000), 0)
 })
+
+test('league follows current club, combines with shortlist and resets to all leagues', () => {
+  const spanish = { ...target, club: { id: 'market-541', marketLeague: 'LaLiga' } }
+  const filter = (league, tab = 'market', club = '') => filterPlayers(
+    [own, spanish, rival], 'home', tab, ['3'], 'diaz', club, 'Winger', 'physical_velocity', league)
+  assert.deepEqual(filter('LaLiga', 'saved'), [spanish])
+  assert.deepEqual(filter('PremierLeague'), [rival])
+  assert.deepEqual(filter('LaLiga', 'market', 'other'), [])
+  assert.deepEqual(filter(''), [rival, spanish])
+})
+
+test('market covers all five leagues with unique valuation links', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const prices = JSON.parse(await readFile(new URL('../src/pages/transfers/marketValues.json', import.meta.url)))
+  const totals = JSON.parse(await readFile(new URL('../../backend/src/main/resources/market-squads.json', import.meta.url)))
+  assert.equal(Object.keys(totals).length, 76)
+  assert.ok(Object.values(totals).every(n => Number.isSafeInteger(n) && n > 0))
+  assert.equal(Object.keys(prices).length, 2394)
+  assert.equal(new Set(Object.values(prices).map(p => p.transfermarktId)).size, 2394)
+  assert.equal(valuation('api-football-653').eur, 4000000)
+})

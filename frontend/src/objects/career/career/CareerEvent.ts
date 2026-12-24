@@ -9,6 +9,7 @@ import type { TrainingId } from '@/objects/training/training/TrainingId'
 
 export type CareerEvent =
   | { Created: Record<string, never> }
+  | { MarketExpanded: Record<string, never> }
   | { SeasonAdded: { seasonId: SeasonId } }
   | { TacticSaved: { tacticId: TacticId; version: number } }
   | { MatchScheduled: { matchId: MatchId } }

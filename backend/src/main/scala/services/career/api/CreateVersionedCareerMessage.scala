@@ -52,6 +52,8 @@ final case class CreateVersionedCareerMessage(write: WorldWrite, actor: String, 
             _ <- EitherT.cond[IO](inserted, (), CareerError.Conflict("Career already exists"))
             _ <- EitherT(RegisterAthletesMessage(step, setup.athletes).plan(connection))
             _ <- EitherT(RegisterSquadMessage(step, setup.teams, setup.coaches, setup.squads, setup.appointments).plan(connection))
+            _ <- opening.filter(_.id == ExpandMarketsMessage.opening).traverse_(o =>
+              EitherT(services.squad.api.RegisterMarketMessage(step, o.id).plan(connection)))
             managed = setup.appointments.filter(a => a.control == CoachControl.Player && !a.startsAt.isAfter(setup.at) &&
               a.endsAt.forall(_.isAfter(setup.at))).map(_.teamId)
             _ <- managed.traverse_(team => EitherT(PrepareTeamRelationshipsMessage(step, team, setup.seed).plan(connection)))

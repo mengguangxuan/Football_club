@@ -5,7 +5,7 @@ import services.athlete.api.GetAthletesMessage
 import services.career.api.{CreateVersionedCareerMessage, GetCareerMessage}
 import services.career.objects.{CareerEvent, CareerId}
 import services.career.objects.apiTypes.WorldWrite
-import services.squad.api.{GetRegisteredSquadMessage, TransferAthleteMessage}
+import services.squad.api.{GetMarketSquadsMessage, GetRegisteredSquadMessage, TransferAthleteMessage}
 import services.athlete.objects.AthleteId
 import services.squad.objects.TeamId
 import services.timeline.api.{GetRevisionPageMessage, ResolveRevisionMessage}
@@ -72,6 +72,12 @@ object VersionedCareerSmoke extends IOApp.Simple:
       last <- read(world)
       backHome <- members(last, home)
       historic <- members(current, away)
+      market <- db.runTransaction(GetMarketSquadsMessage(current).plan)
+      returned <- db.runTransaction(GetMarketSquadsMessage(last).plan)
+      _ <- IO {
+        assert(market.exists(_.filter(_.athleteId == player.id).map(_.teamId) == Vector(away)))
+        assert(returned.exists(_.filter(_.athleteId == player.id).map(_.teamId) == Vector(home)))
+      }
       log <- db.runTransaction(GetRevisionPageMessage(world, -1, 10).plan)
       _ <- IO {
         assert(back.exists(_.revision == 4) && backHome.members(player.id) && historic.members(player.id))

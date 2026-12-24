@@ -1,5 +1,7 @@
+import { leagueNames } from '@/pages/clubSelection/labels'
 import { Listings } from './Listings'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import type { useMarketFilters } from '../hooks/useMarketFilters'
 import { useCareer } from '@/layouts/career'
 import { positionLabels } from '@/ui/career/players'
 import { abilityLabels } from '@/ui/career/abilityLabels'
@@ -17,20 +19,10 @@ type Props = Awaited<ReturnType<typeof loadMarket>> & {
   toggle: (id: string) => void
 }
 
-export function useMarketFilters() {
-  const [name, setName] = useState('')
-  const [club, setClub] = useState('')
-  const [position, setPosition] = useState('')
-  const [metric, setMetric] = useState<MarketSort>('expensive')
-  const [within, limit] = useState(false)
-  const [id, select] = useState('')
-  return { name, setName, club, setClub, position, setPosition, metric, setMetric, within, limit, id, select }
-}
-
 export function Market({ filters, players, clubs, finance, playing, tab, setTab, saved, toggle }: Props) {
   const { team } = useCareer()
-  const { name, setName, club, setClub, position, setPosition, metric, setMetric, within, limit, id, select } = filters
-  const others = clubs.filter(c => c.id !== team)
+  const { name, setName, league, setLeague, club, setClub, position, setPosition, metric, setMetric, within, limit, id, select } = filters
+  const others = clubs.filter(c => c.id !== team && (!league || (c.marketLeague ?? 'PremierLeague') === league))
   const own = players.filter(p => p.club.id === team)
   const available = finance.budgets.find(b => b.teamId === team)?.availableEur ?? 0
   const deals = useMemo(() => new Map(players.flatMap(p => {
@@ -41,10 +33,11 @@ export function Market({ filters, players, clubs, finance, playing, tab, setTab,
     const d = deals.get(p.id)
     return (d?.status === 'Accepted' ? d.priceEur : feeFor(finance, p.id)) <= available
   }) : players
-  const rows = filterPlayers(pool, team, tab, saved, name, club, position, metric)
+  const rows = filterPlayers(pool, team, tab, saved, name, club, position, metric, league)
   const selected = rows.find(p => p.id === id) ?? rows[0]
   function reset(next: Tab) {
     setTab(next)
+    setLeague('')
     setName('')
     setClub('')
     setPosition('')
@@ -71,6 +64,12 @@ export function Market({ filters, players, clubs, finance, playing, tab, setTab,
     {playing && <p className="mb-4 text-rose-action">比赛进行中，完赛后可以办理转会。</p>}
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,1fr)]">
       <section className="panel min-w-0 overflow-hidden">
+        {tab !== 'outgoing' && clubs.some(c => c.marketLeague) &&
+          <div className="flex flex-wrap gap-2 px-4 pt-4" aria-label="联赛筛选">
+            {Object.entries({ '': '全部联赛', ...leagueNames }).map(([key, label]) =>
+              <button key={key} className={league === key ? 'primary' : 'secondary'} aria-pressed={league === key}
+                onClick={() => { setLeague(key); setClub(''); select('') }}>{label}</button>)}
+          </div>}
         <div className="grid gap-2 p-4 sm:grid-cols-2">
           <input className="field" type="search" placeholder="搜索球员姓名" aria-label="搜索球员姓名"
             value={name} onChange={e => setName(e.target.value)} />
@@ -92,7 +91,7 @@ export function Market({ filters, players, clubs, finance, playing, tab, setTab,
           <span>{rows.length} 名球员 {tab === 'saved' && '· 关注仅保存在本机'}</span>
           <button onClick={() => reset(tab)}>清空筛选</button>
         </div>
-        <Listings key={JSON.stringify([tab, name, club, position, metric, within])}
+        <Listings key={JSON.stringify([tab, name, league, club, position, metric, within])}
           rows={rows} metric={metric} tab={tab} saved={saved} toggle={toggle} selected={selected} select={select} />
       </section>
       {selected && <Profile key={selected.id} finance={finance} player={selected} own={own} clubs={clubs} playing={playing}

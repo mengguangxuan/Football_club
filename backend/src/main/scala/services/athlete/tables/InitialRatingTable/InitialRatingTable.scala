@@ -35,3 +35,25 @@ private[athlete] object InitialRatingTable:
       ()
     }
   }
+
+  def marketPlayers(c: Connection, opening: String, ids: Set[services.athlete.objects.AthleteId]) = IO.blocking {
+    import services.athlete.objects.*
+    import Position.*
+    val positions = Map("Goalkeeper" -> Vector(Goalkeeper), "Defender" -> Vector(CentreBack, FullBack),
+      "Midfielder" -> Vector(CentralMidfield, DefensiveMidfield, AttackingMidfield),
+      "Attacker" -> Vector(Striker, Winger))
+    Using.resource(c.prepareStatement("""SELECT athlete_id,name,position,attributes FROM athlete_initial_ratings
+      WHERE opening_id=? AND athlete_id IN (SELECT value FROM json_each(?)) ORDER BY athlete_id""")) { q =>
+      q.setString(1, opening)
+      q.setString(2, ids.asJson.noSpaces)
+      Using.resource(q.executeQuery()) { rows =>
+        val players = Vector.newBuilder[Athlete]
+        while rows.next() do
+          val roles = positions(rows.getString(3)).zipWithIndex.map((p, i) => PositionProficiency(p, 85 - 7 * i))
+          val profile = AthleteProfile(rows.getString(2), None, None, roles, Set.empty)
+          val attributes = io.circe.parser.decode[AthleteAttributes](rows.getString(4)).fold(throw _, identity)
+          players += Athlete(AthleteId(rows.getString(1)), profile, attributes, AthleteCondition(90, None))
+        players.result()
+      }
+    }
+  }

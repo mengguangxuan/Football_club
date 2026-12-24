@@ -19,6 +19,7 @@ private[finance] object BoardPolicy:
     val clubs = resource("club-finances.json").hcursor.get[Vector[ClubAccounts]]("clubs").fold(throw _, identity)
     require(clubs.map(_.teamId).distinct.size == 20 && clubs.size == 20)
     clubs.map(a => a.teamId -> a).toMap
+  private lazy val marketValues = resource("market-squads.json").as[Map[String, Long]].fold(throw _, identity)
   private lazy val prices = resource("marketValues.json").asObject.get.toMap.map { (key, value) =>
     val fee = value.hcursor.get[Long]("eur").fold(throw _, identity)
     require(fee > 0)
@@ -31,8 +32,9 @@ private[finance] object BoardPolicy:
 
   def budget(team: Team, year: Int, danger: Boolean, payments: Vector[TransferPayment]): TransferBudget =
     val data = accounts.get(team.id)
-    // In-game income floor for clubs whose last accounts precede promotion.
-    val annual = data.fold(25000000L) { a =>
+    val estimate = marketValues.get(team.id.value).fold(25000000L)(total =>
+      (total / 10).max(5000000L).min(150000000L))
+    val annual = data.fold(estimate) { a =>
       val income = a.revenueGbp.max(155000000L)
       val percent = if a.wagesGbp * 100 > income * 80 then 18 else 22
       euros(income * percent / 100)

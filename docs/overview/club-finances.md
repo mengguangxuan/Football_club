@@ -4,6 +4,14 @@
 
 在转会中心展开「董事会预算说明与转会流水」，查看拨款依据和每笔交易。勾选「仅看预算内」按协议价筛选，尚未达成协议时按参考价估算。转出时选择接收队，可以看到买方预算和本队能拿到的金额。
 
+## 五大联赛市场
+
+英超 20 队继续参加比赛。西甲、意甲各 20 队，德甲、法甲各 18 队，仅参与转会。新增球队的年度游戏预算取 [Transfermarkt 快照阵容总身价](../../backend/src/main/resources/market-squads.json) 的 10%，最低 €5m，最高 €150m。这些模拟额度不代表俱乐部公开财报。成交后沿用相同的扣款和返还规则。
+
+当前英超 GRF22 开局使用 2026-12-11 的 API-Football 招募名单和已导入的 [22 项能力估算](initial-player-ratings.md)。André Almeida 在两队同时出现，按身价快照归属桑坦德竞技。四个联赛共 2,366 名独立球员。俱乐部 ID 使用 market- 加 API-Football 球队编号。球员转会时保留原有 ID 和能力。
+
+[生成脚本](../../backend/tools/build_market_values.py)读取本地 individual-opening.json、recruitment-2026-2026-12-11/squads.json 和 transfermarkt-2026-11.zip，结合[俱乐部与别名映射](../../backend/tools/european_values.py)同时生成五大联赛球员参考价和 76 队阵容总身价。总身价按整队快照计算，包含未能与游戏球员一一匹配的条目。球员参考价匹配到 2,394 人，其余 597 人使用未估值基准价。
+
 ## 数据来源
 
 [财务表](../../backend/src/main/resources/club-finances.json)覆盖开局 20 队，保留英镑整数。公开数据沿用来源精度。各俱乐部报表合并范围和员工成本口径有差异，员工成本包括球员以外的雇员。税前损益正数为利润，负数为亏损，仅供展示。
@@ -37,6 +45,8 @@
 在「继续谈判」查看回复。达成协议不冻结预算。确认签入时重新检查余额，球员归属变更或预算年度结束后协议失效。转出暂不与买方谈判。模型不可用时采用本地规则，详见[共享 AI 服务](../backend/ai-service.md)。
 
 ## 接口与事务
+
+- POST /api/getmarketsquads 接收 worldId 和可选 revision，批量返回指定版本当前有效的球员归属。联赛筛选按当前所属球队计算。新增球队的 marketLeague 表示仅参加转会的联赛。推进日历时跳过这些球队。
 
 - POST /api/requestbudget 接收 write、teamId、amountEur、reason。申请理由必填。
 - POST /api/negotiatetransfer 接收 write、teamId、seller、athleteId、offerEur、reason。teamId 为玩家买方，首次询价 offerEur 为 null，随后填整数欧元，留言可为空。两类请求的 reason 最多 500 字。

@@ -1,3 +1,4 @@
+import { leagueNames } from '@/pages/clubSelection/labels'
 import { Negotiation } from './Negotiation'
 import { quote, euros, rounds, releasedOnSale } from '../functions/budget'
 import type { ClubFinances } from '@/objects/finance/apiTypes/ClubFinances'
@@ -60,7 +61,7 @@ export function Profile({ finance, player, own, clubs, playing, sourceCount }: P
       {outgoing && <select className="field mb-3" aria-label="转入球队" value={target} disabled={busy}
         onChange={e => { setTarget(e.target.value); confirm(false) }}>
         <option value="">选择转入球队</option>
-        {clubs.filter(c => c.id !== team).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        {clubs.filter(c => c.id !== team).map(c => <option key={c.id} value={c.id}>{c.marketLeague && leagueNames[c.marketLeague] + ' · '}{c.name}</option>)}
       </select>}
       {sourceCount <= 11 && <p className="mb-2 text-sm text-rose-action">原队需保留至少 11 名球员。</p>}
       {!outgoing && <Negotiation player={player} history={history} available={ownBudget}
@@ -70,6 +71,7 @@ export function Profile({ finance, player, own, clubs, playing, sourceCount }: P
           {extra > 0 && <p>同时解锁董事会拨款 {euros(extra)}</p>}
           <p>{accepted ? '协议转会费' : value ? '按参考身价成交' : '未估值球员统一费用'} · {euros(fee)}</p>
           {outgoing && <p>返还预算 {euros(credit)}{destination && ' · 买方可用 ' + euros(available)}</p>}
+          {destination?.marketLeague && <p className="text-xs text-muted">买方年度预算按开局阵容总身价的 10% 估算，最低 €500 万，最高 €1.5 亿。</p>}
           {destination && (shortfall > 0
             ? <p className="text-rose-action">{outgoing ? '买方' : '本队'}预算不足，还差 {euros(shortfall)}</p>
             : <p className="text-accent">交易后本队预算 {euros(balance)}</p>)}

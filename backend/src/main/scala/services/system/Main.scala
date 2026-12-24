@@ -35,6 +35,8 @@ object Main extends IOApp:
       _ <- database.initialize(connection =>
         VersionedStore.initialize(connection) *>
           InitializeAccountsMessage.plan(connection) *> InitializeRecruitmentMessage.plan(connection))
+      _ <- database.runTransaction(services.career.api.ExpandMarketsMessage.plan).flatMap(
+        _.fold(error => IO.raiseError(new IllegalStateException(error.toString)), _ => IO.unit))
       _ <- server(port, database).use { http =>
         IO.println(s"Football backend listening on http://127.0.0.1:${http.getAddress.getPort}") *> IO.never[Unit]
       }

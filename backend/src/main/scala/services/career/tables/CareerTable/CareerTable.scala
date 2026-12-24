@@ -30,3 +30,14 @@ private[career] object CareerTable:
       }
     }
   }
+
+  def forOpening(c: Connection, opening: String): IO[Vector[(CareerId, String)]] = IO.blocking {
+    Using.resource(c.prepareStatement("SELECT world_id,owner_id FROM football_careers WHERE opening_id=?")) { q =>
+      q.setString(1, opening)
+      Using.resource(q.executeQuery()) { rows =>
+        val result = Vector.newBuilder[(CareerId, String)]
+        while rows.next() do result += CareerId(rows.getString(1)) -> rows.getString(2)
+        result.result()
+      }
+    }
+  }

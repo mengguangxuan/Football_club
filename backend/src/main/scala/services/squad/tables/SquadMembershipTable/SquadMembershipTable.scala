@@ -32,19 +32,24 @@ private[squad] object SquadMembershipTable:
   }
 
   // A period keeps the same parties. Apply cancellation only after selecting its last version.
-  private val readSql = """
+  private def readSql(filter: String) = s"""
     SELECT p.period_id,p.payload FROM squad_memberships p
-    WHERE p.world_id=? AND (p.team_id=? OR p.athlete_id=?) AND p.revision=(
+    WHERE p.world_id=? AND $filter p.revision=(
       SELECT MAX(r.revision) FROM squad_memberships r
       WHERE r.world_id=p.world_id AND r.period_id=p.period_id AND r.revision<=?
     ) AND p.cancelled=0 ORDER BY p.period_id
     """
-  def periods(c: Connection, at: ReadAt, subject: Either[TeamId, AthleteId]): IO[Vector[(String, SquadMembership)]] = IO.blocking {
-    Using.resource(c.prepareStatement(readSql)) { q =>
+  def periods(c: Connection, at: ReadAt, subject: Either[TeamId, AthleteId]): IO[Vector[(String, SquadMembership)]] =
+    read(c, at, Some(subject))
+
+  def all(c: Connection, at: ReadAt) = read(c, at, None).map(_.map(_._2))
+
+  private def read(c: Connection, at: ReadAt, subject: Option[Either[TeamId, AthleteId]]) = IO.blocking {
+    val filter = subject.fold("")(_.fold(_ => "p.team_id=? AND", _ => "p.athlete_id=? AND"))
+    Using.resource(c.prepareStatement(readSql(filter))) { q =>
       q.setString(1, at.worldId.value)
-      q.setString(2, subject.left.toOption.map(_.value).orNull)
-      q.setString(3, subject.toOption.map(_.value).orNull)
-      q.setLong(4, at.revision)
+      subject.foreach(item => q.setString(2, item.fold(_.value, _.value)))
+      q.setLong(if subject.isDefined then 3 else 2, at.revision)
       Using.resource(q.executeQuery()) { rows =>
         val entries = Vector.newBuilder[(String, SquadMembership)]
         while rows.next() do entries += rows.getString(1) -> decode[SquadMembership](rows.getString(2)).fold(throw _, identity)

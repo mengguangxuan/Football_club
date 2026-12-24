@@ -44,7 +44,7 @@ private[timeline] object TimelineEventTable:
           case AthleteActed(action) =>
             q.setString(5, action.teamId.value)
             q.setString(6, action.athleteId.value)
-          case Created | CalendarAdvanced | SeasonAdded(_) | TacticSaved(_, _) | TrainingScheduled(_) | TrainingCompleted(_) => ()
+          case Created | MarketExpanded | CalendarAdvanced | SeasonAdded(_) | TacticSaved(_, _) | TrainingScheduled(_) | TrainingCompleted(_) => ()
         q.setString(8, event.asJson.noSpaces)
         q.addBatch()
       }

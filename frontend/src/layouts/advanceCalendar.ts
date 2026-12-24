@@ -20,7 +20,7 @@ export function scheduledGames(rows: Match[], team: TeamId, target: string) {
 
 export async function advanceCalendar(at: ReadAt, team: TeamId, target: string, send: Send) {
   if (Date.parse(target) <= Date.parse(at.instant)) return
-  const teams = await new GetTeamsApi(read(at)).send()
+  const teams = (await new GetTeamsApi(read(at)).send()).filter(t => !t.marketLeague)
   const rows: Match[] = []
   for (let i = 0; i < teams.length; i += 4) {
     const batch = await Promise.all(

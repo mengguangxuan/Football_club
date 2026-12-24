@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useCareer } from '@/layouts/career'
 import { QueryView, useQuery } from '@/system/api/useQuery'
 import { loadMarket } from './functions/loadMarket'
-import { Market, useMarketFilters } from './components/Market'
+import { Market } from './components/Market'
+import { useMarketFilters } from './hooks/useMarketFilters'
 import type { Tab } from './functions/market'
 
 function readSaved(key: string): string[] {

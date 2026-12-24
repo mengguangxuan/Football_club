@@ -13,11 +13,12 @@ export const points = (p: Player, key: Metric) => Math.round(p.attributes[key] *
 const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
 export function filterPlayers(players: Player[], team: string, tab: Tab, saved: string[],
-  name: string, club: string, position: string, metric: MarketSort) {
+  name: string, club: string, position: string, metric: MarketSort, league = '') {
   const term = normalize(name)
   return players.filter(p =>
     (tab === 'outgoing' ? p.club.id === team : p.club.id !== team) &&
     (tab !== 'saved' || saved.includes(p.id)) &&
+    (!league || (p.club.marketLeague ?? 'PremierLeague') === league) &&
     (!club || p.club.id === club) &&
     (!position || p.profile.positions.some(x => x.position === position)) &&
     normalize(p.profile.name).includes(term)

@@ -1,4 +1,5 @@
-"""Join the November 2026 minmaxer snapshot to the frozen Premier League opening."""
+"""Join the November 2026 minmaxer snapshot to the five-league rosters."""
+from european_values import extend
 import csv
 import html
 import io
@@ -67,7 +68,12 @@ if __name__ == "__main__":
     setup = json.loads((DATA / "individual-opening.json").read_text(encoding="utf8"))["setup"]
     with zipfile.ZipFile(DATA / "transfermarkt-2026-11.zip") as z:
         raw = z.read("transfermarkt_player_market_values_2026_11.csv")
-    values = build(setup, csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+    rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+    values = build(setup, rows)
+    squads = json.loads((DATA / "recruitment-2026-2026-12-11/squads.json").read_text(encoding="utf8"))["squads"]
+    totals = extend(values, squads, rows, key)
+    (ROOT / "backend/src/main/resources/market-squads.json").write_text(
+        json.dumps(totals, sort_keys=True, indent=2) + "\n", encoding="utf8")
     lines = [f'  {json.dumps(pid)}: {json.dumps(values[pid])}' for pid in sorted(values)]
     OUTPUT.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf8")
-    print(f"{len(values)} / {len(setup['athletes'])} players with reference values")
+    print(len(values), "players with reference values")

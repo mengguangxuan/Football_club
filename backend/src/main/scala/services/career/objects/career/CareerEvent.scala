@@ -12,6 +12,7 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
 enum CareerEvent:
   case Created
+  case MarketExpanded
   case SeasonAdded(seasonId: SeasonId)
   case TacticSaved(tacticId: TacticId, version: Int)
   case MatchScheduled(matchId: MatchId)

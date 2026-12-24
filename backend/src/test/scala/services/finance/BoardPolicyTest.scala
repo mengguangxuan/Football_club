@@ -20,4 +20,8 @@ object BoardPolicyTest:
     assert(hull.supportEur > 0 && hull.availableEur == hull.annualEur / 4)
     val chelsea = BoardPolicy.budget(united.copy(id = TeamId("chelsea")), 2026, false, Vector.empty)
     assert(chelsea.summerNetEur < 0 && chelsea.availableEur > chelsea.annualEur)
+    val madrid = Team(TeamId("market-541"), "Real Madrid", marketLeague = Some(services.accounts.objects.ClubLeague.LaLiga))
+    val estimate = BoardPolicy.budget(madrid, 2026, false, Vector.empty)
+    assert(estimate.accounts.isEmpty && estimate.availableEur == 149500000L)
+    assert(BoardPolicy.fee(services.athlete.objects.AthleteId("api-football-653")) == 4000000L)
     println("Board grants, summer spending, support and July rollover passed")

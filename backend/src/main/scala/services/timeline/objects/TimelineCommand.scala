@@ -4,4 +4,4 @@ package services.timeline.objects
 enum TimelineCommand:
   case ScheduleMatch, AddSeason, ScheduleTraining, TalkToPlayer, RecordConversation
   case CreateCareer, AppointCoach, TransferAthlete, AdvanceWorld, SaveTactic, ResolveMatchSummary, StartMatch, ChangeMatchPlan, AdvanceMatch
-  case RequestBudget, NegotiateTransfer
+  case RequestBudget, NegotiateTransfer, ExpandMarket
