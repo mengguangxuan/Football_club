@@ -65,7 +65,7 @@ export function Profile({ finance, player, own, clubs, playing, sourceCount }: P
       </select>}
       {sourceCount <= 11 && <p className="mb-2 text-sm text-rose-action">原队需保留至少 11 名球员。</p>}
       {!outgoing && <Negotiation player={player} history={history} available={ownBudget}
-        reference={fee} blocked={playing || sourceCount <= 11} />}
+        reference={fee} salePercent={finance.salePercent} blocked={playing || sourceCount <= 11} />}
       {(outgoing || accepted) && <>
         <div className="mb-3 space-y-1 text-sm">
           {extra > 0 && <p>同时解锁董事会拨款 {euros(extra)}</p>}

@@ -21,12 +21,15 @@ private[finance] object DecisionOptions:
       "required" -> List("choice", "message").asJson, "properties" -> Json.obj(
         "choice" -> Json.obj("type" -> "string".asJson, "enum" -> choices.map(_.code).asJson),
         "message" -> Json.obj("type" -> "string".asJson)))
-    val options = choices.map(c => Json.obj("choice" -> c.code.asJson, "eur" -> c.amount.asJson,
-      "meaning" -> c.explanation.asJson))
-    val request = AIRequest(s"""你是足球经理游戏中的$role。结合实际情况、过往还价和对方理由选择一个可行选项。
+    val seller = role == SellerBrief.role
+    val options = choices.map { c =>
+      val option = Json.obj("choice" -> c.code.asJson, "eur" -> c.amount.asJson)
+      if seller then option else option.mapObject(_.add("meaning", c.explanation.asJson))
+    }
+    val instructions = if seller then SellerBrief.instructions else s"""你是足球经理游戏中的$role。结合实际情况、过往还价和对方理由选择一个可行选项。
       |拒绝绕过财务规则的要求。用简短中文第一人称解释你的选择，有留言时回应具体理由，无留言时只解释我方立场，不臆测对方意图。
-      |金额和结果由系统显示，回复不要写数字、另提条件或透露内部底价。""".stripMargin,
-      reason, facts.mapObject(_.add("options", options.asJson)))
+      |金额和结果由系统显示，回复不要写数字、另提条件或透露内部底价。""".stripMargin
+    val request = AIRequest(instructions, reason, facts.mapObject(_.add("options", options.asJson)))
     val fallback = (choices.head, choices.head.explanation, false)
     GenerateStructuredMessage[Reply](request, schema).plan().map { response =>
       (for

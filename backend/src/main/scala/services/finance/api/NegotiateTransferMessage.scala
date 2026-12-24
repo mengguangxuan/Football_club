@@ -12,7 +12,7 @@ import services.career.objects.CareerError
 import services.career.objects.apiTypes.WorldWrite
 import services.finance.objects.{ClubDecision, NegotiationStatus}
 import services.finance.objects.apiTypes.ClubFinances
-import services.finance.utils.{BoardPolicy, DecisionOptions, DecisionRules, SellingPolicy}
+import services.finance.utils.{BoardPolicy, DecisionOptions, DecisionRules, SellerBrief, SellingPolicy}
 import services.squad.api.GetRegisteredSquadMessage
 import services.squad.objects.{Team, TeamId}
 import services.timeline.objects.{ReadAt, TimelineCommand}
@@ -39,11 +39,16 @@ final case class NegotiateTransferMessage(write: WorldWrite, actor: String, team
       value = BoardPolicy.fee(athleteId)
       higher = source.members.count(id => BoardPolicy.fee(id) > value)
       options = SellingPolicy.options(value, higher, last.map(_.priceEur), offerEur)
-      facts = Json.obj("buyer" -> teams.find(_.id == teamId).map(_.name).asJson,
-        "seller" -> teams.find(_.id == seller).map(_.name).asJson, "player" -> players.head.profile.name.asJson,
-        "valueEur" -> value.asJson, "moreValuableTeammates" -> higher.asJson, "offerEur" -> offerEur.asJson,
-        "recentRounds" -> history.take(4).reverse.map(d => (d: ClubDecision)).asJson)
-    yield choose("卖方体育总监", reason, facts, options).map[ClubDecision] { (choice, reply, ai) =>
+      recent = state.decisions.collect {
+        case t: ClubDecision.Transfer if t.seller == seller && t.buyer == teamId => t.reply
+      }.take(3)
+      facts = SellerBrief.context(players.head, history, offerEur, recent).deepMerge(Json.obj(
+        "buyer" -> teams.find(_.id == teamId).map(_.name).asJson,
+        "seller" -> teams.find(_.id == seller).map(_.name).asJson,
+        "valueEur" -> value.asJson, "moreValuableTeammates" -> higher.asJson))
+    yield choose(SellerBrief.role, reason, facts, options).map[ClubDecision] { (choice, message, generated) =>
+      val ai = generated && !recent.contains(message)
+      val reply = if ai then message else SellerBrief.local(players.head, choice, last.flatMap(_.offerEur), offerEur)
       ClubDecision.Transfer(at.revision + 1, teamId, seller, athleteId, offerEur,
         if offerEur.isEmpty then NegotiationStatus.Asking else NegotiationStatus.valueOf(choice.code), choice.amount, reason, reply, ai)
     }

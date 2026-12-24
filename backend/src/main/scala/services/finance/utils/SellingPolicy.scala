@@ -6,7 +6,7 @@ private[finance] object SellingPolicy:
     val floor = value * premium / 100
     val ask = last.getOrElse(value * (premium + 15) / 100)
     offer match
-      case None => Vector(Choice("Asking", ask, "我们可以谈，但需要足够的资金寻找替代者。"),
+      case None => Vector(Choice("Asking", ask, "请按我们的估值提出报价。"),
         Choice("AskingFirm", ask + value / 10, "赛季中途放人有风险，只有足够的溢价才值得考虑。"))
       case Some(n) =>
         val accept = Choice("Accepted", n, "我们接受这份报价，可以办理转会。")

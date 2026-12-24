@@ -93,3 +93,24 @@ test('market covers all five leagues with unique valuation links', async () => {
   assert.equal(new Set(Object.values(prices).map(p => p.transfermarktId)).size, 2394)
   assert.equal(valuation('api-football-653').eur, 4000000)
 })
+
+test('assistant leaves an unaffordable bid blank and explains sale proceeds', async () => {
+  const { advice } = await load('pages/transfers/functions/advice')
+  const ask = { status: 'Asking', priceEur: 92000000, offerEur: null }
+  const guide = advice(ask, 79057800, 80000000, 80)
+  assert.equal(guide.bid, null)
+  assert.equal(guide.target, 80000000)
+  assert.match(guide.short, /942,200/)
+  assert.match(guide.short, /1,177,750/)
+  assert.equal(advice(ask, 85000000, 80000000, 80).bid, 80000000)
+})
+
+test('assistant adjusts after counter and rejection without exceeding the ask', async () => {
+  const { advice, offerNote } = await load('pages/transfers/functions/advice')
+  const counter = { status: 'Counter', priceEur: 86000000, offerEur: 80000000 }
+  assert.equal(advice(counter, 90000000, 80000000, 80).bid, 83000000)
+  assert.equal(advice({ ...counter, status: 'Rejected', offerEur: 100 }, 90000000, 80000000, 80).bid, 80000000)
+  assert.match(offerNote(counter, 80000000, 90000000), /没有加价/)
+  assert.match(offerNote(counter, 86000000, 90000000), /接受/)
+  assert.equal(advice(undefined, 0, 0, 80).bid, null)
+})

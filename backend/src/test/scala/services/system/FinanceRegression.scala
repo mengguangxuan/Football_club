@@ -46,6 +46,12 @@ object FinanceRegression extends IOApp.Simple:
       accepted <- deal.toOption.get
       _ <- db.runTransaction(accepted.plan)
       agreed <- read()
+      _ <- IO {
+        val replies = agreed.decisions.collect { case t: services.finance.objects.ClubDecision.Transfer => t }
+        assert(replies.size == 3 && replies.forall(t => !t.ai))
+        assert(replies.last.reply.contains(awayRoster.find(_.id == awayBench).get.profile.name))
+        assert(replies.map(_.reply).distinct.size == 3)
+      }
       rolled <- db.runTransaction { c =>
         buy.plan(c).map { result =>
           assert(result.isRight, result)
