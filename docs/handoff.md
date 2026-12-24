@@ -20,7 +20,7 @@
 | 球队管理 · 一线队 | 首发、替补、位置、体能、22 项能力 | 球员档案、能力雷达图、同位置对比、阵容深度、推荐首发 |
 | 球队管理 · 战术板 | 基准坐标输入、战术版本、前端两项参数。后端和 GRF 已接入 16 项参数、7 种行为 | 拖动摆阵、阵型预设、球员与位置指令、多条共用、Codex 自然语言提案与确认。收藏、评价与复用待做 |
 | 球队管理 · 训练与更衣室 | 安排训练、选择参与人、恢复、谈话记录、关系与球员动态 | 训练前后对照、战术合练展示、球员主动诉求、AI 对话。训练对配合执行的影响尚待验证 |
-| 转会中心 | 市场搜索、按球队与位置筛选、能力和参考身价排序、关注名单、对比、签入及转出 | 球探推荐。动态估值、预算、报价、谈判待做 |
+| 转会中心 | 市场搜索、按球队与位置筛选、能力和参考身价排序、董事会预算、收支流水、关注名单、对比、签入及转出 | 球探推荐。动态估值、报价、谈判待做 |
 | 比赛中心 | 双方报名、GRF 二维直播与回放、分段推进、临场换人与改阵、赛后球队和球员统计、热力图 | 突出临场决策、关键事件跳转、进球回看与集锦、球员评分、全场最佳、赛后新闻 |
 | 联赛中心 | 已有赛程、赛果与积分查询 | 完整积分榜、各队赛果、射手榜和助攻榜。先核对简赛与详赛的个人数据，缺失项标注覆盖范围 |
 | 长期生涯 | 已有赛季与历史版本基础，后端有跨赛季测试 | 赛季回顾和历史记录入口。合同、续约、青训、成长和复杂赛季交接留到 Demo 后 |
@@ -31,9 +31,11 @@
 2. **第二天，展示执教决策。** 拖动战术板、阵型预设、手动球员指令和球队参数，接入 Codex 翻译与更衣室对话。优化比赛直播和临场调整。模型不可用时仍能手动配置和保存战术。
 3. **第三天，收尾和彩排。** 用真实比赛事件和回放做集锦、评分、全场最佳与新闻，展示训练结果。预留时间联调、修复和完整彩排。准备同一构建生成的固定比赛回放，现场模拟耗时或没有精彩回合时可切换展示。
 
+**财务系统已接入。** 见[数据来源和预算规则](overview/club-finances.md)。20 队已导入营收、员工成本、税前损益与夏窗收支。转会中心可看拨款、筛选预算内球员、预览成交余额、查流水。曼联开局可用 €76,557,800。无参考身价球员统一收费 €1m。卖方 80% 可再投资，后端校验买方预算。旧转会不追溯。下一步可做询价和谈判。
+
 **转会中心已接入。** [页面](../frontend/src/pages/transfers/index.tsx)位于 `#/transfers`。按同一生涯版本读取球队和报名名单，批量读取球员。关注名单以生涯和球队为单位保存在浏览器。确认后直接变更归属，名单变化会重置首发草稿。比赛中禁止转会，页面另限制原队至少保留 11 人。当前没有转会窗口日期限制。
 
-**参考身价** 来自 minmaxer 的 [Transfermarkt Player Market Values (Nov 2026)](https://www.kaggle.com/datasets/minmaxer/transfermarkt-player-market-values-2026-11) v1，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 署名。2026-11-19 快照已筛选英超、按开局球队及规范化姓名或别名匹配，保留 Transfermarkt ID、欧元金额和单人估值日期。英超 522/625，曼联 27/33。未匹配或无身价的球员显示“暂无估值”。页面按稳定球员 ID 查表，转会后仍可显示。仅作静态参考，不能直接用于后端结算。
+**参考身价** 来自 minmaxer 的 [Transfermarkt Player Market Values (Nov 2026)](https://www.kaggle.com/datasets/minmaxer/transfermarkt-player-market-values-2026-11) v1，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 署名。2026-11-19 快照已筛选英超、按开局球队及规范化姓名或别名匹配，保留 Transfermarkt ID、欧元金额和单人估值日期。英超 522/625，曼联 27/33。未匹配或无身价的球员显示“暂无估值”。页面按稳定球员 ID 查表，转会后仍可显示。当前按静态参考价结算。
 
 重建时将上述 Kaggle 原始压缩包存为 `backend/data/import/transfermarkt-2026-11.zip`，同目录准备 `individual-opening.json`，在项目根目录执行 `python3 backend/tools/build_market_values.py`。生成的 [映射表](../frontend/src/pages/transfers/marketValues.json) 随前端提交。更新赛季时重核球队、别名和映射，避免将不同球员合并。
 
@@ -115,14 +117,14 @@
 
 | 层次 | 当前实现与入口 |
 | --- | --- |
-| 后端 | Scala 3、Cats Effect、Circe、SQLite。九个业务服务同进程运行，`system` 负责路由、事务和基础设施。[总入口](../backend/src/main/scala/services/system/Main.scala) · [后端重构记录](backend/backend-refactor-status.md) |
+| 后端 | Scala 3、Cats Effect、Circe、SQLite。十一个业务服务同进程运行，`system` 负责路由、事务和基础设施。[总入口](../backend/src/main/scala/services/system/Main.scala) · [后端重构记录](backend/backend-refactor-status.md) |
 | 前端 | React、TypeScript、Tailwind、Vite。[路由](../frontend/src/router.tsx)直接挂载十个并列页面，共用[生涯布局](../frontend/src/layouts/CareerLayout.tsx)。[运行说明](frontend/frontend.md) |
 | 比赛引擎 | GRF 的 C++ 经理模式负责模拟和统计，Python 负责通信，Scala 负责比赛编排与持久化。[GRF 状态及复测](grf/grf-manager-status.md) |
 
 ### 服务和时间轴
 
 - `accounts` 管账号、会话和选队，`career` 管开局和生涯创建，`timeline` 管版本与事件，`competition` 管赛季和积分。
-- `athlete` 管球员身份、22 项能力和身体状态，`squad` 管球队、教练任职及球员归属，`tactics` 管战术版本，`matches` 管比赛和战术生效记录，`training` 管训练，`dressingroom` 管谈话、关系和行动规则。
+- `athlete` 管球员身份、22 项能力和身体状态，`squad` 管球队、教练任职及球员归属，`finance` 管预算和转会流水，`tactics` 管战术版本，`matches` 管比赛和战术生效记录，`training` 管训练，`dressingroom` 管谈话、关系和行动规则。
 - 各服务保存自己负责的事实和历史。跨服务调用所属服务的 API 消息及 `plan(connection)`，同一业务共用连接和事务。课程允许公开 Table，项目约定更严格，Table 只在所属服务内部复用。不要恢复聚合全世界的 `CareerState` 或 `GetWorld`。
 - 前端用 `ReadAt` 固定读取坐标，写入携带 `expectedRevision` 和 `operationId`，以回执版本刷新。结果不明时重试原请求，冲突时重新读取。世界日历与比赛内部时钟分开。[写入处理](../frontend/src/layouts/useWorldWrite.ts) · [日历推进](../frontend/src/layouts/advanceCalendar.ts)
 
@@ -150,7 +152,7 @@
 [TransferAthleteApi.ts](../frontend/src/apis/squad/TransferAthleteApi.ts) → [SquadRoutes.scala](../backend/src/main/scala/services/squad/routes/SquadRoutes.scala) → [TransferAthleteMessage.scala](../backend/src/main/scala/services/squad/api/TransferAthleteMessage.scala)。
 
 - 前端请求为 `write、athleteId、teamId`，其中 `teamId` 是目标球队。后端检查球员、目标队、进行中的比赛和归属冲突，结束旧归属、建立新 `SquadMembership`，写入 `AthleteTransferred` 事件。归属变化由 `squad` 管理，球员 ID 保持稳定。
-- **签入和转出均已从转会中心调用。** 现有消息不处理报价、转会费、谈判和合同。页面仅办理涉及执教球队的转会。后端消息未单独限制转会双方必须包含执教球队。
+- **签入和转出均已从转会中心调用。** 前后端均限制交易必须涉及玩家执教球队。财务服务负责转会费结算。报价、谈判和合同待做。
 
 ### 哪些调用器还没有界面引用
 

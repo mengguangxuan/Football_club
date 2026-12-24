@@ -13,6 +13,7 @@
 - [功能计划](overview/football-club-feature-plan.md)
 - [世界类型设计](overview/football-world-types.md)
 - [个人初始能力](overview/initial-player-ratings.md)
+- [俱乐部财务和转会结算](overview/club-finances.md)
 
 ## 教练战术
 

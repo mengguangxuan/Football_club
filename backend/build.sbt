@@ -9,3 +9,11 @@ libraryDependencies ++= Seq(
   "org.typelevel" %% "cats-effect" % "3.5.4",
   "org.xerial" % "sqlite-jdbc" % "3.46.1.0"
 )
+
+// Package the same dated reference prices used by the transfer screen.
+Compile / resourceGenerators += Def.task {
+  val prices = baseDirectory.value.getParentFile / "frontend/src/pages/transfers/marketValues.json"
+  val out = (Compile / resourceManaged).value / "marketValues.json"
+  IO.copyFile(prices, out)
+  Seq(out)
+}.taskValue

@@ -10,6 +10,8 @@ import java.sql.Connection
 import services.athlete.api.GetAthletesMessage
 import services.career.objects.{CareerError, CareerEvent}
 import services.career.objects.apiTypes.WorldWrite
+import services.finance.api.SettleTransferMessage
+import services.squad.objects.CoachControl
 import services.matches.api.HasPlayingMatchMessage
 import services.athlete.objects.AthleteId
 import services.squad.objects.{SquadMembership, TeamId}
@@ -33,6 +35,13 @@ final case class TransferAthleteMessage(write: WorldWrite, actor: String, athlet
       periods <- EitherT.liftF(SquadMembershipTable.periods(c, at, Right(athleteId)))
       current = periods.filter((_, m) => SquadRules.active(m.startsAt, m.endsAt, at.instant))
       _ <- EitherT.fromEither[IO](SquadRules.checkTransfer(periods.map(_._2), teamId, at.instant))
+      seller <- EitherT.fromOption[IO](current.headOption.map(_._2.teamId), CareerError.InvalidInput("球员未登记在队"))
+      source <- EitherT(GetRegisteredSquadMessage(at, seller, at.instant).plan(c))
+      buyerCoach <- EitherT(GetRegisteredCoachMessage(at, teamId, at.instant).plan(c))
+      _ <- EitherT.cond[IO](source.coach.exists(_.control == CoachControl.Player) ||
+        buyerCoach.exists(_.control == CoachControl.Player), (), CareerError.InvalidState("只能办理涉及执教球队的转会"))
+      _ <- EitherT.cond[IO](source.members.size > 11, (), CareerError.InvalidState("原队需保留至少 11 名球员"))
+      _ <- EitherT(SettleTransferMessage(step, athleteId, seller, teamId).plan(c))
       closed = current.map { (key, m) =>
         if m.startsAt == at.instant then (key, m, true)
         else (key, m.copy(endsAt = Some(at.instant)), false)

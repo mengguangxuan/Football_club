@@ -1,0 +1,35 @@
+{
+  "asOf": "2026-12-24",
+  "currency": "GBP",
+  "summerWindow": "2026-09-03",
+  "sources": {
+    "pl": "https://www.footballbusinessnews.com/premier-league-wage-bills-2024-25-all-20-clubs-ranked/",
+    "ss": "https://salarysport.com/football/premier-league/finances/",
+    "leeds": "https://psrwatch.com/insights/leeds-accounts-explained-2025",
+    "united": "https://www.sec.gov/Archives/edgar/data/1549107/000110465926109806/tm2625945d1_ex99-1.htm",
+    "summer": "https://www.squawka.com/en/news/premier-league/premier-league-net-spend-2026-27/",
+    "plPreTax": "https://www.matchdayfinance.com/post/premier-league-financial-results-2024-25"
+  },
+  "clubs": [
+    {"teamId":"liverpool","year":"2024/25","source":"pl","revenueGbp":702700000,"wagesGbp":427700000,"preTaxGbp":15000000,"boughtGbp":242500000,"soldGbp":25700000},
+    {"teamId":"ipswich","year":"2024/25","source":"pl","revenueGbp":155400000,"wagesGbp":77100000,"preTaxGbp":4000000,"boughtGbp":194700000,"soldGbp":15600000},
+    {"teamId":"man-city","year":"2024/25","source":"pl","revenueGbp":696900000,"wagesGbp":408400000,"preTaxGbp":-10000000,"boughtGbp":457500000,"soldGbp":281800000},
+    {"teamId":"tottenham","year":"2024/25","source":"pl","revenueGbp":564900000,"wagesGbp":256000000,"preTaxGbp":-121000000,"boughtGbp":311500000,"soldGbp":155500000},
+    {"teamId":"hull","year":"2024/25","source":"ss","revenueGbp":25821819,"wagesGbp":36678453,"preTaxGbp":-10000000,"boughtGbp":156400000,"soldGbp":14800000},
+    {"teamId":"coventry","year":"2024/25","source":"ss","revenueGbp":34145359,"wagesGbp":26477318,"preTaxGbp":-22000000,"boughtGbp":122400000,"soldGbp":0},
+    {"teamId":"man-utd","year":"2025/26","source":"united","revenueGbp":677600000,"wagesGbp":302000000,"preTaxGbp":-46985000,"boughtGbp":159700000,"soldGbp":57200000},
+    {"teamId":"brentford","year":"2024/25","source":"pl","revenueGbp":174800000,"wagesGbp":130800000,"preTaxGbp":-21000000,"boughtGbp":103000000,"soldGbp":6000000},
+    {"teamId":"arsenal","year":"2024/25","source":"pl","revenueGbp":690900000,"wagesGbp":346800000,"preTaxGbp":-1000000,"boughtGbp":205000000,"soldGbp":115700000},
+    {"teamId":"fulham","year":"2024/25","source":"pl","revenueGbp":193800000,"wagesGbp":166500000,"preTaxGbp":-44000000,"boughtGbp":91800000,"soldGbp":17500000},
+    {"teamId":"leeds","year":"2024/25","source":"leeds","revenueGbp":137000000,"wagesGbp":103000000,"preTaxGbp":-49200000,"boughtGbp":85400000,"soldGbp":25600000},
+    {"teamId":"bournemouth","year":"2024/25","source":"pl","revenueGbp":183900000,"wagesGbp":158400000,"preTaxGbp":15000000,"boughtGbp":53800000,"soldGbp":5200000},
+    {"teamId":"newcastle","year":"2024/25","source":"pl","revenueGbp":335300000,"wagesGbp":243500000,"preTaxGbp":35000000,"boughtGbp":272800000,"soldGbp":236800000},
+    {"teamId":"sunderland","year":"2024/25","source":"ss","revenueGbp":39422000,"wagesGbp":52899000,"preTaxGbp":-3300000,"boughtGbp":55000000,"soldGbp":25100000},
+    {"teamId":"brighton","year":"2024/25","source":"pl","revenueGbp":222400000,"wagesGbp":164600000,"preTaxGbp":-56000000,"boughtGbp":149300000,"soldGbp":171200000},
+    {"teamId":"nottingham-forest","year":"2024/25","source":"pl","revenueGbp":218600000,"wagesGbp":168300000,"preTaxGbp":-79000000,"boughtGbp":101200000,"soldGbp":125000000},
+    {"teamId":"everton","year":"2024/25","source":"pl","revenueGbp":196700000,"wagesGbp":156200000,"preTaxGbp":-9000000,"boughtGbp":63100000,"soldGbp":88400000},
+    {"teamId":"crystal-palace","year":"2024/25","source":"pl","revenueGbp":196600000,"wagesGbp":148300000,"preTaxGbp":5000000,"boughtGbp":47000000,"soldGbp":83000000},
+    {"teamId":"chelsea","year":"2024/25","source":"pl","revenueGbp":490900000,"wagesGbp":359300000,"preTaxGbp":-262000000,"boughtGbp":340400000,"soldGbp":400700000},
+    {"teamId":"aston-villa","year":"2024/25","source":"pl","revenueGbp":370300000,"wagesGbp":273400000,"preTaxGbp":17000000,"boughtGbp":255900000,"soldGbp":316600000}
+  ]
+}

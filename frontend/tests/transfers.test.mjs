@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { load } from './modules.mjs'
-
 const { filterPlayers, peers } = await load('pages/transfers/functions/market')
+const { priceLabel, valuation } = await load('pages/transfers/functions/valuation')
+const { quote } = await load('pages/transfers/functions/budget')
+
 const player = (id, name, club, speed, ...positions) => ({
   id, club: { id: club }, attributes: { physical_velocity: speed },
   profile: { name, positions: positions.map(position => ({ position })) },
@@ -27,7 +29,6 @@ test('comparison prioritizes shared positions and excludes self', () => {
   assert.deepEqual(peers(target, [own, defender, target]), [defender, own])
 })
 
-const { priceLabel, valuation } = await load('pages/transfers/functions/valuation')
 test('reference values follow the player ID and keep the actual valuation date', () => {
   assert.deepEqual(valuation('api-football-1460'), { transfermarktId: 433177, eur: 110000000, date: '2026-06-03' })
   assert.equal(priceLabel('api-football-1460'), '€1.1亿')
@@ -40,4 +41,12 @@ test('missing valuations sort last in either direction', () => {
   const sorted = sort => filterPlayers([target, high, low], 'home', 'market', [], '', '', '', sort)
   assert.deepEqual(sorted('affordable'), [low, high, target])
   assert.deepEqual(sorted('expensive'), [high, low, target])
+})
+
+test('transfer preview uses buyer funds, sale share and explicit unpriced fee', () => {
+  const state = { budgets: [{ teamId: 'home', availableEur: 35000000 }], salePercent: 80, unpricedFeeEur: 1000000 }
+  assert.deepEqual(quote(state, 'api-football-1485', 'home'),
+    { fee: 35000000, credit: 28000000, shortfall: 0, available: 35000000 })
+  assert.equal(quote(state, 'api-football-1460', 'home').shortfall, 75000000)
+  assert.equal(quote(state, 'unknown', 'home').credit, 800000)
 })

@@ -19,6 +19,7 @@ import services.dressingroom.routes.DressingRoomRoutes
 import services.matches.routes.MatchRoutes
 import services.tactics.routes.TacticRoutes
 import services.squad.routes.SquadRoutes
+import services.finance.routes.FinanceRoutes
 import services.system.api.APIRoute
 import services.training.routes.TrainingRoutes
 
@@ -41,7 +42,7 @@ object Main extends IOApp:
 
   private[system] val careerMessages: Vector[APIRoute] =
     CareerRoutes.apiMessages ++ TimelineRoutes.apiMessages ++ CompetitionRoutes.apiMessages ++
-      AthleteRoutes.apiMessages ++ SquadRoutes.apiMessages ++
+      AthleteRoutes.apiMessages ++ SquadRoutes.apiMessages ++ FinanceRoutes.apiMessages ++
       TacticRoutes.apiMessages ++ MatchRoutes.apiMessages ++
       TrainingRoutes.apiMessages ++ DressingRoomRoutes.apiMessages
 

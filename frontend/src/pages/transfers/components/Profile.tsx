@@ -1,3 +1,5 @@
+import { quote, euros } from '../functions/budget'
+import type { ClubFinances } from '@/objects/finance/apiTypes/ClubFinances'
 import { priceLabel, valuation } from '../functions/valuation'
 import { useState } from 'react'
 import { useCareer } from '@/layouts/career'
@@ -8,6 +10,7 @@ import { peers, positions, type Player } from '../functions/market'
 import { Comparison } from './Comparison'
 
 interface Props {
+  finance: ClubFinances
   player: Player
   own: Player[]
   clubs: Team[]
@@ -15,7 +18,7 @@ interface Props {
   sourceCount: number
 }
 
-export function Profile({ player, own, clubs, playing, sourceCount }: Props) {
+export function Profile({ finance, player, own, clubs, playing, sourceCount }: Props) {
   const { team, busy, run } = useCareer()
   const outgoing = player.club.id === team
   const action = outgoing ? '转出' : '签入'
@@ -24,7 +27,10 @@ export function Profile({ player, own, clubs, playing, sourceCount }: Props) {
   const destination = clubs.find(c => c.id === target && c.id !== player.club.id)
   const value = valuation(player.id)
   const name = player.profile.name
-  const blocked = busy || playing || sourceCount <= 11 || !destination
+  const { fee, credit, shortfall, available } = quote(finance, player.id, target)
+  const ownBudget = finance.budgets.find(b => b.teamId === team)?.availableEur ?? 0
+  const balance = ownBudget + (outgoing ? credit : -fee)
+  const blocked = shortfall > 0 || busy || playing || sourceCount <= 11 || !destination
   async function submit() {
     if (blocked || !destination) return
     confirm(false)
@@ -52,10 +58,17 @@ export function Profile({ player, own, clubs, playing, sourceCount }: Props) {
         <option value="">选择转入球队</option>
         {clubs.filter(c => c.id !== team).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>}
+      <div className="mb-3 space-y-1 text-sm">
+        <p>{value ? '按参考身价成交' : '未估值球员统一费用'} · {euros(fee)}</p>
+        {outgoing && <p>返还预算 {euros(credit)}{destination && ' · 买方可用 ' + euros(available)}</p>}
+        {destination && (shortfall > 0
+          ? <p className="text-rose-action">{outgoing ? '买方' : '本队'}预算不足，还差 {euros(shortfall)}</p>
+          : <p className="text-accent">交易后本队预算 {euros(balance)}</p>)}
+      </div>
       {sourceCount <= 11 && <p className="mb-2 text-sm text-rose-action">原队需保留至少 11 名球员。</p>}
       {confirming && destination ? <div className="rounded-xl border border-accent/40 bg-inset p-4">
         <p className="font-bold">{player.club.name} → {destination.name}</p>
-        <p className="my-3 text-sm text-muted">确认后，{name} 将立即转会并写入存档。当前无转会费或谈判，首发草稿将重排。</p>
+        <p className="my-3 text-sm text-muted">确认后，{name} 将立即转会并写入存档。本队预算将{outgoing ? '增加 ' + euros(credit) : '扣除 ' + euros(fee)}，首发草稿将重排。</p>
         <div className="flex gap-2">
           <button className="primary" disabled={blocked} onClick={submit}>确认{action}</button>
           <button className="secondary" onClick={() => confirm(false)}>取消</button>

@@ -1,3 +1,4 @@
+import { GetClubFinancesApi } from '@/apis/finance/GetClubFinancesApi'
 import { GetTeamsApi } from '@/apis/squad/GetTeamsApi'
 import { GetRegisteredSquadApi } from '@/apis/squad/GetRegisteredSquadApi'
 import { GetAthletesApi } from '@/apis/athlete/GetAthletesApi'
@@ -8,7 +9,9 @@ import { live } from '@/ui/career/matches'
 
 export async function loadMarket(at: ReadAt, team: string) {
   const base = read(at)
-  const [clubs, { games }] = await Promise.all([new GetTeamsApi(base).send(), fixturesAt(at, team)])
+  const [clubs, { games }, finance] = await Promise.all([
+    new GetTeamsApi(base).send(), fixturesAt(at, team), new GetClubFinancesApi(base).send(),
+  ])
   const squads = await Promise.all(clubs.map(async club => ({
     club, squad: await new GetRegisteredSquadApi({ ...base, teamId: club.id }).send(),
   })))
@@ -22,5 +25,5 @@ export async function loadMarket(at: ReadAt, team: string) {
     if (!athlete) throw new Error('球员资料不完整，请重新读取。')
     return { ...athlete, ...m }
   })
-  return { players, clubs, playing: games.some(live) }
+  return { players, clubs, finance, playing: games.some(live) }
 }
