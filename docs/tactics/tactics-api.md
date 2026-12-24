@@ -2,7 +2,7 @@
 
 [课程版方案](tactics-v1.md) · [战术类型](tactics-v1-types.md) · [本场预览与应用](match-plan-api.md) · [当前可用接口](../backend/scala-backend.md#战术数据)
 
-**评审稿，尚未实现。** 教练可以先设计一套没有首发名单的战术，保存后供多场比赛和训练选用。临场调整只影响指定比赛。第一版新增两条只读消息，沿用现有写入入口。
+**评审稿，尚未实现。** 教练可以先设计一套没有首发名单的战术，保存后供多场比赛和训练选用。临场调整只影响指定比赛。方案与比赛各新增一条预览消息。单条战术的翻译、收藏与评价见[教练战术工作流](coach-tactics.md)。
 
 ## 教练可以做什么
 
@@ -15,11 +15,11 @@
 | 看本场谁会执行 | matches · PreviewMatchPlanMessage(at, matchId, teamId, selection) | MatchPlanPreview | 新增，只读 |
 | 报名、改阵、确认执行 | matches · StartMatchMessage、ChangeMatchPlanMessage、AdvanceMatchMessage | WorldUpdate | 保留入参，扩展执行内容 |
 
-消息签名省略通用的 `APIMessage[Either[CareerError, A]]` 和 `plan(connection)`。按现有 [路由](../../backend/src/main/scala/services/system/api/APIRoute.scala) 用 POST，新增路径为 `/api/previewtactic`、`/api/previewmatchplan`。查询传顶层 worldId 和可选 revision，由服务端解析 at。写入传 WorldWrite(worldId, expectedRevision, operationId)，actor 由认证边界填入。预览也校验生涯访问权限。
+消息签名省略通用的 `APIMessage[Either[CareerError, A]]` 和 `plan(connection)`。按现有 [路由](../../backend/src/main/scala/services/system/api/APIRoute.scala) 用 POST，两条预览路径为 `/api/previewtactic`、`/api/previewmatchplan`。查询传顶层 worldId 和可选 revision，由服务端解析 at。写入传 WorldWrite(worldId, expectedRevision, operationId)，actor 由认证边界填入。预览也校验生涯访问权限。
 
 ## 草稿与版本
 
-以下是建议的 Scala 签名。现有 Tactic 的四个字段保持原义，新增必填 directives。提案保留用户提交的规则顺序和冲突项，才能指出哪两条互相矛盾。
+以下是建议的 Scala 签名。现有 Tactic 的四个字段保持原义，新增必填 entries，执行所需的 TacticalDirectives 由条目推导。提案保留用户提交的规则顺序和冲突项，才能指出哪两条互相矛盾。
 
 ```scala
 enum TacticProposal:
@@ -27,17 +27,16 @@ enum TacticProposal:
   case Revise(id: TacticId, baseVersion: Int, draft: TacticDraft)
 
 final case class TacticDraft(
-  formation: Formation, instructions: TeamInstructions,
-  rules: Vector[Rule], runLimits: Vector[RunLimit])
+  formation: Formation, instructions: TeamInstructions, entries: Vector[CoachTactic])
 
 final case class Tactic(
   id: TacticId, version: Int, formation: Formation,
-  instructions: TeamInstructions, directives: TacticalDirectives)
+  instructions: TeamInstructions, entries: Vector[CoachTactic])
 ```
 
 - Create 要求该生涯中 ID 未占用，服务端分配 v1。Revise 要求同队、基版正好是最新版，服务端分配下一版。复制方案使用新 ID。回退时将旧内容作为新草稿，以当前最新版为基版提交，保留已有比赛引用。
 - 每次提交完整方案。前端在本地修改一条指令，保留其余指令、限制、阵型和全部 16 个参数。草稿解码要求 16 项齐全，避免局部提交把其他值重置为默认值。空集合明确表示清除。第一版不提供逐字段补丁、草稿表或发布状态枚举。
-- Codex 只返回候选草稿和待澄清的要求。客户端保留原始基版、球队和 ID，展示与原稿的差异，玩家确认后提交同一提案。无法表达的要求单独列出，不能推定玩家同意删除原指令。手动编辑与 AI 提案走同一条路径。
+- Codex 只翻译教练正在编辑的一条战术。客户端保留原始基版、球队和 ID，展示与原稿的差异，玩家确认后提交同一提案。无法表达的要求单独列出，不能推定玩家同意删除原指令。手动编辑与 AI 提案走同一条路径。
 
 ## 预览能发现什么
 
@@ -47,12 +46,15 @@ enum TacticReview:
   case Rejected(problems: NonEmptyVector[TacticProblem])
   case Ready(candidate: Tactic, notices: Vector[TacticNotice])
 
+final case class RuleRef(entryId: CoachTacticId, index: Int)
+final case class LimitRef(entryId: CoachTacticId, index: Int)
 enum TargetUse:
-  case Executor(ruleIndex: Int)
-  case Carrier(ruleIndex: Int)
-  case RunGroup(limitIndex: Int)
+  case Executor(rule: RuleRef)
+  case Carrier(rule: RuleRef)
+  case RunGroup(limit: LimitRef)
 
 enum TacticProblem:
+  case DuplicateEntry(id: CoachTacticId)
   case WrongSize(count: Int)
   case GoalkeeperCount(count: Int)
   case DuplicatePosition(id: FormationPositionId)
@@ -60,27 +62,27 @@ enum TacticProblem:
   case ChangedPositionOrder
   case UnknownPosition(at: TargetUse, id: FormationPositionId)
   case UnresolvedPlayers(requested: NonEmptySet[AthleteId])
-  case ConflictingRules(first: Int, second: Int)
+  case ConflictingRules(first: RuleRef, second: RuleRef)
 
 enum TacticNotice:
   case NoMatchingPosition(at: TargetUse, kind: Position)
   case PlayerOutsideSquad(at: TargetUse, id: AthleteId)
-  case DuplicateRule(removed: Int, retained: Int)
-  case CombinedLimits(inputs: NonEmptyVector[Int], effective: RunLimit)
+  case DuplicateRule(duplicate: RuleRef, retained: RuleRef)
+  case CombinedLimits(inputs: NonEmptyVector[LimitRef], effective: RunLimit)
 ```
 
-1. 先解码字段、枚举和数值。错误分支、空选择集合、非法能力门槛、空 ID、非正基版等直接拒绝。草稿用原始规则数组，完整方案才能构造 TacticalDirectives。
+1. 先解码字段、枚举和数值。错误分支、空选择集合、非法能力门槛、空 ID、非正基版等直接拒绝。按条保留输入，校验条目 ID 唯一、原话非空且每条至少含一项偏好或限制。
 2. 对照同一生涯版本检查归属与基版。阵型沿用 [TacticRules](../../backend/src/main/scala/services/tactics/utils/TacticRules.scala) 的十一人、唯一位置、单门将、坐标和顺序约束。修订可改位置类别和坐标。新建允许 5-0-5 等自定义布局。
 3. 遍历执行者、持球人过滤和跑动上限三处引用。具体位置必须在阵型中。按类别选人时允许暂时无人匹配。汇总个人 ID，通过 GetAthletesMessage 验证存在性。该消息遇到缺失只报告整批失败，返回 UnresolvedPlayers 标明待核对的集合，不将整批判为不存在。通过 GetRegisteredSquadMessage 读取本队成员。离队球员保留个人指令并提示，伤停与本场报名留给比赛检查。
-4. 复用 [TacticalDirectives.from](../../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala) 的去重、冲突与最严上限规则。实现时将其诊断改成结构化结果，解码、预览、保存共用一次归一化逻辑。诊断下标从 0 开始，指向本次输入。Ready 展示归一化后的候选版本，未占用版本号。
+4. 复用 [TacticalDirectives.from](../../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala) 的去重、冲突与最严上限规则。实现时将其诊断改成结构化结果，解码、预览、保存共用一次归一化逻辑。引用下标从 0 开始，指向对应条目内的原始数组。Ready 展示保留来源的候选版本，未占用版本号。
 
 ## 一次修订怎样调用
 
-假设已读到本队战术 `current`，教练希望取消跑动人数上限，其他字段不变。以下按消息构造顺序示意，读写各自使用请求事务。
+假设已读到本队战术 `current`，教练希望移除选中的一条战术，其他字段不变。以下按消息构造顺序示意，读写各自使用请求事务。
 
 ```scala
 val draft = TacticDraft(current.formation, current.instructions,
-  current.directives.rules, Vector.empty)
+  current.entries.filterNot(_.id == selectedId))
 val proposal = TacticProposal.Revise(current.id, current.version, draft)
 val preview = PreviewTacticMessage(at, teamId, proposal)
 // 仅在 Ready 且玩家确认后提交。write.expectedRevision 取返回的 at.revision。

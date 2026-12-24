@@ -16,6 +16,7 @@
 
 ## 教练战术
 
+- [新建战术、Codex 翻译与赛后归档](tactics/coach-tactics.md)
 - [课程版战术方案与验收](tactics/tactics-v1.md)
 - [课程版战术类型与组合规则](tactics/tactics-v1-types.md)
 - [战术 API 设计草案](tactics/tactics-api.md) · [本场预览与应用](tactics/match-plan-api.md)

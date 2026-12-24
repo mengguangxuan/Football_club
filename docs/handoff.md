@@ -10,7 +10,7 @@
 
 ## 当前进展　独立战术服务
 
-下一步评审[战术 API 设计草案](tactics/tactics-api.md)和[本场预览与应用](tactics/match-plan-api.md)。提议新增两条只读消息并调整保存入参，尚未修改接口或存档。
+下一步评审[战术 API 设计草案](tactics/tactics-api.md)和[本场预览与应用](tactics/match-plan-api.md)。[教练战术工作流](tactics/coach-tactics.md)补充逐条翻译、多条共用、赛后收藏和评价。尚未修改接口或存档。
 
 引擎 `d7f42c3`、经理协议 14。[tactics](../backend/src/main/scala/services/tactics) 负责默认阵型、规则类型、校验和版本存储。三个公开消息改由 [TacticRoutes](../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala) 注册，路径和数据格式不变。比赛和训练用 GetTacticMessage 读取指定版本，比赛服务保留报名、临场确认和 GRF 执行。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。
 

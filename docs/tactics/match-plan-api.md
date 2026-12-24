@@ -16,9 +16,9 @@ final case class MatchPlanPreview(
   assignments: Vector[TargetAssignment])
 
 enum TargetAssignment:
-  case Executor(ruleIndex: Int, candidates: Candidates)
-  case Carrier(ruleIndex: Int, candidates: Candidates, shortfalls: Vector[Shortfall])
-  case RunGroup(limitIndex: Int, candidates: Candidates)
+  case Executor(rule: RuleRef, candidates: Candidates)
+  case Carrier(rule: RuleRef, candidates: Candidates, shortfalls: Vector[Shortfall])
+  case RunGroup(limit: LimitRef, candidates: Candidates)
 
 final case class Candidates(
   eligible: Vector[LineupAssignment], unavailable: Vector[TargetGap])
@@ -36,7 +36,7 @@ enum TargetGap:
 ```
 
 - 请求复用 [MatchSelection](../../backend/src/main/scala/services/matches/objects/matchplay/lineup/MatchSelection.scala)，传 tacticId、tacticVersion 和完整 lineup。只接受已保存的版本。用 GetTacticMessage 按 at、球队和版本精确读取。请求不接收玩家自报的体力、能力、红牌、换人次数或当前战术。
-- 每个执行者选择、显式持球人选择、共享限制分别产生一行。各分支的下标指向[正式版本](tactics-api.md)归一化后的数组下标，须随球队、战术 ID 和版本一起解释。eligible 复用位置与球员的配对，按阵型顺序排列。替补选择顺序、姓名和球衣号码均不参与匹配。
+- 每个执行者选择、显式持球人选择、共享限制分别产生一行。[RuleRef 和 LimitRef](tactics-api.md) 指向具体条目和局部下标，结合球队、方案 ID 与版本解释。即便执行时合并，也保留[每条战术的来源](coach-tactics.md)。eligible 复用位置与球员的配对，按阵型顺序排列。替补选择顺序、姓名和球衣号码均不参与匹配。
 - 单队预览检查本队可行性，不检查对方报名或承诺开球。无效名单沿用比赛写入错误，如重复报名、未分配应有人位置或缺少门将返回 400。未找到战术返回 404，已结束的比赛返回 409。有效名单中某条指令无人匹配仍返回 200，保留空行和具体原因。
 - 纯查询，不推进比赛、不创建待执行调整、不调用 GRF。读取历史 revision 时只使用当时已知的事实。提交可能因伤停、比赛推进或执教权变化失败，写入时重新校验。
 

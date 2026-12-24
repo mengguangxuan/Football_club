@@ -1,0 +1,86 @@
+# 从「新建战术」到赛后归档
+
+[战术方案 API](tactics-api.md) · [比赛预览与应用](match-plan-api.md) · [规则类型](tactics-v1-types.md)
+
+**设计草案，尚未实现。** 教练可以在同一场比赛里布置多条战术，赛后逐条评价，挑选值得留用的条目。只给一名球员的一句指令也可以独立命名和归档。
+
+## 教练看见什么
+
+1. 在本场战术板点「新建战术」，可先选球员或阵型位置，也可直接输入自然语言。例如「让达洛特拿球后多传中」。给它起名「达洛特传中」。
+2. Codex 返回可读的解释和结构化候选。预览显示「仅达洛特本人 · 本人持球 · 更倾向传中 · 换人后不继承」。教练可改成「右后卫位置上的人」，预览改为该位置的接替者继续执行。
+3. 确认后加入本场方案草稿。再建一条「落后时，中场球员离球五米内加强逼抢」。两条可以同时使用，也可单独修改、移除或撤销。移除一条后重新检查剩余条目。
+4. 点「应用到本场」时，预览完整方案的冲突与合并，确认后保存方案，再以保存的版本预览本场人员分配，确认后应用。比赛中操作要区分待执行和已生效。
+5. 终场后按条目展示用过的版本与时段。教练可以只收藏第一条，给第二条写「部分成功，前场断球多了，但后腰离开了防区」。下次从战术库选取时可以看到这场记录。
+
+## 一条战术和一套方案
+
+| 粒度 | 建议的 Scala 类型 | 身份与用途 |
+| --- | --- | --- |
+| 一条战术 | CoachTactic | 教练能单独新建、解释、评价和复用的意图 |
+| 一套方案 | Tactic | 同一版本内的阵型、16 项球队参数和有序的多条战术 |
+| 本场安排 | MatchPlan | 本队在该场某时刻采用的方案版本与名单 |
+| 底层规则 | Rule、RunLimit | 一条战术可以同时产生多条行为偏好和共享限制 |
+
+```scala
+final case class CoachTactic(
+  id: CoachTacticId, name: String, instruction: String,
+  rules: Vector[Rule], runLimits: Vector[RunLimit])
+
+final case class TacticEntryRef(
+  tacticId: TacticId, version: Int, entryId: CoachTacticId)
+```
+
+- CoachTacticId 使用独立的非空 ID 类型，在同一方案内唯一。修改保留 ID，复制产生新 ID。定位历史内容需要球队、方案、版本和条目 ID。名称与原话均可修改，历史版本不变。
+- 每条至少有一条规则或一项限制，允许单独布置「两名边后卫同时套上至多一人」。方案允许没有条目，仍可用阵型和球队参数开赛。
+- 保留每条的原话与规则归属。按方案顺序展开，调用 TacticalDirectives.from 生成执行内容。重复偏好只执行一次，同组同类上限取最严值。预览列出所有来源条目和局部下标。冲突要明确指出涉及哪几条，由教练修改。禁止把合并后的规则反写覆盖各条原稿。
+- 两条分别限制上限为 1 和 0 时，执行上限为 0。移除第二条后恢复为 1。教练仍能独立评价两条，无法由同一次跑动推断各条的独立贡献。
+
+## Codex 的职责
+
+```scala
+final case class TranslateCoachTacticMessage(
+  at: ReadAt, matchId: MatchId, teamId: TeamId, formation: Formation,
+  lineup: Lineup, selected: Option[Target], instruction: String)
+
+enum Translation:
+  case Proposed(name: String, explanation: String,
+    rules: Vector[Rule], runLimits: Vector[RunLimit])
+  case NeedsClarification(question: String)
+  case Unsupported(requirements: NonEmptyVector[String])
+```
+
+拟由 codex 服务提供返回 Translation 的只读接口 `/api/translatecoachtactic`。接口仅翻译当前一条。输入含尚未保存的阵型和名单，selected 是教练主动选中的对象。服务通过公开消息核对球队、比赛和候选球员，只向模型提供本次所需的位置、姓名、能力及可用类型。读取上下文后释放数据库连接，模型调用期间不占用写事务。返回时核对草稿是否仍为发起请求时的内容，避免旧回答覆盖新编辑。
+
+- 「他」指代不清、选择了球员却要求接替者继承时，先澄清。回答后把澄清结果并入教练确认的原话重新翻译。「接到这次套上的分球才传中」需要跨事件记忆，当前返回 Unsupported，不能擅自改成每次拿球都多传中。
+- Scala 严格解码候选，拒绝未知字段、空内容和虚构引用。超时或格式错误保留原稿，允许重试或手动编辑。部分无法表达时列出缺失要求，等待改写。原话由客户端保留，ID、基版、其他条目和比赛状态均不交给模型改写。
+- Codex 无权保存、下达换人、逐帧指挥或替教练给出成败结论。手动创建与翻译结果共用后续校验和提交。
+
+## 提交顺序
+
+先 PreviewTactic，再由教练确认 SaveTactic。使用回执中的确切版本调用 PreviewMatchPlan，确认名单后走 StartMatch 或 ChangeMatchPlan，临场等待 AdvanceMatch 确认。每次写入用独立操作 ID 和最新 revision。若比赛写入失败，保留已保存方案，明确显示「尚未应用」，重读比赛状态后再提交。编辑过程中无需每条都保存一次。
+
+## 赛后归档与评价
+
+```scala
+final case class MatchTacticUse(matchId: MatchId, teamId: TeamId, entry: TacticEntryRef)
+final case class ActiveInterval(start: MatchClock, end: MatchClock)
+final case class UsedTactic(use: MatchTacticUse, intervals: NonEmptyVector[ActiveInterval])
+final case class ArchivedTactic(use: MatchTacticUse, entry: CoachTactic, review: Option[CoachReview])
+final case class ReviewedTactic(use: MatchTacticUse, review: CoachReview)
+enum Verdict:
+  case Successful, PartlySuccessful, Unsuccessful, Inconclusive
+final case class CoachReview(
+  verdict: Verdict, strengths: String, weaknesses: String, notes: String)
+```
+
+| 建议的消息 | 归属与返回 | 责任 |
+| --- | --- | --- |
+| GetMatchTacticUsesMessage(at, matchId, teamId) | matches，Vector[UsedTactic] | 每项含 MatchTacticUse 与非空的生效时段，起止用 MatchClock |
+| ArchiveCoachTacticMessage(write, actor, use) | tactics，WorldUpdate | 将指定版本的单条战术加入该教练的战术库 |
+| ReviewCoachTacticMessage(write, actor, use, review) | tactics，WorldUpdate | 给本场这条战术追加评价版本，允许修订，保留旧记录 |
+| GetCoachTacticsMessage(at, teamId, coachId) | tactics，Vector[ArchivedTactic] | 返回归档来源、原条目及该次使用的可选评价，供下次复制 |
+| GetMatchTacticReviewsMessage(at, matchId, teamId) | tactics，Vector[ReviewedTactic] | 按使用引用返回截至 at 的最新评价，含未收藏条目 |
+
+- 比赛自动保存实际采用过的方案。归档是教练赛后主动收藏，评价可以独立提交。未评价与教练判断「无法判断」分开。两种写入均校验本场已结束及执教身份，通过 GetMatchTacticUsesMessage 核对来源，在同一时间轴事务记录事实和回执。重复收藏同一来源不产生副本。教练身份从本场执教记录核对，查询按生涯权限限制。
+- matches 按开场方案及确认事件构造左闭右开的时段，最后一段截止终场。相同引用再次启用时合并到同一行，保留分段。仅在 pending 出现的版本不列入。只改了其他条目时，界面可按方案 ID 和条目 ID 折叠展示，展开后按实际版本评价。只有汇总比分时标明缺少详赛记录。方案生效不代表触发过条件，更不能从比分推断成败。
+- 复用时复制到当前草稿，重新核对球员和阵型位置。跨方案的同名位置必须重新绑定，转会离队的球员不得自动换成同号码新人。旧评价只留在来源记录，新比赛独立评价。
