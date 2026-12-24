@@ -53,7 +53,7 @@ class TacticTest(unittest.TestCase):
         time = pause["status"]["matchTimeMs"]
         values = {key: i / 15 for i, key in enumerate(instructions())}
         change = dict(side=1, slots=list(range(11)), tactics=values)
-        request = dict(start=start, snapshot=pause["snapshot"], targetMs=time + 18000,
+        request = dict(start=start, expectedBefore=pause["status"]["teams"], snapshot=pause["snapshot"], targetMs=time + 18000,
                        windowId=pause["status"]["windowId"], changes=[change])
         for bad in (True, None, 1.001, "0.5"):
             change["tactics"] = dict(values, dribbleOffensiveness=bad)
@@ -61,7 +61,7 @@ class TacticTest(unittest.TestCase):
                 worker.advance(request, self.path)
         change["tactics"] = values
         applied = worker.advance(request, self.path)
-        restored = worker.advance(dict(start=start, snapshot=applied["snapshot"],
+        restored = worker.advance(dict(start=start, expectedBefore=applied["status"]["teams"], snapshot=applied["snapshot"],
                                        targetMs=time + 36000), self.path)
         for result in (applied, restored):
             for side, expected in enumerate((instructions(), values)):

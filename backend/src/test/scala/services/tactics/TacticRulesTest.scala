@@ -30,6 +30,14 @@ object TacticRulesTest:
     assert(first.asJson.mapObject(_.add("positions", Json.arr())).as[Tactic].isLeft)
     assert(slots.head.asJson.mapObject(_.add("outOfPossession", Json.obj())).as[FormationSlot].isLeft)
     assert(TacticRules.validate(first, None).isRight)
+    val rule = Rule(Target.Everyone, Instruction.WithBall(BallAction.Cross), Tendency.Often)
+    val entry = CoachTactic(CoachTacticId.from("cross").toOption.get, "传中", "多传中", Vector(rule), Vector.empty)
+    def accepts(entries: CoachTactic*) = TacticRules.validate(first.copy(entries = entries.toVector), None).isRight
+    assert(accepts(entry) && !accepts(entry, entry) && !accepts(entry.copy(rules = Vector.empty)))
+    assert(!accepts(entry.copy(rules = Vector(rule, rule.copy(tendency = Tendency.Rarely)))))
+    val missing = FormationPositionId.from("missing").toOption.get
+    assert(!accepts(entry.copy(rules = Vector(rule.copy(target =
+      Target.FormationPositions(cats.data.NonEmptySet.of(missing)))))))
     assert(TacticRules.validate(first, Some(first)).isLeft)
     val next = first.copy(version = 2, instructions = TeamInstructions(0, 1))
     assert(next.asJson.as[Tactic] == Right(next))

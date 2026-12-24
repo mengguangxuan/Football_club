@@ -1,7 +1,7 @@
 package services.matches.utils.grf
 
 import services.tactics.objects.FormationSlot
-import services.athlete.objects.{AthleteId, Position}
+import services.athlete.objects.{AthleteAttributes, AthleteId, Position}
 import services.career.objects.CareerId
 import services.matches.objects.*
 import services.matches.utils.grf.protocol.*
@@ -21,7 +21,8 @@ private[matches] object GrfRequestBuilder:
     val opening = teams.map { team =>
       val plan = detail.openingPlans.find(_.teamId == team).get
       val ids = roster(plan)
-      Team(team, ids, formation(plan), plan.tactic.instructions, ids.map(frozen))
+      Team(team, ids, formation(plan), plan.tactic.instructions, ids.map(frozen),
+        GrfDirectives.compile(plan.tactic, ids, frozen))
     }
     val start = Start(protocolVersion, world, fixture.id,
       ((seed ^ fixture.id.value.hashCode.toLong) & 0x7fffffffL).toInt, opening, statistics = true)
@@ -29,10 +30,15 @@ private[matches] object GrfRequestBuilder:
     val applied = if confirm.isDefined then detail.pending else Vector.empty
     val changes = applied.flatMap { plan =>
       val side = teams.indexOf(plan.teamId)
-      change(side, opening(side).roster, current(side), plan)
+      change(side, opening(side).roster, current(side), plan, frozen)
     }
+    val before = saved.map { _ => current.zip(opening).map { (plan, team) =>
+      val slots = ordered(plan).map(_.filterNot(detail.dismissed).fold(-1)(id => team.roster.indexOf(id)))
+      Expected(slots, plan.tactic.instructions, formation(plan).map(_.lane),
+        GrfDirectives.compile(plan.tactic, team.roster, frozen))
+    }}
     val request = GrfRequest(start, saved.map(_.snapshot), target, if recordPlayback then 1000 else 0,
-      stop || (confirm.isEmpty && detail.pending.nonEmpty), changes, confirm)
+      stop || (confirm.isEmpty && detail.pending.nonEmpty), changes, confirm, before)
     Prepared(request, saved.fold(0)(_.physicsTick), saved.fold(0)(_.nextEvent), current, applied)
 
   def ordered(plan: MatchPlan): Vector[Option[AthleteId]] =
@@ -62,11 +68,13 @@ private[matches] object GrfRequestBuilder:
       val x = slot.point.x
       val referenceX = if slot.position == Position.Goalkeeper then x / 50 - 1
         else math.max(-1.0, math.min(1.0, (x - centre) / halfDepth))
-      Slot(x, slot.point.y, role(slot), referenceX)
+      val y = slot.point.y
+      Slot(x, y, role(slot), referenceX, if y*3 < 100 then "Left" else if y*3 > 200 then "Right" else "Centre")
     }
 
   /** Compare the values actually transmitted, ignoring Scala slot names and version numbers. */
-  def change(side: Int, ids: Vector[AthleteId], previous: MatchPlan, next: MatchPlan): Option[Change] =
+  def change(side: Int, ids: Vector[AthleteId], previous: MatchPlan, next: MatchPlan,
+      frozen: Map[AthleteId, AthleteAttributes] = Map.empty): Option[Change] =
     val lineup = ordered(next)
     val slots = lineup.map {
       case None => -1
@@ -78,7 +86,9 @@ private[matches] object GrfRequestBuilder:
     val shape = formation(next)
     val formationChanged = shape != formation(previous)
     val instructionsChanged = previous.tactic.instructions != next.tactic.instructions
-    Option.when(formationChanged || instructionsChanged || lineup != ordered(previous)) {
+    val directives = GrfDirectives.compile(next.tactic, ids, frozen)
+    val changed = directives != GrfDirectives.compile(previous.tactic, ids, frozen)
+    Option.when(formationChanged || instructionsChanged || changed || lineup != ordered(previous)) {
       Change(side, slots, Option.when(formationChanged)(shape),
-        Option.when(instructionsChanged)(next.tactic.instructions))
+        Option.when(instructionsChanged)(next.tactic.instructions), Option.when(changed)(directives))
     }

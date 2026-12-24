@@ -23,7 +23,8 @@ private[matches] object GrfResponse:
     given Decoder[Appearance] = deriveDecoder
 
   final case class Side(slots: Vector[Int], used: Int, shots: Int, ownGoalsFor: Int,
-    uncreditedGoals: Int, players: Vector[Appearance], tactics: TeamInstructions)
+    uncreditedGoals: Int, players: Vector[Appearance], tactics: TeamInstructions,
+    lanes: Vector[String], directives: io.circe.JsonObject)
   object Side:
     // Native acknowledgements must include even neutral inputs. Never fill missing values.
     private val fields = TeamInstructions.encoder.encodeObject(TeamInstructions.default).keys.toSet

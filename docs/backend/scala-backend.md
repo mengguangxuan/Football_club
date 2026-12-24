@@ -45,15 +45,15 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 
 新开球的详细比赛统一使用 Google Research Football（GRF）经理模式。Scala 在后台调用无界面的 Python 进程。GRF 使用双方的开球布阵和位置角色，由内置 AI 操控球员。部署和冒烟测试都需要可运行的 GRF 环境。
 
-从主项目根目录运行 `git submodule update --init -- backend/football`，检出主项目锁定的 [GRF Fork](https://github.com/mengguangxuan/football)。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh "$HOME/touchline-grf-statistics"`。此命令为新版指定独立目录。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf-manager`。
+从主项目根目录运行 `git submodule update --init -- backend/football`，检出主项目锁定的 [GRF Fork](https://github.com/mengguangxuan/football)。在 Ubuntu 24.04 或对应的 WSL 发行版中，安装 `build-essential cmake ninja-build python3-dev python3-venv libboost-all-dev libgl1-mesa-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev`，然后在 `backend/` 下运行 `bash tools/build_grf_linux.sh "$HOME/touchline-grf-directives"`。此命令为新版指定独立目录。脚本默认将引擎装入 Linux 用户目录下的 `touchline-grf-manager`。
 
-构建脚本导出子模块的固定提交，在独立目录编译并运行原生规则测试。Scala 使用协议 12、快照格式 10，首次推进就检查引擎协议，续跑还校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](../grf/grf-manager-status.md)。
+构建脚本导出子模块的固定提交，在独立目录编译并运行原生规则测试。Scala 使用协议 15、快照格式 12，首次推进就检查引擎协议，续跑还校验 GRF 构建标识。安装和验证步骤见[经理模式实施记录](../grf/grf-manager-status.md)。
 
 在 Windows 上从 PowerShell 启动 Scala 时，设置下列环境变量。将 `<用户>` 替换为 WSL 的用户名。
 
 ```powershell
 $env:FOOTBALL_GRF_WSL_DISTRO = 'Ubuntu-24.04'
-$env:FOOTBALL_GRF_PYTHON = '/home/<用户>/touchline-grf-statistics/venv/bin/python'
+$env:FOOTBALL_GRF_PYTHON = '/home/<用户>/touchline-grf-directives/venv/bin/python'
 sbt run
 ```
 
@@ -139,7 +139,7 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 [tactics](../../backend/src/main/scala/services/tactics) 独立注册[战术路由](../../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala)，通过 [InitializeTacticsMessage](../../backend/src/main/scala/services/tactics/api/InitializeTacticsMessage.scala) 维护原有 `tactic_versions` 表。沿用同一 Scala 进程、数据库连接和时间轴事务。比赛和训练调用 [GetTacticMessage](../../backend/src/main/scala/services/tactics/api/GetTacticMessage.scala) 读取指定版本。战术服务的 `FormationPoint` 表示阵型基准点，比赛服务的 `PitchPoint` 表示场上坐标。两者仍以 x 和 y 传输。
 
-战术由 id、version、formation 和 instructions 组成。阵型固定 11 个有序槽位。槽位示例为 `{"id":"RB","position":"FullBack","point":{"x":38,"y":86}}`，同一套战术后续版本保持槽 ID 和顺序。坐标范围 0–100。16 个 GRF 指令均为 0–1 的数值，包含两端。默认值如下。
+战术由 id、version、formation、instructions 和 entries 组成。entries 保留多条有 ID 的教练原话、规则和人数上限。写入时须发送想保留的全部条目，省略视为空数组。见[实际使用与诊断](../tactics/grf-directives.md)。阵型固定 11 个有序槽位。槽位示例为 `{"id":"RB","position":"FullBack","point":{"x":38,"y":86}}`，同一套战术后续版本保持槽 ID 和顺序。坐标范围 0–100。16 个 GRF 指令均为 0–1 的数值，包含两端。默认值如下。
 
 ```json
 {

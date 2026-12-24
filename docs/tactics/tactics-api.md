@@ -2,7 +2,7 @@
 
 [课程版方案](tactics-v1.md) · [战术类型](tactics-v1-types.md) · [本场预览与应用](match-plan-api.md) · [当前可用接口](../backend/scala-backend.md#战术数据)
 
-**评审稿，尚未实现。** 教练可以先设计一套没有首发名单的战术，保存后供多场比赛和训练选用。临场调整只影响指定比赛。方案与比赛各新增一条预览消息。单条战术的翻译、收藏与评价见[教练战术工作流](coach-tactics.md)。
+**预览与提案接口仍为评审稿。现有 SaveTacticMessage 接收[带 entries 的完整 Tactic](grf-directives.md)。** 教练可以先设计一套没有首发名单的战术，保存后供多场比赛和训练选用。临场调整只影响指定比赛。方案与比赛各新增一条预览消息。单条战术的翻译、收藏与评价见[教练战术工作流](coach-tactics.md)。
 
 ## 教练可以做什么
 

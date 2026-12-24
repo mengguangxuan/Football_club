@@ -36,17 +36,17 @@ object GrfWireTest:
     assert(request.keys.get.toSet == Set("start", "targetMs", "sampleMs", "stopAtRestart", "changes"))
     val initial = request.downField("start")
     assert(initial.keys.get.toSet == Set("protocol", "world", "match", "seed", "teams", "statistics"))
-    assert(initial.get[Int]("protocol").contains(14) && initial.get[String]("match").contains(fixture.value))
+    assert(initial.get[Int]("protocol").contains(15) && initial.get[String]("match").contains(fixture.value))
     val team = initial.downField("teams").downArray
-    assert(team.keys.get.toSet == Set("team", "roster", "formation", "tactics", "squad"))
+    assert(team.keys.get.toSet == Set("team", "roster", "formation", "tactics", "squad", "directives"))
     assert(team.downField("formation").downArray.get[String]("role").contains("GK"))
     assert(team.downField("squad").focus.contains(homeRoster.map(_.attributes).asJson))
 
-    val stored = """{"physicsTick":123,"nextEvent":8,"snapshot":{"version":11,"build":"native","key":"abc","state":"AQ=="}}"""
+    val stored = """{"physicsTick":123,"nextEvent":8,"snapshot":{"version":12,"build":"native","key":"abc","state":"AQ=="}}"""
     val saved = GrfContinuation.read(stored)
     assert(parse(stored).contains(saved.asJson))
     assert(Try(GrfContinuation.read(stored.replace("123", "-1"))).isFailure)
-    assert(Try(GrfContinuation.read(stored.replace("version\":11", "version\":10"))).isFailure)
+    assert(Try(GrfContinuation.read(stored.replace("version\":12", "version\":11"))).isFailure)
     assert(Try(GrfContinuation.read(stored.replace("state", "missing"))).isFailure)
     val resume = GrfRequestBuilder.prepare(world, 91, game, detail.copy(windowId = Some(4)),
       Some(saved), 5400000, false, Some(4), true)
@@ -56,11 +56,12 @@ object GrfWireTest:
     assert(encoded.downField("start").focus == initial.focus)
 
     val wire = """{"status":{"phase":"HalfTime","reason":"HalfTime","windowId":1,"matchTimeMs":2700000,
-      "physicsTick":123,"score":[0,0],"halfTime":[0,0],"teams":[],"protocol":14,"restart":1},
+      "physicsTick":123,"score":[0,0],"halfTime":[0,0],"teams":[],"protocol":15,"restart":1},
       "build":"native","events":[["HalfTime",-1,-1,-1,2700000,123,0]],"confirmedMs":null,"frames":[],
-      "snapshot":{"version":11,"build":"native","key":"abc","state":"AQ=="},"report":null}"""
+      "snapshot":{"version":12,"build":"native","key":"abc","state":"AQ=="},"report":null}"""
     val response = decode[GrfResponse](wire).toOption.get
-    val side = GrfResponse.Side((0 to 10).toVector, 0, 0, 0, 0, Vector.empty, TeamInstructions.default)
+    val side = GrfResponse.Side((0 to 10).toVector, 0, 0, 0, 0, Vector.empty, TeamInstructions.default,
+      opening.request.start.teams.head.formation.map(_.lane), opening.request.start.teams.head.directives.asJson.asObject.get)
     val shortSide = """{"slots":[],"used":0,"shots":0,"ownGoalsFor":0,"uncreditedGoals":0,
       "players":[],"tactics":{"defenseWidth":0.7,"offenseDepth":0.34}}"""
     assert(decode[GrfResponse.Side](shortSide).isLeft)

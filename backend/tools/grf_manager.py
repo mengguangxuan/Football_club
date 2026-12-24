@@ -11,8 +11,8 @@ from gfootball.env import config, football_env_core
 from gfootball_engine import e_PlayerRole, e_Team
 
 LEVEL = "gfootball.scenarios.manager_match"
-VERSION = 11
-PROTOCOL = 14
+VERSION = 12
+PROTOCOL = 15
 BUILD = Path(gfootball_engine.__file__).with_name("manager-build-id").read_text().strip()
 
 
@@ -57,7 +57,9 @@ def create(start, traces):
                             start["teams"][0]["tactics"], start["teams"][1]["tactics"],
                             start.get("durationFactor", 30 / 90),
                             [[slot["referenceX"] for slot in team["formation"]]
-                             for team in start["teams"]])
+                             for team in start["teams"]],
+                            [t["directives"] for t in start["teams"]],
+                            [[p["lane"] for p in t["formation"]] for t in start["teams"]])
 
     scenario.build_scenario = configure
     sys.modules[LEVEL] = scenario
@@ -74,7 +76,7 @@ def change_request(change):
         for slot in change["formation"]:
             point = position(slot)
             result["formation"].append(dict(point, role=int(point["role"]),
-                                            referenceX=slot["referenceX"]))
+                                            referenceX=slot["referenceX"], lane=slot["lane"]))
     return result
 
 
@@ -86,6 +88,15 @@ def frame(native, state):
                       for p, i in zip(players, team["slots"], strict=True) if i >= 0])
     return dict(ms=state["matchTimeMs"], tick=state["physicsTick"],
                 ball=[info.ball_position[i] for i in range(3)], teams=teams)
+
+
+def verify_plans(state, expected):
+    for actual, plan in zip(state["teams"], expected, strict=True):
+        if any(actual[key] != plan[key] for key in ("directives", "lanes", "slots")):
+            raise ValueError("GRF directive or lineup mismatch")
+        if (actual["tactics"].keys() != plan["tactics"].keys() or
+                any(abs(v - plan["tactics"][k]) > 1e-6 for k, v in actual["tactics"].items())):
+            raise ValueError("GRF tactic mismatch")
 
 
 def advance(request, traces):
@@ -102,6 +113,16 @@ def advance(request, traces):
         state = native.manager_status(False)
         if state.get("protocol") != PROTOCOL:
             raise ValueError("incompatible GRF manager build")
+        if saved:
+            expected = [dict(t) for t in request["expectedBefore"]]
+            verify_plans(state, expected)
+        else:
+            expected = [dict(t, slots=list(range(11)), lanes=[p["lane"] for p in t["formation"]])
+                        for t in start["teams"]]
+            verify_plans(state, expected)
+        trace = request.get("trace")
+        if trace is not None:
+            native.trace_manager(trace["side"], trace.get("squadIndex", -1), trace["start"], trace["end"])
         frames = []
         interval = request.get("sampleMs", 0)
         if type(interval) is not int or (interval != 0 and interval < 1000):
@@ -113,8 +134,17 @@ def advance(request, traces):
         confirmed = None
         if "windowId" in request:
             changes = [change_request(change) for change in request["changes"]]
+            previous_ms = state["matchTimeMs"]
             state = native.resume_manager(request["windowId"], changes)
+            if state["confirmedMs"] != previous_ms:
+                raise ValueError("GRF confirmation time mismatch")
             confirmed = state["confirmedMs"]
+            for change in changes:
+                plan = expected[change["side"]]
+                plan.update(change)
+                if "formation" in change:
+                    plan["lanes"] = [p["lane"] for p in change["formation"]]
+            verify_plans(state, expected)
             if interval:
                 frames.append(frame(native, state))
         elif request.get("changes"):
@@ -139,8 +169,11 @@ def advance(request, traces):
                             state=base64.b64encode(game.get_state({})).decode("ascii"))
         elif start.get("statistics", True):
             report = native.manager_report()
-        return dict(status=state, events=events, frames=frames, snapshot=snapshot,
-                    report=report, build=BUILD, confirmedMs=confirmed)
+        result = dict(status=state, events=events, frames=frames, snapshot=snapshot,
+                      report=report, build=BUILD, confirmedMs=confirmed)
+        if trace is not None:
+            result["trace"] = native.manager_trace()
+        return result
     finally:
         game.close()
 

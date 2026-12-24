@@ -2,13 +2,13 @@
 
 [执行协议](grf-directive-protocol.md) · [验证与示例](grf-directive-checks.md) · [已有行为类型](tactics-v1-types.md)
 
-**实现设计，尚未修改引擎。** 以下源码链接对应 Fork `d7f42c3`。时间、距离、权重都是首轮对照实验的起点，未实测标定。只扩展经理模式的开放比赛。定位球、手控、守门员和已经开始的触球动画沿用原生控制。
+**[首版运行说明与边界](grf-directives.md)。** 以下保留算法设计，核心控制逻辑已在 Fork `d465821` 接入。时间、距离、权重都是首轮对照实验的起点，未实测标定。只扩展经理模式的开放比赛。定位球、手控、守门员和已经开始的触球动画沿用原生控制。
 
 ## 1. 先决定何时读场面
 
-[Match::Process](../../backend/football/third_party/gfootball_engine/src/onthepitch/match.cpp#L902) 依次镜像并处理两队，随后才更新双方控球信息。[Team::Process](../../backend/football/third_party/gfootball_engine/src/onthepitch/team.cpp#L426) 又逐人推进。[Humanoid::Process](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/humanoid/humanoid.cpp#L226) 在需要命令时才遍历队列，选第一个可用动画。如果在某名球员请求命令时才争抢名额，遍历顺序和动画时机会决定谁能跑。
+[Match::Process](../../backend/football/third_party/gfootball_engine/src/onthepitch/match.cpp#L902) 依次镜像并处理两队，随后才更新双方控球信息。[Team::Process](../../backend/football/third_party/gfootball_engine/src/onthepitch/team.cpp#L434) 又逐人推进。[Humanoid::Process](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/humanoid/humanoid.cpp#L226) 在需要命令时才遍历队列，选第一个可用动画。如果在某名球员请求命令时才争抢名额，遍历顺序和动画时机会决定谁能跑。
 
-建议在 [GameEnv::ManagerTick](../../backend/football/third_party/gfootball_engine/src/manager.cpp#L257) 加两个入口。所有新增状态归当前 Match 和双方 Team 持有。只读规则与跨步运行状态分开。
+建议在 [GameEnv::ManagerTick](../../backend/football/third_party/gfootball_engine/src/manager.cpp#L259) 加两个入口。所有新增状态归当前 Match 和双方 Team 持有。只读规则与跨步运行状态分开。
 
 ```text
 第 t 步开始，尚未进入 ProcessPhase
@@ -32,9 +32,9 @@ ProcessPhase         控制器按需读取结果，原生动画与物理继续�
 | 相对侧与距离 | 球场半长 55、半宽 36。球 Y 小于 −12 为左、大于 12 为右，边界归中。与该位置的 lane 同侧为 Strong，异侧为 Weak，任一居中则两者均不命中。within 按实际球员与球的二维距离 ≤ 阈值。禁止直接使用回放比例或 [FormationEntry](../../backend/football/third_party/gfootball_engine/src/gamedefines.hpp#L258) 内部 y 判边 |
 | 比分 | 按本队进球减对手进球的符号匹配。生涯 revision、比赛上下半场、攻防阶段分别处理 |
 
-**球权与持球人。** [现有统计](../../backend/football/third_party/gfootball_engine/src/manager_possession.hpp#L164) 用连续两步独占确认球员，owner 可在争抢中保留。[统计采集](../../backend/football/third_party/gfootball_engine/src/manager.cpp#L261) 受 collectStats 控制。不能只读 owner，也不能把预计最先到球的 designated player 视为持球人。
+**球权与持球人。** [现有统计](../../backend/football/third_party/gfootball_engine/src/manager_possession.hpp#L164) 用连续两步独占确认球员，owner 可在争抢中保留。[统计采集](../../backend/football/third_party/gfootball_engine/src/manager.cpp#L265) 受 collectStats 控制。不能只读 owner，也不能把预计最先到球的 designated player 视为持球人。
 
-1. 从 [SetLastTouchPlayer](../../backend/football/third_party/gfootball_engine/src/onthepitch/team.cpp#L261) 取得真实接触和出球种类，在统计开关外采集。复用双方更新完毕后的独占判据，抽出纯观察函数，保持原有报表计数。紧急解围标识也要从 [统计开关](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L1087) 解耦。
+1. 从 [SetLastTouchPlayer](../../backend/football/third_party/gfootball_engine/src/onthepitch/team.cpp#L262) 取得真实接触和出球种类，在统计开关外采集。复用双方更新完毕后的独占判据，抽出纯观察函数，保持原有报表计数。紧急解围标识也要从 [统计开关](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L1160) 解耦。
 2. 开放比赛中最后触球者仍活跃、有控球、对方无控球且同人连续两步成立才进入 Controlled(side, player)。记录上次出球步，出球者未再次触球不能靠残余控球标志确认。已确认控球队正常传球离脚立即切到 InFlight(side)，持球人为空，直至接应确认、对手触球、出现争抢或超时（初值 300 步）。同一步多个触球按实际顺序处理。
 3. 争抢、未决解围、射门、无依据的散球进入 Unknown，双方不启动指令。进入 Unknown 的首步即停用进攻建议，只有单纯控球标志中断可保留名额最多 10 步，原队重新确认后再查安全性。对手触球、争抢或超时直接释放。死球、定位球、门将抱球及半场边界清空开放比赛任务和易主历史。重新开球后首次确认按 Settled 处理。
 4. Unknown 不改写上次明确控球队。新确认球队与上一明确球队不同时，记首次可用新球权的决策步为 turnoverTick。满足 `0 ≤ physicsTick − turnoverTick < 300` 时攻方 AttackPhase.Transition、守方 DefencePhase.Transition，达到边界转 Settled。正常同队传接不重置时间。无确认易主就不能触发反抢。
@@ -54,7 +54,7 @@ ProcessPhase         控制器按需读取结果，原生动画与物理继续�
 | Overlap | 在本人基准边路找实际位于该侧、身前至少 3 米的最近外场队友作参照，同距按位置下标。先到其身后 3 米、向边线外移 3、4 或 5 米的途经点，再沿同一外侧跑到其身前 3、4 或 6 米。边线内留 1 米。无参照、路线过窄或无法超越则拒绝。弱侧队友可以是无球边锋 |
 | DropDeep | 面向球回撤，试探自身身后 4、7、10 米及横向 0、±3 米的接应点。要求缩短接球距离、与队友至少相隔 3 米、传球线路净距至少 1 米 |
 | StayWide | 以本人 lane 判方向。右路 Y 加 3b 米，左路减 3b 米，受原横向范围限制。中路位置无约定侧时不强选边。与跑动同向时不叠加两次，冲突时优先已批准的路线 |
-| Press | 在 [ElizaController 的追防分支](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L443) 调整 huntDistanceThreshold，初值乘 1+0.2b。保留第一人直接争球、盯人、疲劳和第二人的动态锚点距被追防者不足 10 米的约束。仅对已确认对手持球者且与原追防对象一致时调整，不直接强制抢断或拉出第三人 |
+| Press | 在 [ElizaController 的追防分支](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L453) 调整 huntDistanceThreshold，初值乘 1+0.2b。保留第一人直接争球、盯人、疲劳和第二人的动态锚点距被追防者不足 10 米的约束。仅对已确认对手持球者且与原追防对象一致时调整，不直接强制抢断或拉出第三人 |
 
 **跑动选择。** 新增的两类路线只在匹配对应 Run 偏好时生成。Balanced 开启基础评分，Rarely 相对它降分，0 人限制禁止启动。单独下上限不生成任务。未配置时沿用原生一般性前插。若教练要求减少原生前插，Codex 应提示当前边界。Rarely 仍可能让原先不会套上的球员发起套上，人数限制也不能保证某人始终留守。
 
@@ -64,15 +64,15 @@ ProcessPhase         控制器按需读取结果，原生动画与物理继续�
 4. 批准时冻结执行者、启动侧和路径。转边后仍沿原侧接应，启动条件不逐步重触发。到达途经点 1 米内才切换到终点。到终点 1 米内算到点。套上完成还须在与参照队友的前后顺序反转时，实际比他更靠该侧边线至少 2 米。若队友位移使这一步失效，仅记录未完成的尝试。
 5. 接球、本人或参照者离场、失权、哨响、到点、超时（500 步）、连续 30 步目标被安全检查挡住或指令撤销时释放。结束后同人同类等 100 步才能再申请，避免连续回撤。新配置重查上限，死球清空任务和等待时间。替补不接管未完成任务。
 
-**控制器接入。** [后卫](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/strategies/offtheball/default_def.cpp#L31) 不读 makeRun，[中场](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/strategies/offtheball/default_mid.cpp#L42) 和 [前锋](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/strategies/offtheball/default_off.cpp#L41) 才读它。[supportRange](../../backend/football/third_party/gfootball_engine/src/onthepitch/team_shape.hpp#L25) 又把边后卫向前接应限制为 A 前 8 米，开启 makeRun 也不变。
+**控制器接入。** [后卫](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/strategies/offtheball/default_def.cpp#L31) 不读 makeRun，[中场](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/strategies/offtheball/default_mid.cpp#L43) 和 [前锋](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/strategies/offtheball/default_off.cpp#L42) 才读它。[supportRange](../../backend/football/third_party/gfootball_engine/src/onthepitch/team_shape.hpp#L25) 又把边后卫向前接应限制为 A 前 8 米，开启 makeRun 也不变。
 
-三处统一在进攻接应混合后、AddDefensiveComponent 前调用同一函数。有任务时禁用该人的原生 makeRun 加力，改用当前途经点或终点作为接应目标。仅该任务可暂时放宽对应方向的锚点范围，首轮套上前限 22 米、回撤后限 12 米、横限 10 米。保留 [排斥与越位检查](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L793)，对调整后的目标重查越位线、场界和碰撞。随后仍经过防守修正、速度限制及 [移动命令](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/playercontroller.cpp#L531)。失去许可立即恢复常规范围与回收，不瞬移。
+三处统一在进攻接应混合后、AddDefensiveComponent 前调用同一函数。有任务时禁用该人的原生 makeRun 加力，改用当前途经点或终点作为接应目标。仅该任务可暂时放宽对应方向的锚点范围，首轮套上前限 22 米、回撤后限 12 米、横限 10 米。保留 [排斥与越位检查](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L803)，对调整后的目标重查越位线、场界和碰撞。随后仍经过防守修正、速度限制及 [移动命令](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/playercontroller.cpp#L531)。失去许可立即恢复常规范围与回收，不瞬移。
 
 ## 5. 持球选择
 
-[GetOnTheBallCommands](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L832) 先按战术收益筛接球队友，再在短、长、高球中择优，之后才检查传球门槛。横向转移可能在第一关就被丢弃。盘带是末尾的移动输出，传球和射门是命令队列中的候选。这里没有统一的“传中概率”旋钮。
+[GetOnTheBallCommands](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L842) 先按战术收益筛接球队友，再在短、长、高球中择优，之后才检查传球门槛。横向转移可能在第一关就被丢弃。盘带是末尾的移动输出，传球和射门是命令队列中的候选。这里没有统一的“传中概率”旋钮。
 
-1. 复用 [_GetPassingOdds](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L1114) 内的接应点估计，按队友和球型逐个分类，长传有额外向前的提前量。原生第一关未通过者，仅对命中 Often 的相应球型补算。所有新增候选须有正的传球评分、超过 passMinimum、接球人当前不越位且预计接应点在界内。无偏好时保持原有筛选与顺序。
+1. 复用 [_GetPassingOdds](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L1187) 内的接应点估计，按队友和球型逐个分类，长传有额外向前的提前量。原生第一关未通过者，仅对命中 Often 的相应球型补算。所有新增候选须有正的传球评分、超过 passMinimum、接球人当前不越位且预计接应点在界内。无偏好时保持原有筛选与顺序。
 2. Cross 要求起点 3X ≥ 55、|Y| ≥ 20.15，预计接应点 X ≥ 38.5、|Y| ≤ 20.15，且起点的 |Y| 比接应点的 |Y| 大至少 5 米，允许低平球。其余起终点处于相反边路（±12 米以外）才算 SwitchPlay。一次传球只归一类。已有 [crossIntoBox](../../backend/football/third_party/gfootball_engine/src/manager_movement.hpp#L25) 在出脚时预测两秒内能否进入禁区，实际是否进入还需轨迹证据。
 3. 先保存原生最佳传球供紧急解围判断。对符合类别的候选在归一化 totalRating 上加 0.08b，再与 passThreshold 比较，取过线者中最高正分，同分沿用队友顺序和短、长、高球顺序。Dribble 另将普通传球门槛增加 0.05b，两项可并存。正向提高门槛前，复用 [AI_GetBestDribbleMovement](../../backend/football/third_party/gfootball_engine/src/onthepitch/AIsupport/AIfunctions.cpp#L238) 的唯一一次计算，要求速度为正、0.25 秒后仍在界内且距预计最近对手至少 1 米。不调整盘带能力值。
 4. 只有实际持球者同时进入原生持球分支才应用。保留紧急解围和原射门机会。原本已有射门且无传球排在前面时，新传球只作射门后的备选。最终仍由 _AddPass、AI_GetPass、动画选择及 [触球时修正](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/humanoid/humanoid.cpp#L440) 执行。选中传中、实际传出、队友接到是三件事。

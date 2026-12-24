@@ -33,18 +33,18 @@ class ManagerTest(unittest.TestCase):
         first = self.run_worker(dict(start=start, targetMs=300000))
         self.assertEqual(first["status"]["matchTimeMs"], 300000)
         self.assertGreaterEqual(first["status"]["physicsTick"], 10000)
-        pause = self.run_worker(dict(start=start, snapshot=first["snapshot"],
+        pause = self.run_worker(dict(start=start, expectedBefore=first["status"]["teams"], snapshot=first["snapshot"],
                                      targetMs=5400000, stopAtRestart=True))
         self.assertEqual(pause["status"]["reason"], "Restart")
         change = dict(side=0, slots=list(range(11)), tactics=instructions(defenseWidth=.4, offenseDepth=.7))
-        half = self.run_worker(dict(start=start, snapshot=pause["snapshot"], targetMs=5400000,
+        half = self.run_worker(dict(start=start, expectedBefore=pause["status"]["teams"], snapshot=pause["snapshot"], targetMs=5400000,
                                     windowId=pause["status"]["windowId"], changes=[change]))
         self.assertEqual(half["confirmedMs"], pause["status"]["matchTimeMs"])
         self.assert_tactics(half["status"], 0, .4, .7)
         self.assertEqual((half["status"]["phase"], half["status"]["matchTimeMs"]), ("HalfTime", 2700000))
         slots = list(range(11))
         slots[5] = 11
-        final = self.run_worker(dict(start=start, snapshot=half["snapshot"], targetMs=5400000,
+        final = self.run_worker(dict(start=start, expectedBefore=half["status"]["teams"], snapshot=half["snapshot"], targetMs=5400000,
                                      windowId=half["status"]["windowId"], changes=[dict(side=0, slots=slots)]))
         status = final["status"]
         self.assertEqual((status["phase"], status["matchTimeMs"]), ("FullTime", 5400000))
@@ -171,7 +171,7 @@ class ManagerTest(unittest.TestCase):
         status = pause["status"]
         def resume(formation):
             change = dict(side=0, slots=list(range(11)), formation=formation)
-            return worker.advance(dict(start=start, snapshot=pause["snapshot"], changes=[change],
+            return worker.advance(dict(start=start, expectedBefore=pause["status"]["teams"], snapshot=pause["snapshot"], changes=[change],
                 targetMs=status["matchTimeMs"] + 30000, windowId=status["windowId"],
                 sampleMs=1000), self.path)["frames"]
 
@@ -208,7 +208,7 @@ class ManagerTest(unittest.TestCase):
         slots = list(range(11))
         unchanged = dict(side=0, slots=slots, tactics=start["teams"][0]["tactics"])
         def resume(changes):
-            return worker.advance(dict(start=start, snapshot=pause["snapshot"], changes=changes,
+            return worker.advance(dict(start=start, expectedBefore=pause["status"]["teams"], snapshot=pause["snapshot"], changes=changes,
                 targetMs=status["matchTimeMs"] + 180000, windowId=status["windowId"], sampleMs=5000), self.path)
         empty = resume([])
         for change in (dict(side=0, slots=slots), unchanged):
@@ -240,10 +240,10 @@ class ManagerTest(unittest.TestCase):
         self.assert_tactics(half["status"], 0, .8, .6)
         self.assert_tactics(half["status"], 1, .3, .9)
         changes = [dict(side=1, slots=list(range(11)), tactics=instructions(defenseWidth=.3, offenseDepth=.2))]
-        second = self.run_worker(dict(start=start, targetMs=3100000, snapshot=half["snapshot"],
+        second = self.run_worker(dict(start=start, targetMs=3100000, expectedBefore=half["status"]["teams"], snapshot=half["snapshot"],
                                       windowId=half["status"]["windowId"], changes=changes))
         self.assertEqual(second["confirmedMs"], 2700000)
-        restored = self.run_worker(dict(start=start, targetMs=3200000, snapshot=second["snapshot"]))
+        restored = self.run_worker(dict(start=start, targetMs=3200000, expectedBefore=second["status"]["teams"], snapshot=second["snapshot"]))
         for state in (second, restored):
             self.assert_tactics(state["status"], 0, .8, .6)
             self.assert_tactics(state["status"], 1, .3, .2)
@@ -306,7 +306,7 @@ class ManagerTest(unittest.TestCase):
             slots = list(range(11))
             slots[8] = 11
             last = worker.advance(dict(start=start, targetMs=5400000, sampleMs=5000,
-                                       snapshot=first["snapshot"], windowId=first["status"]["windowId"],
+                                       expectedBefore=first["status"]["teams"], snapshot=first["snapshot"], windowId=first["status"]["windowId"],
                                        changes=[dict(side=0, slots=slots)]), self.path)
             self.assertEqual(last["status"]["phase"], "FullTime")
             self.assertEqual(last["report"] is not None, enabled)
@@ -568,7 +568,7 @@ class ManagerTest(unittest.TestCase):
             with self.subTest(seed=seed):
                 start = fixture(seed)
                 half = worker.advance(dict(start=start, targetMs=5400000), self.path)
-                final = worker.advance(dict(start=start, targetMs=5400000, snapshot=half["snapshot"],
+                final = worker.advance(dict(start=start, targetMs=5400000, expectedBefore=half["status"]["teams"], snapshot=half["snapshot"],
                                             windowId=half["status"]["windowId"], changes=[]), self.path)
                 report = final["report"]
                 self.check_spatial(report)
@@ -703,7 +703,7 @@ class ManagerTest(unittest.TestCase):
             actual = self.run_worker(dict(request, targetMs=until))
             self.assertEqual(actual["status"], json.loads(json.dumps(expected)))
             events.extend(actual["events"])
-            request = dict(start=start, snapshot=actual["snapshot"])
+            request = dict(start=start, expectedBefore=actual["status"]["teams"], snapshot=actual["snapshot"])
             if until in checks:
                 before = control.manager_status(True)
                 checks[until](before)
@@ -861,12 +861,12 @@ class ManagerTest(unittest.TestCase):
         slots = list(range(11))
         slots[8] = 11
         change = dict(side=0, slots=slots)
-        b = self.run_worker(dict(start=start, snapshot=a["snapshot"], targetMs=5400000,
+        b = self.run_worker(dict(start=start, expectedBefore=a["status"]["teams"], snapshot=a["snapshot"], targetMs=5400000,
                                  windowId=a["status"]["windowId"], changes=[change]))
         self.assertEqual(b["status"]["phase"], "HalfTime")
         slots[8] = 12
         slots[1], slots[2] = slots[2], slots[1]
-        c = self.run_worker(dict(start=start, snapshot=b["snapshot"], targetMs=5400000,
+        c = self.run_worker(dict(start=start, expectedBefore=b["status"]["teams"], snapshot=b["snapshot"], targetMs=5400000,
                                  windowId=b["status"]["windowId"], changes=[change]))
         self.check_spatial(c["report"])
         spaces = {p["squadIndex"]: p["spatial"] for p in c["report"]["players"] if p["side"] == 0}

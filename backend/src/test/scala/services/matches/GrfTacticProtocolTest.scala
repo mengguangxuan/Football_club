@@ -20,7 +20,7 @@ object GrfTacticProtocolTest:
     val inputs = TeamInstructions.default.asJson
     def side(tactics: Json) = Json.obj(
       "slots" -> Json.arr(), "used" -> 0.asJson, "shots" -> 0.asJson, "ownGoalsFor" -> 0.asJson,
-      "uncreditedGoals" -> 0.asJson, "players" -> Json.arr(), "tactics" -> tactics
+      "uncreditedGoals" -> 0.asJson, "players" -> Json.arr(), "tactics" -> tactics, "lanes" -> Json.arr(), "directives" -> Json.obj()
     ).as[GrfResponse.Side]
     assert(side(inputs).exists(_.tactics == TeamInstructions.default))
     for key <- inputs.asObject.get.keys do

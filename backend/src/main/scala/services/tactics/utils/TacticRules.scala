@@ -35,4 +35,21 @@ private[tactics] object TacticRules:
       _ <- requireThat(previous.forall(_.formation.slots.map(_.id) == ids), "Keep stable slot IDs in the same order")
       _ <- requireThat(instructions.inRange,
         "GRF instructions must be between 0 and 1")
+      _ <- validateEntries(tactic, ids.toSet)
+    yield ()
+
+  private def validateEntries(tactic: Tactic, slots: Set[FormationPositionId]): Either[CareerError, Unit] =
+    def known(target: Target): Boolean = target match
+      case Target.FormationPositions(ids) => ids.toSortedSet.forall(slots.contains)
+      case _ => true
+    def valid(rule: Rule): Boolean = known(rule.target) && (rule.instruction match
+      case Instruction.Support(_, when) => when.carrier.forall(c => known(c.who))
+      case _ => true)
+    for
+      _ <- requireThat(unique(tactic.entries.map(_.id)), "Duplicate coaching entry")
+      _ <- requireThat(tactic.entries.forall(e => e.name.trim.nonEmpty && e.instruction.trim.nonEmpty &&
+        (e.rules.nonEmpty || e.runLimits.nonEmpty)), "Empty coaching entry")
+      d <- tactic.directives.left.map(InvalidInput(_))
+      _ <- requireThat(d.rules.forall(valid) && d.runLimits.forall(l => known(l.group)), "Unknown formation position")
+      _ <- requireThat(d.rules.size <= 128 && d.runLimits.size <= 64, "Too many GRF directives")
     yield ()

@@ -1,6 +1,7 @@
 package services.matches.utils.grf
 
 import services.tactics.objects.TeamInstructions
+import io.circe.syntax.*
 import services.career.objects.CareerError
 import services.matches.objects.*
 import services.matches.utils.grf.GrfRequestBuilder.Prepared
@@ -22,6 +23,13 @@ private[matches] object GrfStateValidator:
     require(response.confirmedMs == request.windowId.map(_ => detail.clock.matchTimeMs), "GRF window time mismatch")
     require((request.sampleMs > 0) == response.frames.nonEmpty)
     require(response.build.nonEmpty && request.snapshot.forall(_.build == response.build))
+    status.teams.zipWithIndex.foreach { (side, i) =>
+      val plan = prepared.plans(i)
+      val expected = GrfDirectives.compile(plan.tactic, prepared.squads(i),
+        detail.participants.map(a => a.id -> a.attributes).toMap)
+      require(side.directives.asJson == expected.asJson, "GRF directives mismatch")
+      require(side.lanes == GrfRequestBuilder.formation(plan).map(_.lane), "GRF lanes mismatch")
+    }
     val finished = status.phase == ManagerPhase.FullTime
     require(response.snapshot.isDefined != finished && response.report.isDefined == finished)
     response.snapshot.foreach { snapshot =>

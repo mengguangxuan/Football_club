@@ -79,7 +79,7 @@ object ManagerProtocolTest:
     val invalid: MatchState = MatchState.Finished(MatchResult(1, 0), Some(finalDetail))
     assert(invalid.asJson.as[MatchState].isLeft)
     assert(decode[ManagerPhase]("\"extra\"").isLeft)
-    val team = Side((0 to 10).toVector, 0, 0, 0, 0, Vector.empty, TeamInstructions.default)
+    val team = Side((0 to 10).toVector, 0, 0, 0, 0, Vector.empty, TeamInstructions.default, Vector.empty, io.circe.JsonObject.empty)
     val half = Status(ManagerPhase.HalfTime, Reason.HalfTime, 1, 2700000, 123, Vector(0, 0), Vector(0, 0), Vector(team, team), protocolVersion, 1)
     val sample = Sample(1000, 1, Vector(-1, .42, .5), Vector(Vector(PositionSample(0, 0, 0)), Vector.empty))
     val squads = Vector(Vector(substitute), Vector.empty)

@@ -1,5 +1,11 @@
 # GRF 经理模式实施记录
 
+## 2026-12-24　经理协议 15 与条件指令
+
+[引擎 d465821](https://github.com/mengguangxuan/football/commit/d4658213a1b49b7cb8d6f5d0ba760e38bf58851b) 在两队逐人推进前统一分配跑动。开场和死球窗口支持逐队安装、保留、清除条件指令。控球确认、运行中任务及重新申请时间随快照保存。快照版本 12，报告仍为 9、统计规则仍为 11。请按[后端说明](../backend/scala-backend.md)重建，进行中的旧比赛仍需原程序和原构建。
+
+[使用方式与测试](../tactics/grf-directives.md)列出 JSON 示例和内部诊断字段。首版已支持七种外场动作，尚未标定其对整场结果的影响。
+
 ## 2026-12-23　经理协议 14 与球队战术
 
 [引擎 d7f42c3](https://github.com/mengguangxuan/football/commit/d7f42c34c83fd9876b5c9eba955f2661476c3be1) 在开场、临场调整、回执和快照中传递完整的 [16 项球队指令](../backend/scala-backend.md#战术数据)。攻防 OwnHalf 的调节幅度暂取 ±0.10，攻防 MidfieldFocusStrength 暂取 ±0.15，输入 0.5 保留原系数。原生快照布局有变化，外层版本仍为 11，按构建 ID 隔离。更新后须重建并切换运行环境，旧在途比赛仍需原程序和原构建。前端未改。

@@ -16,6 +16,7 @@ object FootballUnitTests extends IOApp.Simple:
       Vector(PlayerPosition(player, PitchPoint(12, 34))))
     services.tactics.TacticRulesTest.verify()
     services.matches.GrfTacticProtocolTest.verify()
+    services.matches.GrfDirectiveTest.verify()
     services.tactics.TacticValueTest.verify()
     services.tactics.DirectiveTypesTest.verify()
     FormationPositionTest.verify()

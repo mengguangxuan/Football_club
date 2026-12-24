@@ -52,13 +52,15 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO(assert(noChange.pending.isEmpty && noChange.substitutions(home) == 0))
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(cancelled, "away-request"), world.value, fixture, away, b), 409)
       revised <- send[SaveTacticMessage, WorldUpdate]("savetactic",
-        SaveTacticMessage(write(cancelled, "adjust"), world.value, home, SmokeData.revised))
+        SaveTacticMessage(write(cancelled, "adjust"), world.value, home, CoachPlanFixture.revised))
       request <- draft(revised, "home-request", a.copy(tacticVersion = 2))
       stopped <- advance(AdvanceMatchMessage(write(request, "stop"), world.value, fixture))
       restart <- current
       _ <- IO {
         assert(restart.phase == ManagerPhase.FirstHalf && restart.windowId.nonEmpty)
         assert(restart.restart.nonEmpty)
+        assert(restart.currentPlan(home).exists(_.tactic.entries.isEmpty))
+        assert(restart.pending.exists(_.tactic == CoachPlanFixture.revised))
         assert(restart.substitutions(away) == 0 && restart.pending.size == 1)
       }
       first = AdvanceMatchMessage(write(stopped, "half"), world.value, fixture, confirmWindow = restart.windowId)
@@ -68,6 +70,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO {
         assert(duplicate == atHalf && half.phase == ManagerPhase.HalfTime)
         assert(half.events.last.fact == HalfTime)
+        assert(half.currentPlan(home).exists(_.tactic == CoachPlanFixture.revised))
         assert(half.playerStates.size == 24 && half.substitutions(away) == 0)
         assert(half.events.exists {
           case Timed(clock, plan: MatchPlan) => clock.matchTimeMs == restart.clock.matchTimeMs && plan.teamId == home
@@ -90,6 +93,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       active <- current
       _ <- IO {
         assert(active.restart.isEmpty)
+        assert(active.currentPlan(home).exists(_.tactic.entries.isEmpty))
         assert(active.substitutions(home) == 1 && active.pending.isEmpty)
         assert(active.playerStates.find(_.athleteId == substitute).exists(_.status == LineupStatus.OnField(slots(10).id)))
         assert(active.events.count(_.fact.isInstanceOf[Substitution]) == 1)

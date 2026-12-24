@@ -2,7 +2,7 @@
 
 [战术 API 评审稿](tactics-api.md) · [战术规则与限制](tactics-v1-types.md) · [现有比赛写入](../../backend/src/main/scala/services/matches/api/MatchWrite.scala)
 
-**评审稿，尚未实现。** 本场名单、红牌、实际生效时刻由 matches 持有。在此服务新增单队预览，战术库继续允许无名单保存。换人后接替者能否继承指令，应由实际分配和指令目标决定。
+**本场预览仍为评审稿。已有比赛写入已接入[GRF 条件指令](grf-directives.md)。** 本场名单、红牌、实际生效时刻由 matches 持有。在此服务新增单队预览，战术库继续允许无名单保存。换人后接替者能否继承指令，应由实际分配和指令目标决定。
 
 ## PreviewMatchPlanMessage
 
@@ -66,7 +66,7 @@ enum TargetGap:
 
 写入另带 write 和可信 actor。保存战术本身不修改任何场次。临场选择已保存的旧版本也合法。训练继续引用排定的版本。复盘某时刻时从开场方案按 MatchClock 顺序应用截至该时刻的已确认事件，不能用战术库最新版覆盖历史。
 
-[当前 GRF 适配](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala) 只比较站位、人员和球队参数。接入时新增规则和人数上限的传输、增量比较、回执校验与续跑状态。协议不支持非空指令时，在报名或改阵时明确拒绝，禁止静默丢弃。过期窗口按现有校验返回 400，引擎确认失败返回 409，整个事务回滚。
+[当前 GRF 适配](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala) 已支持规则和人数上限的传输、增量比较、回执校验与续跑状态。旧协议在推进时拒绝。过期窗口按现有校验返回 400，引擎确认失败返回 409，整个事务回滚。
 
 具体字段见 [GRF 指令协议](grf-directive-protocol.md)。预览中的 eligible 只列当前可执行者，传输时还要保留可能替补上场的人。引擎的[决策记录](grf-directive-checks.md)通过实际生效的方案版本还原到教练条目。
 

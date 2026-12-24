@@ -2,7 +2,7 @@
 
 [传输协议](grf-directive-protocol.md) · [决策算法](grf-directive-execution.md) · [赛后评价](coach-tactics.md)
 
-**待实施的测试设计。** 下列数字是构造输入和预期结果。协议 15 尚未运行。先验证同一局面的决策变化，再讨论整场效果。
+**验收设计。** 下列数字是构造输入和预期结果。已落地的协议 15 测试与限制见[实际使用与诊断](grf-directives.md)。先验证同一局面的决策变化，再讨论整场效果。
 
 ## 最小验收先用一次拉宽
 
@@ -43,7 +43,7 @@
 | 候选与分配 | 基准目标或评分、调整值、限制序号、接受或拒绝原因 | 一定执行了动画 |
 | 动作与结果 | 实际选中的命令、触球或跑动位移、随后确认的比赛事件 | 只靠该战术赢球，或教练一定认为成功 |
 
-现有 [Status 的 target](../../backend/football/third_party/gfootball_engine/src/manager_bindings.hpp#L183) 只反映动态阵型锚点。检查移动时要另外记录原生接应点、批准的路径点、防守修正后目标和实际位移。只看到锚点没变不能断言指令无效。
+现有 [Status 的 target](../../backend/football/third_party/gfootball_engine/src/manager_bindings.hpp#L194) 只反映动态阵型锚点。检查移动时要另外记录原生接应点、批准的路径点、防守修正后目标和实际位移。只看到锚点没变不能断言指令无效。
 
 首版建议只做内部诊断。请求可选 trace 范围（side、起止 tick、可选报名编号），不放入 start。原生按条件变化、任务启停和实际命令请求记录，Python 在每段 advance_manager 后提取并拼接，响应独立于 events、frames 和正式 report。达到容量时返回 truncated 标记，缺失部分不得当作零次。
 

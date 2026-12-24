@@ -2,7 +2,7 @@
 
 [教练新建战术](coach-tactics.md) → [选择本场方案](match-plan-api.md) → **执行协议** → [C++ 决策](grf-directive-execution.md) · [验收用例](grf-directive-checks.md)
 
-**设计稿，未实现。** 核对主项目 `5b3e6e7`、GRF Fork `d7f42c3`。当前经理协议 14、外层快照 11，只执行阵型、人员和 16 项球队参数。建议同时升级为 **协议 15、快照 12**。范围是本队参与的 GRF 详赛，快速结算无逐帧执行证据。
+**[协议 15、快照 12 已接入](grf-directives.md)。** 下文保留从协议 14 升级的设计，预览和 Codex 部分仍未实施。范围是本队参与的 GRF 详赛，快速结算无逐帧执行证据。
 
 ## 一次编译，按局面判断
 
@@ -82,16 +82,16 @@ Directives 只有必填数组 rules、limits。保留 [Scala 的三个决策分�
 | --- | --- |
 | [Scala 请求](../../backend/src/main/scala/services/matches/utils/grf/protocol/GrfRequest.scala) | start.teams 两队必带 directives。Change 仍必带 side 和完整 slots，可独立省略 formation、tactics、directives。缺省沿用，显式空双数组清除全部规则与上限 |
 | [Python](../../backend/tools/grf_manager.py#L39) | create 将两队 directives 和 lane 附加到 set_squads。change_request 转坐标时保留 lane，透传 directives。两条路径使用相同解析器 |
-| [原生绑定](../../backend/football/third_party/gfootball_engine/src/manager_bindings.hpp#L57) | SetSquads 先完整解析两队，再写 ScenarioConfig。Team 构造时安装。[Resume](../../backend/football/third_party/gfootball_engine/src/manager_bindings.hpp#L469) 先校验窗口、双方名单与候选配置，再由 [Apply](../../backend/football/third_party/gfootball_engine/src/manager.cpp#L369) 一次安装，按最终占位重建匹配关系 |
-| [原生 Status](../../backend/football/third_party/gfootball_engine/src/manager_bindings.hpp#L113) | 每队从实际安装状态导出完整 directives 和 11 个 lanes，与 slots、tactics 同返。禁止直接抄回请求。协议号与时钟、窗口确认的 confirmedMs、Python 返回的 build 保持原有归属 |
+| [原生绑定](../../backend/football/third_party/gfootball_engine/src/manager_bindings.hpp#L60) | SetSquads 先完整解析两队，再写 ScenarioConfig。Team 构造时安装。[Resume](../../backend/football/third_party/gfootball_engine/src/manager_bindings.hpp#L480) 先校验窗口、双方名单与候选配置，再由 [Apply](../../backend/football/third_party/gfootball_engine/src/manager.cpp#L373) 一次安装，按最终占位重建匹配关系 |
+| [原生 Status](../../backend/football/third_party/gfootball_engine/src/manager_bindings.hpp#L123) | 每队从实际安装状态导出完整 directives 和 11 个 lanes，与 slots、tactics 同返。禁止直接抄回请求。协议号与时钟、窗口确认的 confirmedMs、Python 返回的 build 保持原有归属 |
 | [Scala 回执](../../backend/src/main/scala/services/matches/utils/grf/GrfStateValidator.scala) | GrfResponse.Side 严格解码，逐队比较计划与回执。离散值与索引精确匹配，within 保留双精度，16 项参数沿用现有浮点容差。任一不符整次推进回滚 |
 
 1. 首次推进按最终 openingPlans 构造 start。开球前改报可重新编号。首个快照后永远以开场数据重建 start，临场版本只走 changes。有快照时请求顶层另带 expectedBefore，按主客顺序给出两份已确认的 directives、lanes、tactics 和扣除红牌的 slots。Python 在恢复后、应用窗口前先比对原生 Status，防止错误快照被新调整覆盖。
-2. 修改 [change](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L69) 比较实际编译结果。只改上限也发 Change，只换人可仅发 slots。纯文案或完全等效版本无需重装，仍在合法窗口确认逻辑版本。没改的 16 项参数不重发，不额外触发 UpdateTactics。
+2. 修改 [change](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L76) 比较实际编译结果。只改上限也发 Change，只换人可仅发 slots。纯文案或完全等效版本无需重装，仍在合法窗口确认逻辑版本。没改的 16 项参数不重发，不额外触发 UpdateTactics。
 3. 只在 confirmWindow 匹配 windowId 时消费 pending。Python 将 changes 覆盖到已校验的双方配置上，与 resume_manager 返回的双方配置及确认时钟比对后再推进。Scala 独立检查最终状态，期间新红牌按实际状态扣除。沿用 [GrfEventMapper](../../backend/src/main/scala/services/matches/utils/grf/GrfEventMapper.scala) 的实际生效时钟。无确认、过期窗口、失败、终场未执行的草稿不得记为生效。
 
 ## 快照与升级
 
-- [Python 外层](../../backend/tools/grf_manager.py#L91) 和 [GrfSnapshot](../../backend/src/main/scala/services/matches/utils/grf/protocol/GrfSnapshot.scala) 同步改为 12。key 仍只由 start 决定。开场规则计入 key，临场调整、采样间隔、诊断开关不计入。拒绝错误版本、构建或 key，保留旧库，不用新引擎续跑旧局。
-- [ProcessManagerState](../../backend/football/third_party/gfootball_engine/src/manager.cpp#L107) 和 ProcessLineup 保存当前双方规则、lane、运行中任务和控球状态。逐字段写入，先检查长度和索引再分配，禁止保存裸指针。恢复时先读报名拓扑，[完整恢复](../../backend/football/third_party/gfootball_engine/src/game_env.cpp#L351) 后重建派生缓存和校验。不得重扣换人、重抽随机数或重新启动跑动。
+- [Python 外层](../../backend/tools/grf_manager.py#L102) 和 [GrfSnapshot](../../backend/src/main/scala/services/matches/utils/grf/protocol/GrfSnapshot.scala) 同步改为 12。key 仍只由 start 决定。开场规则计入 key，临场调整、采样间隔、诊断开关不计入。拒绝错误版本、构建或 key，保留旧库，不用新引擎续跑旧局。
+- [ProcessManagerState](../../backend/football/third_party/gfootball_engine/src/manager.cpp#L108) 和 ProcessLineup 保存当前双方规则、lane、运行中任务和控球状态。逐字段写入，先检查长度和索引再分配，禁止保存裸指针。恢复时先读报名拓扑，[完整恢复](../../backend/football/third_party/gfootball_engine/src/game_env.cpp#L351) 后重建派生缓存和校验。不得重扣换人、重抽随机数或重新启动跑动。
 - 同步更新 Scala、Python、C++ 绑定与测试夹具。部署前核对原生支持的动作集合，未实现的动作在报名或改阵时拒绝。引擎异常时沿用 [ManagerMatchEngine](../../backend/src/main/scala/services/matches/utils/grf/ManagerMatchEngine.scala) 失败路径。空数组为新协议下的无指令基线。
