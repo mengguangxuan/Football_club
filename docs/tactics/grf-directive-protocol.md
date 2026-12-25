@@ -70,9 +70,9 @@ Directives 只有必填数组 rules、limits。保留 [Scala 的三个决策分�
 ```
 
 - 每条规则必填 target、tendency、instruction。可选 score 取 Leading、Level、Trailing。tendency 取 Rarely、Balanced、Often。三个分支均可选 phase，取 Transition 或 Settled，按所属攻防分支解码。
-- WithBall 的 action 取 Cross、SwitchPlay、Dribble。Support 取 Overlap、DropDeep、StayWide，前两项由 SupportAction.Run 展开。Defend 只取 Press。仅 Support、Defend 可带 self，内含可选 side（Strong 或 Weak）和 within（非负有限 Double，米，含等号）。空 self 省略。
+- WithBall 的 action 取 Cross、SwitchPlay、Dribble、ThroughBall。Support 取 Overlap、DropDeep、RunInBehind、StayWide，前三项由 SupportAction.Run 展开。Defend 只取 Press。仅 Support、Defend 可带 self，内含可选 side（Strong 或 Weak）和 within（非负有限 Double，米，含等号）。空 self 省略。
 - 仅 Support 可带 carrier。缺省时允许传球在途。存在时 who 必填，即使 Everyone 也要求有已确认持球者。qualified 是通过全部门槛的本队报名下标。先把 who 按当前占位解析为球员，再与 qualified 取交集。无门槛省略 qualified，空数组表示无人达标。按 [Attribute.read](../../backend/src/main/scala/services/athlete/objects/athlete/Attribute.scala) 读取本场冻结的能力，以 `attribute.read(values) >= minimum.value` 逐项检查，避免 [GetStat](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/player.cpp#L457) 的难度、疲劳修正改变资格。
-- 限制必填 group、kind（Overlap 或 DropDeep）、maximum（整数 0–11）。每个索引数组升序去重。各规则和限制保持领域归一化后的首次出现顺序，禁止按哈希表遍历输出。不同领域规则投影到相同下标后仍保留关联，决策时只计一次偏好。
+- 限制必填 group、kind（Overlap、DropDeep 或 RunInBehind）、maximum（整数 0–11）。每个索引数组升序去重。各规则和限制保持领域归一化后的首次出现顺序，禁止按哈希表遍历输出。不同领域规则投影到相同下标后仍保留关联，决策时只计一次偏好。
 - Scala 以“球队、方案 ID、版本、规则或限制的数组下标”还原非空的 RuleRef 或 LimitRef 来源集合。保留合并前各限制值与生效最严值。来源由已保存方案重建，不让 C++ 理解条目 ID。
 - 可选字段缺省，拒绝 null、重复键、未知字段、跨分支字段、非法枚举、布尔冒充数字、非有限值、越界或重复下标。Scala 编码前及原生入口均校验，Python 保留重复键检测。建议每队最多 128 条规则、64 项限制作为首轮性能测试预算，定值前压测，超限须明确拒绝，禁止截断。
 

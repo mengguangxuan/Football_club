@@ -9,6 +9,9 @@ import type { Run } from '@/layouts/useWorldWrite'
 import { useState } from 'react'
 import { SlotEditor } from '@/pages/tactics/components/SlotEditor'
 
+import { BehindPair } from './BehindPair'
+import { behindEntry, behindId, behindPair } from '../functions/behind'
+
 export function Editor({
   teamId,
   tactic,
@@ -27,14 +30,24 @@ export function Editor({
   teamId: string
 }) {
   const [draft, setDraft] = useState(tactic)
+  const [pair, setPair] = useState(() => behindPair(tactic.entries))
+  const pairChanged = JSON.stringify(pair) !== JSON.stringify(behindPair(tactic.entries))
+  const enabled = Boolean(pair.passer || pair.runner)
+  const pairValid = !enabled || (pair.passer !== pair.runner &&
+    [pair.passer, pair.runner].every((id) => roster.some((a) => a.id === id)))
   const active = fixture && live(fixture)
-  const changed = JSON.stringify(draft) !== JSON.stringify(tactic)
-  const valid = draft.formation.slots.every(({ point }) =>
+  const changed = pairChanged || JSON.stringify(draft) !== JSON.stringify(tactic)
+  const coordinatesValid = draft.formation.slots.every(({ point }) =>
     [point.x, point.y].every((value) => Number.isFinite(value) && value >= 0 && value <= 100),
   )
+  const valid = coordinatesValid && pairValid
   async function save() {
     if (!valid) return
     const next = { ...draft, version: tactic.version + 1 }
+    if (pairChanged) {
+      next.entries = (draft.entries ?? []).filter((entry) => entry.id !== behindId)
+      if (enabled) next.entries.push(behindEntry(pair.passer, pair.runner))
+    }
     await run(async (send) => {
       await send((write) => new SaveTacticApi({ write, teamId, tactic: next }))
     }, '战术方案已保存。')
@@ -69,7 +82,8 @@ export function Editor({
               />
             </label>
           ))}
-          {!valid && <p role="alert">请将坐标填写在 0 到 100 之间。</p>}
+          <BehindPair roster={roster} lineup={lineup} pair={pair} onChange={setPair} />
+          {!coordinatesValid && <p role="alert">请将坐标填写在 0 到 100 之间。</p>}
           <button
             className="primary w-full"
             disabled={busy || !valid || !changed}

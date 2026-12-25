@@ -3,7 +3,7 @@ package services.tactics.objects
 import io.circe.{Decoder, Encoder}
 
 enum RunKind:
-  case Overlap, DropDeep
+  case Overlap, DropDeep, RunInBehind
 
 object RunKind:
   def toString(value: RunKind): String = value.productPrefix

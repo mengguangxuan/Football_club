@@ -44,3 +44,23 @@ class DecisionTest(unittest.TestCase):
             rows = response["trace"]["rows"]
             self.assertTrue(any(r.get("action") == action and r["stage"] == "PassScore"
                                 and abs(r["after"] - r["before"] - .08) < 1e-5 for r in rows), action)
+
+    def test_through_ball_and_run_in_behind(self):
+        start = expanded_fixture(19)
+        send = rule("ThroughBall")
+        send["target"] = dict(kind="Players", indices=[7])
+        sprint = rule("RunInBehind", carrier=dict(who=send["target"]))
+        sprint["target"] = dict(kind="Players", indices=[9])
+        pair = plan(send, sprint)
+        start["teams"][0]["directives"] = pair
+        with tempfile.TemporaryDirectory() as directory:
+            result = worker.advance(dict(start=start, targetMs=270000,
+                trace=dict(side=0, start=0, end=30000)), Path(directory))
+        self.assertEqual(result["status"]["teams"][0]["directives"], pair)
+        rows = result["trace"]["rows"]
+        self.assertTrue(any(r["squadIndex"] == 9 and r["stage"] == "RunX"
+                            and r["action"] == "RunInBehind" and r["after"] > r["before"]
+                            for r in rows))
+        self.assertTrue(any(r["squadIndex"] == 7 and r["stage"] == "PassScore"
+                            and r["action"] == "ThroughBall"
+                            and abs(r["after"] - r["before"] - .08) < 1e-5 for r in rows))

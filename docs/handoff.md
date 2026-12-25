@@ -1,6 +1,6 @@
 # 足球俱乐部执教游戏交接
 
-更新于 2026-12-24。项目在 `D:/2026autumn/software_making/football`。先读 [AGENTS.md](../AGENTS.md)。下方“项目概况”起保留早期前端重构和业务入口清单，当前工作以本节为准。
+更新于 2026-12-25。项目在 `D:/2026autumn/software_making/football`。先读 [AGENTS.md](../AGENTS.md)。下方“项目概况”起保留早期前端重构和业务入口清单，当前工作以本节为准。
 
 [文档目录](README.md) · [课程版战术方案与验收](tactics/tactics-v1.md)
 
@@ -66,11 +66,11 @@
 
 后续接口评审参考[战术 API 设计草案](tactics/tactics-api.md)和[本场预览与应用](tactics/match-plan-api.md)。[教练战术工作流](tactics/coach-tactics.md)补充逐条翻译、多条共用、赛后收藏和评价。现已扩展原有保存消息和版本存档。预览、Codex 翻译、收藏和评价仍待实现。
 
-新增 [GRF 指令协议](tactics/grf-directive-protocol.md)、[球员决策与多人跑动分配](tactics/grf-directive-execution.md)、[固定局面与续跑验收](tactics/grf-directive-checks.md)。[实际调用与诊断](tactics/grf-directives.md)覆盖协议 15、快照 12、七种动作。新构建在 WSL 的 `/home/mengguangxuan/touchline-grf-directives/venv/bin/python`。旧在途比赛继续用原构建。
+新增 [GRF 指令协议](tactics/grf-directive-protocol.md)、[球员决策与多人跑动分配](tactics/grf-directive-execution.md)、[固定局面与续跑验收](tactics/grf-directive-checks.md)。[实际调用与诊断](tactics/grf-directives.md)覆盖协议 15、快照 12、九种动作。新构建在 WSL 的 `/home/mengguangxuan/touchline-grf-behind/venv/bin/python`。旧在途比赛继续用原构建。
 
-引擎 `d465821`、经理协议 15。[tactics](../backend/src/main/scala/services/tactics) 负责默认阵型、规则类型、校验和版本存储。三个公开消息改由 [TacticRoutes](../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala) 注册，路径不变，Tactic 新增 entries。比赛和训练用 GetTacticMessage 读取指定版本，比赛服务保留报名、临场确认和 GRF 执行。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。
+引擎 `efa7d9e`、经理协议 15。[tactics](../backend/src/main/scala/services/tactics) 负责默认阵型、规则类型、校验和版本存储。三个公开消息改由 [TacticRoutes](../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala) 注册，路径不变，Tactic 新增 entries。比赛和训练用 GetTacticMessage 读取指定版本，比赛服务保留报名、临场确认和 GRF 执行。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。
 
-[课程版战术类型](tactics/tactics-v1-types.md)已独立实现，入口为 [TacticalDirectives](../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala)。阵型、比赛报名、在场状态和战术训练已统一使用 FormationPositionId，JSON 仍为字符串。条件指令和跑动人数上限已接入 Tactic、API、存档和 GRF，前端没有条目编辑功能。
+[课程版战术类型](tactics/tactics-v1-types.md)已独立实现，入口为 [TacticalDirectives](../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala)。阵型、比赛报名、在场状态和战术训练已统一使用 FormationPositionId，JSON 仍为字符串。条件指令和跑动人数上限已接入 Tactic、API、存档和 GRF，前端可编辑直塞打身后组合，通用条目编辑器尚未实现。
 
 ## 上一阶段　全队动态站位与防守回收
 

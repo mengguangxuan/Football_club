@@ -3,7 +3,7 @@ package services.tactics.objects
 import io.circe.{Decoder, Encoder}
 
 enum BallAction:
-  case Cross, SwitchPlay, Dribble
+  case Cross, SwitchPlay, Dribble, ThroughBall
 
 object BallAction:
   def toString(value: BallAction): String = value.productPrefix

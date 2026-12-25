@@ -43,3 +43,17 @@ object GrfDirectiveTest:
     val relaxed = chosen.copy(entries = Vector(first, second.copy(runLimits = Vector.empty)))
     assert(change(0, ids, plan, plan.copy(tactic = relaxed), frozen).get.directives.isDefined)
     assert(change(0, ids, plan, plan.copy(tactic = chosen.copy(version = 2)), frozen).isEmpty)
+
+    val passer = Target.Players(NonEmptySet.of(ids(5)))
+    val runner = Target.Players(NonEmptySet.of(ids(9)))
+    val send = Rule(passer, Instruction.WithBall(BallAction.ThroughBall), Tendency.Often)
+    val sprint = Rule(runner, Instruction.Support(SupportAction.Run(RunKind.RunInBehind),
+      SupportWhen(carrier = Some(CarrierFilter(passer)))), Tendency.Often)
+    val pair = first.copy(rules = Vector(send, sprint), runLimits = Vector.empty)
+    val paired = tactic.copy(entries = Vector(pair))
+    assert(paired.asJson.as[Tactic].contains(paired))
+    val compiled = GrfDirectives.compile(paired, ids, frozen).asJson.hcursor.downField("rules")
+    assert(compiled.downN(0).downField("instruction").get[String]("action").contains("ThroughBall"))
+    val behind = compiled.downN(1).downField("instruction")
+    assert(behind.get[String]("action").contains("RunInBehind"))
+    assert(behind.downField("carrier").downField("who").get[Vector[Int]]("indices").contains(Vector(5)))

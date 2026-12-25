@@ -54,9 +54,9 @@ final case class DefenceWhen(
 
 ```scala
 enum BallAction:
-  case Cross, SwitchPlay, Dribble
+  case Cross, SwitchPlay, Dribble, ThroughBall
 enum RunKind:
-  case Overlap, DropDeep
+  case Overlap, DropDeep, RunInBehind
 enum SupportAction:
   case Run(kind: RunKind)
   case StayWide

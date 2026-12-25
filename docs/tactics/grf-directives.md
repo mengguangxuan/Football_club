@@ -1,6 +1,14 @@
 # 实际使用 GRF 条件指令
 
-2026-12-24 · 经理协议 15，快照 12，GRF Fork `d465821`。用于有本队参与的 GRF 详细比赛。前端尚无条目编辑器，当前由后端传入已结构化的战术。快速结算、定位球和守门员不执行此处的个体指令。
+2026-12-25 · 经理协议 15，快照 12，GRF Fork `efa7d9e`。用于有本队参与的 GRF 详细比赛。前端支持一组指定传跑球员的配合。快速结算、定位球和守门员不执行此处的个体指令。
+
+## 直塞打身后
+
+在战术页选择传球人和前插球员，例如 B 费和库尼亚。保存后让两人同时上场。比赛中修改还需要回比赛中心应用新版本。清除组合并保存会移除这组指令，其他条目保留。
+
+- 传球人持球时，`ThroughBall` 提高符合条件的原生长传评分。接应者在越位线以内，预计落点越过防线，且至少领先接应者 2 米、领先传球人 5 米。传中和转移优先按原类别识别。
+- 指定传球人控球时，`RunInBehind` 让前插球员寻找空当，先靠近越位线，传球在途时再冲向身后。路线仍受站位、空间和跑动名额约束。
+- 组合对全部进攻阶段生效。传球人仍可选其他队友。固定验证见 [test_through_ball_and_run_in_behind](../../backend/tools/test_grf_decisions.py)，种子 19 的测试阵容中检查 7 号下标的直塞评分与 9 号下标的前插目标。
 
 ## 保存与应用
 
@@ -30,8 +38,8 @@
 - [Scala 领域对象](../../backend/src/main/scala/services/tactics/objects/Tactic.scala)保留原条目。[GrfBinding](../../backend/src/main/scala/services/matches/utils/grf/protocol/GrfBinding.scala)按开场报名编号、当前阵型位置和冻结能力生成[引擎专用类型](../../backend/src/main/scala/services/matches/utils/grf/protocol/GrfDirective.scala)。个人规则跟人，位置规则跟占位者。临时换位不换指令，替补不能接管已启动的跑动。
 - [Python 通信](../../backend/tools/grf_manager.py)传递两队配置。GRF 从实际安装状态回读规则。恢复时先核对 expectedBefore，调整生效后再次核对。引擎内部省略 directives 表示保留，显式传空规则和空上限表示清除。这个格式只用于 Scala 和 GRF 之间。
 - [场面采集](../../backend/football/third_party/gfootball_engine/src/coach/context.cpp)在两队行动前读取同一场面。独占确认需连续两个物理步。正常传球在途可保留接应，明确要求持球人的规则须等重新确认。[规则求值](../../backend/football/third_party/gfootball_engine/src/coach/evaluate.hpp)区分进攻、防守、转换和比分。
-- [跑动分配](../../backend/football/third_party/gfootball_engine/src/coach/allocate.hpp)优先保留合法任务，每人最多一个，按名额、队友间距和球后保护选择新路线。[无球控制](../../backend/football/third_party/gfootball_engine/src/coach/support.cpp)接入套上、回撤和拉宽。锚点限制使目标方向反转时保留原接应，阻塞持续 30 步后撤销。上限只管已命名跑动，无法保证任何时刻防线都有人留守。
-- [球员控制器](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp)调整逼抢距离、传中和转移评分、盘带时的传球门槛。原生动画、解围、射门和风险判断仍然有效。套上和传中是独立偏好，当前无法限定仅在完成一次指定套上后传中。
+- [跑动分配](../../backend/football/third_party/gfootball_engine/src/coach/allocate.hpp)优先保留合法任务，每人最多一个，按名额、队友间距和球后保护选择新路线。[无球控制](../../backend/football/third_party/gfootball_engine/src/coach/support.cpp)接入套上、回撤、打身后和拉宽。锚点限制使目标方向反转时保留原接应，阻塞持续 30 步后撤销。上限只管已命名跑动，无法保证任何时刻防线都有人留守。
+- [球员控制器](../../backend/football/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp)调整逼抢距离、传中、转移和直塞评分、盘带时的传球门槛。原生动画、解围、射门和风险判断仍然有效。套上和传中是独立偏好，当前无法限定仅在完成一次指定套上后传中。
 
 ## 诊断与测试
 

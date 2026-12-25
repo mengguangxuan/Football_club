@@ -9,7 +9,7 @@ from grf_tactic_fixture import fixture
 
 
 def rule(action, **filters):
-    kind = ("WithBall" if action in ("Dribble", "SwitchPlay", "Cross")
+    kind = ("WithBall" if action in ("Dribble", "SwitchPlay", "Cross", "ThroughBall")
             else "Defend" if action == "Press" else "Support")
     return dict(target=dict(kind="Everyone"), tendency="Often",
                 instruction=dict(kind=kind, action=action, **filters))
