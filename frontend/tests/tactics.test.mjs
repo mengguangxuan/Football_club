@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { load } from './modules.mjs'
-const { assignmentSummary, describe, reviewProblems, situationSummary } = await load('pages/tactics/functions/review')
+const { assignmentSummary, describe, reviewProblems, playerAdvice, situationSummary } = await load('pages/tactics/functions/review')
 
+const { initialConditions, toScene } = await load('pages/tactics/functions/scene')
 const { arrange, updateSlot, dragPoint, boundedPoint } = await load('pages/tactics/functions/formation')
 
 test('the coach sees who needs the ball, which rule conflicts and why someone cannot take a task', () => {
@@ -59,4 +60,39 @@ test('pointer motion uses the white lines, allows the full pitch and never leave
   assert.deepEqual(dragPoint(start, 900, -600, bounds, 50), { x: 50, y: 100 })
   assert.deepEqual(dragPoint(start, -900, 600, bounds, 100), { x: 0, y: 0 })
   assert.deepEqual(boundedPoint(81.234, 12.58, 100), { x: 81.2, y: 12.6 })
+})
+
+test('situation preserves unknown, loose ball, transition, settled play and opponent possession separately', () => {
+  const lineup = [{ athleteId: 'bruno', slotId: 's7' }]
+  const make = (patch) => toScene({ ...initialConditions, ...patch }, lineup)
+  const holder = { Player: { id: 'bruno' } }
+  assert.deepEqual(make({ holder, lane: 'Right', phase: 'Settled', score: 'Trailing' }), {
+    score: 'Trailing', possession: { Ours: { phase: 'Settled', holder } }, ballLane: 'Right', distances: [],
+  })
+  assert.deepEqual(make({ holder: { Player: { id: 'missing' } } }).possession.Ours.holder, { Unknown: {} })
+  assert.deepEqual(make({ holder: { InFlight: {} } }).possession.Ours.holder, { InFlight: {} })
+  for (const confirmed of [true, false, null]) {
+    assert.deepEqual(make({ side: 'Theirs', confirmed, holder }).possession,
+      { Theirs: { phase: 'Transition', confirmedHolder: confirmed } })
+  }
+  for (const side of ['Disputed', 'Unknown']) {
+    assert.deepEqual(make({ side, score: null, lane: null, holder }),
+      { score: null, possession: { [side]: {} }, ballLane: null, distances: [] })
+  }
+})
+
+test('individual distances include zero and decimal metres, omit blanks and exclude absent players', () => {
+  const starters = ['a', 'b', 'c'].map((athleteId) => ({ athleteId }))
+  const make = (a) => toScene({ ...initialConditions, distances: { a, b: '0', c: ' ', other: '10' } }, starters)
+  assert.deepEqual(make('8.25').distances, [{ player: 'a', metres: 8.25 }, { player: 'b', metres: 0 }])
+  for (const bad of ['-1', 'Infinity', 'NaN', '7m']) assert.equal(make(bad), null)
+})
+
+test('the pitch shows only resolved tendencies and respects zero running limits', () => {
+  const press = { player: 'a', action: 'Press', tendency: 'Rarely' }
+  const run = { player: 'a', action: 'RunInBehind', tendency: 'Often' }
+  const result = { preferences: [press, run, { ...press, player: 'b' }, { ...run, tendency: null }], constraints: [] }
+  assert.deepEqual(playerAdvice(result, 'a'), ['↓逼抢', '↑打身后'])
+  result.constraints.push({ prohibited: true, members: ['a'], limit: { kind: 'RunInBehind' } })
+  assert.deepEqual(playerAdvice(result, 'a'), ['↓逼抢'])
 })

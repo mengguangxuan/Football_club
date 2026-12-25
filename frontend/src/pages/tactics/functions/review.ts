@@ -41,6 +41,19 @@ const reasonLabels: Record<string, string> = {
   possession: '球权', holder: '持球人', carrier: '持球队友或其能力',
 }
 
+function prohibited(result: SituationPreview, player: string, action: Action) {
+  return result.constraints.some((c) => c.prohibited && c.limit.kind === action && c.members.includes(player))
+}
+
+// Only show actions with a resolved tendency. A rule can match and still be overridden or blocked.
+export function playerAdvice(result: SituationPreview, player: string) {
+  return result.preferences.flatMap((p) => {
+    if (p.player !== player || p.tendency === null || prohibited(result, player, p.action)) return []
+    const sign = { Often: '↑', Rarely: '↓', Balanced: '＝' }[p.tendency]
+    return [sign + actions[p.action]]
+  })
+}
+
 export function situationSummary(result: SituationPreview, roster: Athlete[]) {
   return result.evaluations.map((r) => {
     const detail = r.reasons.map((key) => reasonLabels[key] ?? key).join('、')
@@ -48,9 +61,10 @@ export function situationSummary(result: SituationPreview, roster: Athlete[]) {
     const preference = result.preferences.find((p) => p.player === r.player && p.action === r.action)
     const overridden = preference?.overridden.some((ref) =>
       ref.entryId === r.rule.entryId && ref.index === r.rule.index)
-    const blocked = result.constraints.some((c) => c.prohibited && c.members.includes(r.player) && c.limit.kind === r.action)
+    const blocked = prohibited(result, r.player, r.action)
     const outcome = r.status === 'Matched' && (overridden ? '已被其他规则覆盖'
-      : preference?.tendency == null ? '最终倾向待定' : '')
+      : preference?.tendency == null ? '最终倾向待定'
+      : !blocked && { Often: '增加倾向', Rarely: '减少倾向', Balanced: '正常倾向' }[preference.tendency])
     return [playerName(roster, r.player), actions[r.action], status, detail, outcome, blocked && '限额禁止启动']
       .filter(Boolean).join(' · ')
   })

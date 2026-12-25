@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { PreviewMatchPlanApi } from '@/apis/matches/PreviewMatchPlanApi'
 import { GetTacticCapabilitiesApi } from '@/apis/tactics/GetTacticCapabilitiesApi'
-import { PreviewBoardSituationApi } from '@/apis/tactics/PreviewBoardSituationApi'
 import { PreviewTacticApi } from '@/apis/tactics/PreviewTacticApi'
 import { TranslateCoachTacticApi } from '@/apis/tactics/TranslateCoachTacticApi'
 import type { Athlete } from '@/objects/athlete/athlete/Athlete'
@@ -9,8 +8,7 @@ import type { Lineup } from '@/objects/matches/matchplay/lineup/Lineup'
 import type { CoachTactic } from '@/objects/tactics/directives/CoachTactic'
 import type { TacticProposal } from '@/objects/tactics/apiTypes/TacticProposal'
 import { PanelHeader } from '@/ui/career/PanelHeader'
-import { playerName } from '@/ui/career/players'
-import { actions, assignmentSummary, describe, reviewProblems, situationSummary, targetName } from '../functions/review'
+import { actions, assignmentSummary, describe, reviewProblems, targetName } from '../functions/review'
 
 type Props = {
   query: { worldId: string; revision: number; teamId: string }
@@ -34,9 +32,8 @@ export function CoachingDesk(props: Props) {
   const { query, proposal, lineup, roster, matchId, disabled, changed, add, remove } = props
   const { draft, id, baseVersion } = proposal.Revise
   const [instruction, setInstruction] = useState('')
-  const [holder, setHolder] = useState('')
   const [reply, setReply] = useState<{ key: string; state: State }>()
-  const key = JSON.stringify([query, proposal, lineup, matchId, instruction, holder])
+  const key = JSON.stringify([query, proposal, lineup, matchId, instruction])
   const state = reply?.key === key ? reply.state : undefined
   const pending = reply?.state.kind === 'pending'
   async function ask(job: () => Promise<Result>) {
@@ -73,18 +70,6 @@ export function CoachingDesk(props: Props) {
         : 'CombinedLimits' in n ? '已合并限额，最多 ' + n.CombinedLimits.effective.maximum + ' 人。'
         : 'PlayerOutsideSquad' in n ? '有指定球员已不在本队。' : '当前阵型缺少指令指定的位置类别。'),
     ] }
-  }
-  async function rehearse(): Promise<Result> {
-    const result = await new PreviewBoardSituationApi({
-      ...query, board: { draft, assignments: lineup?.starters ?? [] },
-      scene: {
-        score: 'Level', possession: { Ours: { phase: 'Transition', holder: { Player: { id: holder } } } },
-        ballLane: 'Centre', distances: [],
-      },
-    }).send()
-    const rows = situationSummary(result, roster)
-    if (result.gaps.length) rows.push(result.gaps.length + ' 项任务或条件缺少合适人选。')
-    return { lines: ['推演假设 · 平局，本队从中路转换进攻。这里只检查条件。', ...rows] }
   }
   async function previewTeam(): Promise<Result> {
     if (!lineup || !matchId) return { lines: ['暂无可用场次或名单。'] }
@@ -125,16 +110,6 @@ export function CoachingDesk(props: Props) {
           ))}
         </div>
         <div className="space-y-3">
-          <div className="flex gap-2">
-            <select aria-label="假设持球人" className="field min-w-0" value={holder} onChange={(e) => setHolder(e.target.value)}>
-              <option value="">选择假设持球人</option>
-              {lineup?.starters.map(({ athleteId }) => (
-                <option key={athleteId} value={athleteId}>{playerName(roster, athleteId)}</option>
-              ))}
-            </select>
-            <button className="secondary shrink-0" disabled={pending || disabled || !holder || !draft.entries.length}
-              onClick={() => void ask(rehearse)}>局面推演</button>
-          </div>
           <div className="flex flex-wrap gap-2">
             <button className="secondary" disabled={pending || disabled} onClick={() => void ask(check)}>检查草稿</button>
             <button className="secondary" disabled={pending || disabled || changed || !matchId || !lineup}

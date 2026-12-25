@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | 教练办公室 | 注册、选队、存档、目标、近期战绩、赛程和积分 | 工作台、新闻与收件箱、保级分差、下一步可操作的任务 |
 | 球队管理 · 一线队 | 首发、替补、位置、体能、22 项能力 | 球员档案、能力雷达图、同位置对比、阵容深度、推荐首发 |
-| 球队管理 · 战术板 | 拖动摆阵、位置职责、4-3-3 和 4-2-3-1 预设、Codex 自然语言提案与确认、持球人推演、保存与本场预览。后端和 GRF 支持 16 项参数、9 种行为 | 逐条收藏、评价与复用 |
+| 球队管理 · 战术板 | 拖动摆阵、位置职责、4-3-3 和 4-2-3-1 预设、Codex 自然语言提案与确认、局面推演、保存与本场预览。后端和 GRF 支持 16 项参数、9 种行为 | 逐条收藏、评价与复用 |
 | 球队管理 · 训练与更衣室 | 安排训练、选择参与人、恢复、谈话记录、关系与球员动态 | 训练前后对照、战术合练展示、球员主动诉求、AI 对话。训练对配合执行的影响尚待验证 |
 | 转会中心 | 五大联赛市场搜索、按联赛、球队与位置筛选、能力和参考身价排序、董事会追加预算、卖方询价和还价、收支流水、关注名单、对比、签入及转出 | 球探推荐、动态估值、合同谈判待做 |
 | 比赛中心 | 双方报名、GRF 二维直播与回放、分段推进、临场换人与改阵、赛后球队和球员统计、热力图 | 突出临场决策、关键事件跳转、进球回看与集锦、球员评分、全场最佳、赛后新闻 |
@@ -79,7 +79,7 @@
 
 引擎 `efa7d9e`、经理协议 15。[tactics](../backend/src/main/scala/services/tactics) 负责默认阵型、规则类型、校验和版本存储。战术服务的公开消息由 [TacticRoutes](../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala) 注册，路径不变，Tactic 新增 entries。比赛和训练用 GetTacticMessage 读取指定版本，比赛服务保留报名、临场确认和 GRF 执行。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。
 
-[课程版战术类型](tactics/tactics-v1-types.md)已独立实现，入口为 [TacticalDirectives](../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala)。阵型、比赛报名、在场状态和战术训练已统一使用 FormationPositionId，JSON 仍为字符串。条件指令和跑动人数上限已接入 Tactic、API、存档和 GRF，[战术板](../frontend/src/pages/tactics/components/SlotEditor.tsx)支持拖动、职责选择、切换阵型和还原。新增条目统一从战术助教输入自然语言，旧双人配合作为普通条目保留，可移除。假设局面可切换持球人，保存后能按本场名单预览执行人。通用条目编辑器尚未实现。
+[课程版战术类型](tactics/tactics-v1-types.md)已独立实现，入口为 [TacticalDirectives](../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala)。阵型、比赛报名、在场状态和战术训练已统一使用 FormationPositionId，JSON 仍为字符串。条件指令和跑动人数上限已接入 Tactic、API、存档和 GRF，[战术板](../frontend/src/pages/tactics/components/SlotEditor.tsx)支持拖动、职责选择、切换阵型和还原。新增条目统一从战术助教输入自然语言，旧双人配合作为普通条目保留，可移除。[局面推演](frontend/frontend.md#局面推演)可切换比分、球权、攻防阶段、持球状态和球区，逐人填写离球距离，场上显示有效倾向，列表解释每条规则。保存后能按本场名单预览执行人。通用条目编辑器尚未实现。
 
 ## 上一阶段　全队动态站位与防守回收
 
@@ -182,7 +182,7 @@
 | squad | `AppointCoachApi`、`TransferAthleteApi` |
 | timeline | `GetRevisionPageApi` |
 
-下一步如需审计，逐项追踪玩家入口、前端调用器、HTTP 注册和后端实际效果，分清已有替代入口、仅供管理或测试、确实缺少页面三种情况。不要自动把上述九项都做成按钮。战术板已实现拖动、职责选择、自然语言布置和持球人切换推演。
+下一步如需审计，逐项追踪玩家入口、前端调用器、HTTP 注册和后端实际效果，分清已有替代入口、仅供管理或测试、确实缺少页面三种情况。不要自动把上述九项都做成按钮。战术板已实现拖动、职责选择、自然语言布置和多条件局面推演。
 
 ## 本地运行与验证
 

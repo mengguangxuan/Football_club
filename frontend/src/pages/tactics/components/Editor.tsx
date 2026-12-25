@@ -10,6 +10,7 @@ import { live } from '@/ui/career/matches'
 import { PanelHeader } from '@/ui/career/PanelHeader'
 import { SlotEditor } from './SlotEditor'
 import { CoachingDesk } from './CoachingDesk'
+import { Situation } from './Situation'
 import { reviewProblems } from '../functions/review'
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
 export function Editor({ tactic, lineup, change, roster, fixture }: Props) {
   const { at, team: teamId, busy, run } = useCareer()
   const [draft, setDraft] = useState(tactic)
+  const [rehearsing, setRehearsing] = useState(false)
   const active = fixture && live(fixture)
   const changed = JSON.stringify(draft) !== JSON.stringify(tactic)
   const { formation, instructions, entries } = draft
@@ -42,38 +44,54 @@ export function Editor({ tactic, lineup, change, roster, fixture }: Props) {
   }
 
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-      <SlotEditor formation={formation} saved={tactic.formation} roster={roster} lineup={lineup}
-        disabled={busy} change={(next) => setDraft((d) => ({ ...d, formation: next }))} />
-      <div className="grid min-w-0 gap-5">
-        <CoachingDesk
-          query={query} proposal={proposal} lineup={lineup} roster={roster} matchId={fixture?.id}
-          disabled={busy || !valid} changed={changed}
-          add={(entry) => setDraft((d) => ({ ...d, entries: [...d.entries, entry] }))}
-          remove={(id) => setDraft((d) => ({ ...d, entries: d.entries.filter((e) => e.id !== id) }))}
-        />
-        <section className="panel">
-          <PanelHeader title="球队设置" action={
-            <span className="text-sm text-muted">V{tactic.version}{changed && <span className="text-accent"> · 未保存</span>}</span>
-          } />
-          <div className="space-y-4 px-5 pb-5">
-            {(['defenseWidth', 'offenseDepth'] as const).map((key) => (
-              <label key={key} className="block text-sm">
-                {key === 'defenseWidth' ? '防守宽度' : '进攻纵深'} · {Math.round(instructions[key] * 100)}%
-                <input className="mt-2 block w-full accent-accent" type="range" min={0} max={1} step={0.01}
-                  value={instructions[key]} disabled={busy}
-                  onChange={(event) => setDraft({
-                    ...draft, instructions: { ...instructions, [key]: event.target.valueAsNumber },
-                  })} />
-              </label>
-            ))}
-            {!valid && <p role="alert">请将坐标填写在 0 到 100 之间。</p>}
-            <button className="primary w-full" disabled={busy || !valid || !changed} onClick={() => void save()}>
-              {active ? '保存新版本，回比赛中心应用' : '保存战术'}
+    <>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="inline-flex rounded-xl border border-line bg-inset p-1">
+          {([['布置战术', false], ['局面推演', true]] as const).map(([label, preview]) => (
+            <button key={label} type="button" aria-pressed={rehearsing === preview}
+              onClick={() => setRehearsing(preview)}
+              className="rounded-lg px-4 py-2 text-sm font-bold text-muted hover:text-white aria-pressed:bg-accent aria-pressed:text-ink">
+              {label}
             </button>
-          </div>
-        </section>
+          ))}
+        </div>
+        <span className="text-xs text-muted">{rehearsing ? '随条件自动更新 · 仅检查草稿，不推进比赛' : '加入草稿后即可推演，无需先保存'}</span>
       </div>
-    </div>
+      <Situation active={rehearsing} query={query} board={{ draft: proposal.Revise.draft, assignments: lineup.starters }}
+        roster={roster} valid={valid} />
+      <div className={rehearsing ? 'hidden' : 'grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]'}>
+        <SlotEditor formation={formation} saved={tactic.formation} roster={roster} lineup={lineup}
+          disabled={busy} change={(next) => setDraft((d) => ({ ...d, formation: next }))} />
+        <div className="grid min-w-0 gap-5">
+          <CoachingDesk
+            query={query} proposal={proposal} lineup={lineup} roster={roster} matchId={fixture?.id}
+            disabled={busy || !valid} changed={changed}
+            add={(entry) => setDraft((d) => ({ ...d, entries: [...d.entries, entry] }))}
+            remove={(id) => setDraft((d) => ({ ...d, entries: d.entries.filter((e) => e.id !== id) }))}
+          />
+          <section className="panel">
+            <PanelHeader title="球队设置" action={
+              <span className="text-sm text-muted">V{tactic.version}{changed && <span className="text-accent"> · 未保存</span>}</span>
+            } />
+            <div className="space-y-4 px-5 pb-5">
+              {(['defenseWidth', 'offenseDepth'] as const).map((key) => (
+                <label key={key} className="block text-sm">
+                  {key === 'defenseWidth' ? '防守宽度' : '进攻纵深'} · {Math.round(instructions[key] * 100)}%
+                  <input className="mt-2 block w-full accent-accent" type="range" min={0} max={1} step={0.01}
+                    value={instructions[key]} disabled={busy}
+                    onChange={(event) => setDraft({
+                      ...draft, instructions: { ...instructions, [key]: event.target.valueAsNumber },
+                    })} />
+                </label>
+              ))}
+              {!valid && <p role="alert">请将坐标填写在 0 到 100 之间。</p>}
+              <button className="primary w-full" disabled={busy || !valid || !changed} onClick={() => void save()}>
+                {active ? '保存新版本，回比赛中心应用' : '保存战术'}
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </>
   )
 }

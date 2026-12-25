@@ -82,3 +82,18 @@ test('finished match summary and analysis share the same report with different d
   assert.match(full, /防守与纪律/)
   assert.doesNotMatch(full, /NaN|Infinity/)
 })
+
+test('the situation controls distinguish attacking, defending and loose balls', async () => {
+  const { SceneControls } = await load('pages/tactics/components/SceneControls.tsx')
+  const { initialConditions } = await load('pages/tactics/functions/scene')
+  const view = (side) => render(SceneControls, {
+    conditions: { ...initialConditions, side }, players: new Map([['a', 'B 费']]), change() {},
+  })
+  const open = view('Ours')
+  assert.match(open, /领先.*平局.*落后/)
+  assert.match(open, /转换进攻.*阵地进攻.*假设持球人.*传球在途.*B 费/)
+  assert.match(open, /左路.*中路.*右路/)
+  assert.match(view('Theirs'), /转换防守.*阵地防守.*对方持球状态.*已确认持球人/)
+  assert.doesNotMatch(view('Theirs'), /B 费/)
+  assert.doesNotMatch(view('Disputed'), /攻防阶段|持球人/)
+})

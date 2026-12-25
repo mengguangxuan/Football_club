@@ -1,7 +1,7 @@
 import type { Phase, Rule } from '../directives/CoachTactic'
 
 type Empty = Record<string, never>
-type OwnHolder = { Player: { id: string } } | { InFlight: Empty } | { Unknown: Empty }
+export type OwnHolder = { Player: { id: string } } | { InFlight: Empty } | { Unknown: Empty }
 type PossessionCase =
   | { Ours: { phase: Phase; holder: OwnHolder } }
   | { Theirs: { phase: Phase; confirmedHolder: boolean | null } }
