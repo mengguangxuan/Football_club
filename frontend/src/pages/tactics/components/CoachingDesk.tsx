@@ -11,7 +11,6 @@ import type { TacticProposal } from '@/objects/tactics/apiTypes/TacticProposal'
 import { PanelHeader } from '@/ui/career/PanelHeader'
 import { playerName } from '@/ui/career/players'
 import { actions, assignmentSummary, describe, reviewProblems, situationSummary, targetName } from '../functions/review'
-import { behindId } from '../functions/behind'
 
 type Props = {
   query: { worldId: string; revision: number; teamId: string }
@@ -97,15 +96,15 @@ export function CoachingDesk(props: Props) {
   }
   const candidate = state?.kind === 'done' && state.result.candidate
   return (
-    <section className="panel xl:col-span-2">
-      <PanelHeader title="战术助教" description="提案先加入草稿，确认保存后再到比赛中心应用。" />
-      <div className="grid gap-4 px-5 pb-5 text-sm md:grid-cols-2">
+    <section className="panel min-w-0">
+      <PanelHeader title="战术助教" description="用自己的话布置战术，确认提案后加入草稿。" />
+      <div className="grid min-w-0 grid-cols-1 gap-3 px-5 pb-5 text-sm">
         <div className="space-y-3">
           <textarea aria-label="教练指令" maxLength={2000} className="field" rows={3}
-            placeholder="例如，B 费多尝试直塞，他持球时库尼亚打身后。"
+            placeholder="说说你希望谁在什么情况下怎么踢…"
             value={instruction} onChange={(e) => setInstruction(e.target.value)} />
           <div className="flex flex-wrap gap-2">
-            <button className="secondary" disabled={disabled || pending || !instruction.trim()}
+            <button className="primary" disabled={disabled || pending || !instruction.trim()}
               onClick={() => void ask(translate)}>生成提案</button>
             <button className="secondary" disabled={pending} onClick={() => void ask(async () => {
               const caps = await new GetTacticCapabilitiesApi(query).send()
@@ -117,7 +116,7 @@ export function CoachingDesk(props: Props) {
               ] }
             })}>可用动作</button>
           </div>
-          {draft.entries.filter((e) => e.id !== behindId).map((entry) => (
+          {draft.entries.map((entry) => (
             <div key={entry.id} className="rounded-lg bg-inset p-3">
               <button className="float-right text-muted" disabled={disabled} onClick={() => remove(entry.id)}>移除</button>
               <strong>{entry.name}</strong>
@@ -141,7 +140,7 @@ export function CoachingDesk(props: Props) {
             <button className="secondary" disabled={pending || disabled || changed || !matchId || !lineup}
               onClick={() => void ask(previewTeam)}>本场人员预览</button>
           </div>
-          {changed && <p className="text-muted">保存草稿后可按本场名单预览。</p>}
+          {changed && <p className="text-xs text-muted">保存后可预览本场人选，比赛中请回比赛中心应用。</p>}
           <div aria-live="polite" className="max-h-64 space-y-1 overflow-auto">
             {pending && <p>正在处理…</p>}
             {state?.kind === 'error' && <p role="alert">{state.text}</p>}

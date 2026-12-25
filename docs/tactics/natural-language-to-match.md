@@ -52,7 +52,7 @@ flowchart TD
 | 确认本场执行人 | M01 `/api/previewmatchplan` | 只读，按指定版本和本场名单核对 |
 | 报名或临场调整 | `/api/startmatch` 或 `/api/changematchplan` | 写入，临场调整需等 `/api/advancematch` 确认生效 |
 
-只有 T51 需要模型。模型输出先按约束格式解码，再转成战术类型并校验球员和槽位。翻译期间生涯版本若已推进，服务端会拒绝过期结果。教练也可以直接在页面指定传球人与前插球员，从检查草稿这一步开始演示。
+只有 T51 需要模型。模型输出先按约束格式解码，再转成战术类型并校验球员和槽位。翻译期间生涯版本若已推进，服务端会拒绝过期结果。如果现场模型不可用，可提前保存一次已采纳的条目，从检查草稿这一步开始演示。
 
 ## 同一句话如何成为类型
 
@@ -78,7 +78,7 @@ flowchart TD
 
 ## 证据与使用范围
 
-这份说明描述接口与数据通路。示意图和假设局面不能当作真实比赛记录，接口可用也不代表前端已经提供了所有按钮。正式演示需注明使用手动组合还是在线翻译。引擎诊断中的 PassScore 是候选评分、RunX 是移动目标，两者均不能替代真实触球证据。
+这份说明描述接口与数据通路。示意图和假设局面不能当作真实比赛记录，接口可用也不代表前端已经提供了所有按钮。正式演示需注明使用已保存的条目还是现场翻译。引擎诊断中的 PassScore 是候选评分、RunX 是移动目标，两者均不能替代真实触球证据。
 
 - [类型与冲突规则](tactics-v1-types.md) · [首期接口与示例](tactics-api-design.md) · [比赛名单与确认](match-plan-api.md)
 - [Scala 编译与身份映射](../../backend/src/main/scala/services/matches/utils/grf/protocol/GrfBinding.scala) · [Python 适配层](../../backend/tools/grf_manager.py) · [GRF 实际指令与诊断](grf-directives.md)

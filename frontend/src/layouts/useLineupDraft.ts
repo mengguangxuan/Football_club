@@ -8,7 +8,8 @@ import { defaultLineup } from '@/ui/career/players'
 export function useLineupDraft() {
   const [draft, set] = useState<{ key: string; lineup: Lineup }>()
   return (team: string, game: Match | undefined, roster: Athlete[], available: string[], tactic: Tactic) => {
-    const key = JSON.stringify([team, game?.id, tactic.id, tactic.version, [...available].sort()])
+    // Saving new coordinates or roles keeps each player in the same formation slot.
+    const key = JSON.stringify([team, game?.id, tactic.id, tactic.formation.slots.map((slot) => slot.id), [...available].sort()])
     return {
       lineup: draft?.key === key ? draft.lineup : defaultLineup(tactic, roster, available),
       change: (lineup: Lineup) => set({ key, lineup }),

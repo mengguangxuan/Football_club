@@ -4,7 +4,7 @@
 
 **首期要让教练在开赛前看懂一个选择的后果。** 选中 B 费和库尼亚，说「B 费多尝试直塞，他拿球时让库尼亚打身后」。教练能检查两条指令，把假设持球人换成另一人，看哪条还成立。再把库尼亚换下，确认指令是否有人继承。整个演示不必等待比赛恰好出现反击。
 
-当前的[双人组合](../../frontend/src/pages/tactics/functions/behind.ts)由前端构造规则，已有保存、应用和比赛执行。[战术助教](../../frontend/src/pages/tactics/components/CoachingDesk.tsx)已接入下文五个首期接口。手动组合继续可用，通用编辑与赛后证据查询留待后续。报告可直接参考[数据通路与对照演示](natural-language-to-match.md)。
+[直塞打身后](grf-directives.md)可通过自然语言布置、保存和应用。[战术助教](../../frontend/src/pages/tactics/components/CoachingDesk.tsx)已接入下文五个首期接口。已保存的双人配合按普通条目显示，通用编辑与赛后证据查询留待后续。报告可直接参考[数据通路与对照演示](natural-language-to-match.md)。
 
 ## 接口规模怎么算
 
@@ -187,7 +187,7 @@ final case class DistanceToBall(player: AthleteId, metres: Metres)
 
 ### 曼联的一次完整调用
 
-下例用[前端现有组合](../../frontend/src/pages/tactics/functions/behind.ts)所用的球员 ID。假设 r40 已读取曼联 v3，两个球员都在本队。教练可手动生成相同规则。下面是一个 **entries 数组元素**，不单独发送给保存接口。
+下例使用曼联开局中的球员 ID。假设 r40 已读取曼联 v3，两个球员都在本队。教练在战术助教中复核提案。下面是一个 **entries 数组元素**，不单独发送给保存接口。
 
 ```json
 {
@@ -241,7 +241,7 @@ M04 和 M05 暂缓。[当前 trace](grf-directives.md#诊断与测试)有容量�
 
 - 每项公开操作一个 Scala 消息文件和同名 TypeScript 调用器，按 [APIRoute](../../backend/src/main/scala/services/system/api/APIRoute.scala) 推导 POST 路径。领域枚举和分支两端一一对应。内部消息不注册 HTTP。每个组合请求一次加载所需事实，集合扫描和归一化在服务内复用，避免逐人逐条查库。
 - 普通读取提交 worldId 和可选 revision，由服务端解析 ReadAt。鉴权核对生涯、球队、教练任期和数据可见性。前端无权提供可信 actor、时间、球员能力或正式事件。无效输入 400，未登录 401，越权 403，未知或不可见版本 404，时序冲突 409。能在草稿中修正的业务问题由 T04 返回 200 Rejected。
-- T51 通过 [DeferredRoute.read](../../backend/src/main/scala/services/system/api/DeferredRoute.scala) 分阶段执行只读调用。先鉴权、解析 revision、读取必要事实并释放连接，再调用 AI，最后重新核对身份与请求版本。原始读取版本随响应返回。前端将结果与发起时的生涯版本、草稿、输入和局面绑定。超时、格式错误和虚构 ID 不产生候选，保留手动编辑，禁止生成空版本或占用 revision。
+- T51 通过 [DeferredRoute.read](../../backend/src/main/scala/services/system/api/DeferredRoute.scala) 分阶段执行只读调用。先鉴权、解析 revision、读取必要事实并释放连接，再调用 AI，最后重新核对身份与请求版本。原始读取版本随响应返回。前端将结果与发起时的生涯版本、草稿、输入和局面绑定。超时、格式错误和虚构 ID 不产生候选，保留阵型编辑与原有条目，禁止生成空版本或占用 revision。
 - T03 的 Create、Revise 使用[同一提案格式](tactics-api.md#草稿与版本)。前端和后端已同步替换旧 tactic 参数并更新测试，保留历史方案的读取语义。提交走 [TimelineWrite](../../backend/src/main/scala/services/timeline/api/TimelineWrite.scala)，检查 expectedRevision、执教权、基版与内容。同一操作 ID 原样重试返回旧回执，改内容返回 409。事务中版本、事件、回执一起提交或回滚。
 - 全量预览可跳过，写入必须重做校验。T04 可对无名单方案运行，T42 只接受合法的试排与完整的规则结构。M01 读已保存版本，不能接受草稿顶替。线上不依赖 T42 的输出执行正式比赛。
 - T40 和 T43–T50 等组合查询只接受有界集合，先按当前试排限定最多 11 名在场者，候选与场景设显式上限。搜索超过预算返回未完成和已检查范围，不能声称找不到反例。T47 首版只允许有限断言，如「两条指定规则不能同时命中」，禁止执行用户公式。
@@ -252,7 +252,7 @@ M04 和 M05 暂缓。[当前 trace](grf-directives.md#诊断与测试)有容量�
 | --- | --- | --- |
 | 1　能力和预览 | T30、T04 与 T03 改版 | 9 种行为逐一编解码。把 Press 放到 WithBall、给 StayWide 限人数、同目标相反倾向、同组不同上限，分别得到明确结果 |
 | 2　试排和比赛 | T42、M01 | 同一草稿切换持球人，观察两条规则变化。个人指令与位置指令换人后表现不同。反复预览前后 revision、比赛时钟、待执行调整不变 |
-| 3　教练输入 | T51 和手动编辑共享候选展示 | 实测「他」有歧义、「只传给库尼亚」不可表达、模型超时、返回时草稿已改。失败不覆盖原条目，手动路径始终可用 |
+| 3　教练输入 | T51 生成候选，教练确认后加入草稿 | 实测「他」有歧义、「只传给库尼亚」不可表达、模型超时、返回时草稿已改。失败不覆盖原条目，仍可调整阵型 |
 | 4　使用证据 | M02、M03、M06，T58–T60、T65–T66 | 仅 pending 的版本不能收藏。同一条目两次生效分段展示。删录像后仍能读取正式事实。未评价与无法判断可区分 |
 | 5　依实际需求扩展 | [目录](tactics-api-catalog.md)中其余扩展和研究项 | 每加一个消息先给出调用方和独立验收例。只有父查询使用的结果放回父查询。新增类型及接口分服务重新计数 |
 
