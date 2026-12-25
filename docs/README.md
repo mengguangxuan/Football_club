@@ -4,7 +4,7 @@
 | --- | --- |
 | 接着上次工作 | [项目交接](handoff.md) |
 | 运行比赛 | [后端与 API](backend/scala-backend.md) · [前端](frontend/frontend.md) · [GRF 构建](grf/grf-manager-status.md) |
-| 准备课程展示 | [战术第一版](tactics/tactics-v1.md) · [类型设计审查](tactics/tactics-type-design.md) |
+| 准备课程展示 | [三分钟演示分镜与旁白](overview/demo-3min.md) · [战术第一版](tactics/tactics-v1.md) · [类型设计审查](tactics/tactics-type-design.md) |
 
 各主题先列常用入口。审查和方案记录写作时的版本，当前支持范围见交接与运行说明。
 
