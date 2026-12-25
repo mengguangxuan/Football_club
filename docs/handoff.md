@@ -64,6 +64,8 @@
 
 ## 当前进展　独立战术服务
 
+2026-12-25 新增[战术 API 总体设计](tactics/tactics-api-design.md)和[逐项消息目录](tactics/tactics-api-catalog.md)。首期拟新增能力查询、整套预览、战术板局面推演、单条翻译和本场人员预览。现有战术服务仍为 3 条前端路由与 2 条内部消息。
+
 后续接口评审参考[战术 API 设计草案](tactics/tactics-api.md)和[本场预览与应用](tactics/match-plan-api.md)。[教练战术工作流](tactics/coach-tactics.md)补充逐条翻译、多条共用、赛后收藏和评价。现已扩展原有保存消息和版本存档。预览、Codex 翻译、收藏和评价仍待实现。
 
 新增 [GRF 指令协议](tactics/grf-directive-protocol.md)、[球员决策与多人跑动分配](tactics/grf-directive-execution.md)、[固定局面与续跑验收](tactics/grf-directive-checks.md)。[实际调用与诊断](tactics/grf-directives.md)覆盖协议 15、快照 12、九种动作。新构建在 WSL 的 `/home/mengguangxuan/touchline-grf-behind/venv/bin/python`。旧在途比赛继续用原构建。

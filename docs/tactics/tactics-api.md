@@ -1,8 +1,10 @@
 # 战术 API 设计草案
 
+[总体设计与首期验收](tactics-api-design.md) · [逐项消息目录](tactics-api-catalog.md)。本文细化 T01–T04，M01 单列于比赛预览文档。
+
 [课程版方案](tactics-v1.md) · [战术类型](tactics-v1-types.md) · [本场预览与应用](match-plan-api.md) · [当前可用接口](../backend/scala-backend.md#战术数据)
 
-**预览与提案接口仍为评审稿。现有 SaveTacticMessage 接收[带 entries 的完整 Tactic](grf-directives.md)。** 教练可以先设计一套没有首发名单的战术，保存后供多场比赛和训练选用。临场调整只影响指定比赛。方案与比赛各新增一条预览消息。单条战术的翻译、收藏与评价见[教练战术工作流](coach-tactics.md)。
+**预览与提案接口仍为评审稿。现有 SaveTacticMessage 接收[带 entries 的完整 Tactic](grf-directives.md)。** 教练可以先设计一套没有首发名单的战术，保存后供多场比赛和训练选用。临场调整只影响指定比赛。方案校验和本场人员预览分别归战术与比赛服务。战术板的假设局面另见 [T42](tactics-api-design.md#局面判定)。单条战术的翻译、收藏与评价见[教练战术工作流](coach-tactics.md)。
 
 ## 教练可以做什么
 
@@ -19,7 +21,7 @@
 
 ## 草稿与版本
 
-以下是建议的 Scala 签名。现有 Tactic 的四个字段保持原义，新增必填 entries，执行所需的 TacticalDirectives 由条目推导。提案保留用户提交的规则顺序和冲突项，才能指出哪两条互相矛盾。
+以下是建议的 Scala 签名。Tactic 已含 entries。新提案中 entries 必填，执行所需的 TacticalDirectives 由条目推导。提案保留用户提交的规则顺序和冲突项，才能指出哪两条互相矛盾。
 
 ```scala
 enum TacticProposal:
@@ -44,7 +46,11 @@ final case class Tactic(
 final case class TacticPreview(at: ReadAt, review: TacticReview)
 enum TacticReview:
   case Rejected(problems: NonEmptyVector[TacticProblem])
-  case Ready(candidate: Tactic, notices: Vector[TacticNotice])
+  case Ready(candidate: Tactic, notices: Vector[TacticNotice],
+    directives: TacticalDirectives, sources: DirectiveSources)
+
+final case class DirectiveSources(
+  rules: Vector[NonEmptyVector[RuleRef]], limits: Vector[NonEmptyVector[LimitRef]])
 
 final case class RuleRef(entryId: CoachTacticId, index: Int)
 final case class LimitRef(entryId: CoachTacticId, index: Int)
@@ -54,12 +60,15 @@ enum TargetUse:
   case RunGroup(limit: LimitRef)
 
 enum TacticProblem:
-  case DuplicateEntry(id: CoachTacticId)
+  case DuplicateEntry(id: CoachTacticId, indices: NonEmptyVector[Int])
   case WrongSize(count: Int)
   case GoalkeeperCount(count: Int)
   case DuplicatePosition(id: FormationPositionId)
   case OutsidePitch(id: FormationPositionId)
   case ChangedPositionOrder
+  case EmptyEntry(id: CoachTacticId)
+  case BlankText(id: CoachTacticId)
+  case TooManyDirectives(rules: Int, limits: Int)
   case UnknownPosition(at: TargetUse, id: FormationPositionId)
   case UnresolvedPlayers(requested: NonEmptySet[AthleteId])
   case ConflictingRules(first: RuleRef, second: RuleRef)
@@ -70,6 +79,8 @@ enum TacticNotice:
   case DuplicateRule(duplicate: RuleRef, retained: RuleRef)
   case CombinedLimits(inputs: NonEmptyVector[LimitRef], effective: RunLimit)
 ```
+
+Ready 的 sources 两列按 directives.rules 和 directives.runLimits 顺序逐项对齐，引用对应条目的原始下标。输入条目 ID 重复时先报告原数组位置。
 
 1. 先解码字段、枚举和数值。错误分支、空选择集合、非法能力门槛、空 ID、非正基版等直接拒绝。按条保留输入，校验条目 ID 唯一、原话非空且每条至少含一项偏好或限制。
 2. 对照同一生涯版本检查归属与基版。阵型沿用 [TacticRules](../../backend/src/main/scala/services/tactics/utils/TacticRules.scala) 的十一人、唯一位置、单门将、坐标和顺序约束。修订可改位置类别和坐标。新建允许 5-0-5 等自定义布局。

@@ -17,6 +17,7 @@
 
 ## 教练战术
 
+- [战术 API 总体设计与首期验收](tactics/tactics-api-design.md) · [类型组合与消息目录](tactics/tactics-api-catalog.md)
 - [新建战术、Codex 翻译与赛后归档](tactics/coach-tactics.md)
 - [课程版战术方案与验收](tactics/tactics-v1.md)
 - [课程版战术类型与组合规则](tactics/tactics-v1-types.md)

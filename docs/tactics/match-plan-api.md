@@ -1,6 +1,6 @@
 # 战术在一场比赛中怎样生效
 
-[战术 API 评审稿](tactics-api.md) · [战术规则与限制](tactics-v1-types.md) · [现有比赛写入](../../backend/src/main/scala/services/matches/api/MatchWrite.scala)
+[总体设计](tactics-api-design.md) · [消息目录 M01–M07](tactics-api-catalog.md#服务内部与跨服务) · [战术 API 评审稿](tactics-api.md) · [战术规则与限制](tactics-v1-types.md) · [现有比赛写入](../../backend/src/main/scala/services/matches/api/MatchWrite.scala)
 
 **本场预览仍为评审稿。已有比赛写入已接入[GRF 条件指令](grf-directives.md)。** 本场名单、红牌、实际生效时刻由 matches 持有。在此服务新增单队预览，战术库继续允许无名单保存。换人后接替者能否继承指令，应由实际分配和指令目标决定。
 
@@ -33,6 +33,7 @@ enum TargetGap:
   case Dismissed(player: AthleteId)
   case Vacant(position: FormationPositionId)
   case AbsentKind(kind: Position)
+  case KeeperExcluded(player: AthleteId)
 ```
 
 - 请求复用 [MatchSelection](../../backend/src/main/scala/services/matches/objects/matchplay/lineup/MatchSelection.scala)，传 tacticId、tacticVersion 和完整 lineup。只接受已保存的版本。用 GetTacticMessage 按 at、球队和版本精确读取。请求不接收玩家自报的体力、能力、红牌、换人次数或当前战术。
@@ -50,7 +51,7 @@ enum TargetGap:
 | 球员决策时 | 当前比分、球权、阶段、持球者、距离、强弱侧与正在进行的跑动 | GRF 根据同一帧决定倾向和跑动名额，预览不给出命中结论 |
 
 1. 预览和写入复用 matches 内部的 [LineupRules](../../backend/src/main/scala/services/matches/utils/LineupRules.scala) 及同一套分配逻辑。将现有依赖 WriteStep 的读取部分拆出，共用 ReadAt 和连接。检查人员只用公开 API，不跨服务访问表或 utils。
-2. 按阵型顺序关联本次 selection 的首发分配。Everyone 取全部在场者。Players 只匹配本人。FormationPositions 按具体 ID 取当前占位人。Positions 依据阵型内的位置类别，忽略球员个人擅长位置。红牌空位不产生执行者。具体 ID 不在阵型中属于战术引用错误。
+2. 按阵型顺序关联本次 selection 的首发分配。Everyone 先取全部在场者。执行者和跑动组仅保留外场球员，个人指定门将时用 KeeperExcluded 解释。持球人条件另行判断。Players 只匹配本人。FormationPositions 按具体 ID 取当前占位人。Positions 依据阵型内的位置类别，忽略球员个人擅长位置。红牌空位不产生执行者。具体 ID 不在阵型中属于战术引用错误。
 3. 对个人目标逐个说明缺席原因。候选名单中换下者按换下处理，赛前改报替补仍是替补。具体位置空缺报告 Vacant，类别不存在报告 AbsentKind。部分匹配同时返回合格人选和缺口。球员不可用时先报告身份状态，不再检验该人的能力。
 4. Carrier 只列满足全部门槛的可能持球者，门槛均针对同一个人，按属性逐项报告不足。只有 Carrier 携带 shortfalls，低于门槛者不进入它的 eligible。这不影响该球员在其他行的资格。运行时还必须确认他实际持球且与接应者不同。RunGroup 列出受同一个人数上限约束的成员，名额为 0 也列出。一个人可同时属于多个限制组。
 5. 分配结果按需构造，不单独存表。引擎收到的选择须保留个人、具体位置、类别和全队的优先级。即使当前名单完全相同，也不能把位置目标永久展开为球员 ID。
