@@ -1,25 +1,25 @@
 # 战术 API 设计｜从教练的一句话到本场安排
 
-2026-12-25 评审稿　·　[逐项消息目录](tactics-api-catalog.md)　·　[已实现的战术和 GRF 能力](grf-directives.md)　·　[课程演示分镜](../overview/demo-3min.md)
+2026-12-25 首期已实现　·　[逐项消息目录](tactics-api-catalog.md)　·　[已实现的战术和 GRF 能力](grf-directives.md)　·　[课程演示分镜](../overview/demo-3min.md)
 
 **首期要让教练在开赛前看懂一个选择的后果。** 选中 B 费和库尼亚，说「B 费多尝试直塞，他拿球时让库尼亚打身后」。教练能检查两条指令，把假设持球人换成另一人，看哪条还成立。再把库尼亚换下，确认指令是否有人继承。整个演示不必等待比赛恰好出现反击。
 
-当前的[双人组合](../../frontend/src/pages/tactics/functions/behind.ts)由前端构造规则，已有保存、应用和比赛执行。以下只设计新增能力，保留这个组合做手动输入和回归样例。通用编辑、翻译、推演和赛后证据查询仍待实现。
+当前的[双人组合](../../frontend/src/pages/tactics/functions/behind.ts)由前端构造规则，已有保存、应用和比赛执行。[战术助教](../../frontend/src/pages/tactics/components/CoachingDesk.tsx)已接入下文五个首期接口。手动组合继续可用，通用编辑与赛后证据查询留待后续。报告可直接参考[数据通路与对照演示](natural-language-to-match.md)。
 
 ## 接口规模怎么算
 
 以本地提交 `c53d3c3` 为基线。[领域目录](../../backend/src/main/scala/services/tactics/objects)有 16 个 case class、11 个 enum、4 个 opaque type，共 31 个顶层领域类型。`TacticDecoding` 是解码辅助对象。9 个行为是枚举取值，单个目标能选择多人，不能把行为个数、组合数、文件数直接算作接口数。
 
-| 统计范围 | 目前可调用 | 首期新增 | 后续扩展 | 研究候选 | 全部保留时 |
+| 统计范围 | 原有 | 首期已增加 | 后续扩展 | 研究候选 | 全部保留时 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tactics 前端操作 T01–T70 | 3 | 4 | 38 | 25 | 70 |
 | tactics 内部初始化与开局 | 2 | 0 | 0 | 0 | 2 |
 | matches 新增部分 M01–M07 | 0 | 1 | 3 | 3 | 7 |
 | training 新增部分 L01–L03 | 0 | 0 | 1 | 2 | 3 |
 
-课堂上提出的 2–3 倍先按**同一服务的独立对外业务消息数 ÷ 领域类型数**做规划。课堂要求的统计范围尚未在本地课程规范中找到明文。按当前 31 个类型，参考区间为 62–93。首期交付后 tactics 预计有 7 条对外、2 条内部，仍未达到这个区间。
+课堂上提出的 2–3 倍先按**同一服务的独立对外业务消息数 ÷ 领域类型数**做规划。课堂要求的统计范围尚未在本地课程规范中找到明文。按当前 31 个类型，参考区间为 62–93。目前 tactics 有 7 条对外、2 条内部，仍未达到这个区间。
 
-- 完整目录保留 70 个面向用户的候选操作，含既有 3 个。按现有 31 个类型约 2.26 倍。若再引入版本引用、条目引用、教练评价和评价结论四个领域类型，则 70 ÷ 35 = 2。实际应按实现后重新统计，跨服务的 10 项、路由、DTO、客户端封装和私有函数都不补进此分子。
+- 完整目录保留 70 个面向用户的候选操作，含已实现的 7 个。按现有 31 个类型约 2.26 倍。若再引入版本引用、条目引用、教练评价和评价结论四个领域类型，则 70 ÷ 35 = 2。实际应按实现后重新统计，跨服务的 10 项、路由、DTO、客户端封装和私有函数都不补进此分子。
 - 若课程统计所有传输类型或整个项目，应另列分母和范围。后续新增事实也可能要求新类型。不能把规划数量当作验收结果。
 - 每个独立消息都要能说明调用方、单独问它的理由、数据权限和可观察结果。研究项可合并或撤销。合并前端一次请求里同时需要的结果，例如 T13 一次返回阵型宽度、纵深、线距和重心。
 
@@ -63,7 +63,7 @@
 
 ## 首期的五个新增接口
 
-[现有三条路由](../../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala)继续负责读写。首期增加四条战术查询和一条比赛查询。下图中的预览都允许返回编辑，只有教练确认的写入会改变存档。
+[原有三条路由](../../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala)继续负责读写。首期增加四条战术查询和一条比赛查询。下图中的预览都允许返回编辑，只有教练确认的写入会改变存档。
 
 ```mermaid
 flowchart TD
@@ -85,15 +85,15 @@ flowchart TD
 
 | 接口 | 请求中的关键字段 | 页面拿到什么 | 不能越过的边界 |
 | --- | --- | --- | --- |
-| T30 `/api/gettacticcapabilities` | worldId、revision?、teamId | 三个分支、动作、可选条件、参数范围、可限额跑动、能力版本 | 只公布当前两端都支持的能力。旧引擎不支持时显式提示，不静默丢字段 |
-| T51 `/api/translatecoachtactic` | 同上，加 formation、lineup?、matchId?、selected?、instruction | Proposed、NeedsClarification、Unsupported，见[翻译契约](coach-tactics.md#codex-的职责) | 仅建议一条。不能改 ID、基版、其他条目、名单或比赛 |
+| T30 `/api/gettacticcapabilities` | worldId、revision?、teamId | 三个分支、动作、可选条件、参数范围、可限额跑动、能力版本 | 描述编辑器可表达的动作。engineVerified 为 false 时未核验安装的 GRF |
+| T51 `/api/translatecoachtactic` | 同上，加 formation、lineup?、matchId?、selected?、instruction | 返回 at 和 translation，后者为 Proposed、NeedsClarification 或 Unsupported，见[翻译契约](coach-tactics.md#codex-的职责) | 仅建议一条。不能改 ID、基版、其他条目、名单或比赛 |
 | T04 `/api/previewtactic` | 同上基础读字段，加 proposal | Rejected 返回全部可定位问题，Ready 返回候选、提醒、归一化结果和来源 | 不预占版本，不授予写权限，不要求已经有首发 |
 | T42 `/api/previewboardsituation` | 基础读字段，加 board、scene | 逐人逐动作的判定、理由、有效倾向、相关限额、来源 | 假设局面，不推进比赛，不模拟传球成败，不改训练数据 |
 | M01 `/api/previewmatchplan` | 基础读字段，加 matchId、selection | 每条执行者、持球人和限额组的合格人选、缺口及能力差距 | 只读已保存版本。可用不等于此刻满足球权或一定执行 |
 
 ### 首期请求怎样组合
 
-以下 TypeScript 片段示意首期目标契约。假设已有 worldId、revision、teamId、matchId、当前方案 current、教练确认的新条目 entry，以及已排好的 lineup。post 在公共调用层添加认证。真实实现沿用每个消息一个调用器。
+以下 TypeScript 片段示意首期契约。假设已有 worldId、revision、teamId、matchId、当前方案 current、教练确认的新条目 entry，以及已排好的 lineup。post 在公共调用层添加认证。真实实现沿用每个消息一个调用器。
 
 ```ts
 const read = { worldId, revision, teamId }
@@ -130,7 +130,7 @@ return post('/api/previewmatchplan', {
 })
 ```
 
-以上读取共用已解析的 revision，不能在多次读取之间悄悄切换到最新生涯。示例新增一条独立 ID 的条目。若在修改已有条目，按 ID 原位替换。当前线上保存字段仍为 tactic，上例须等 T03 迁移后才能执行。
+以上读取共用已解析的 revision，不能在多次读取之间悄悄切换到最新生涯。示例新增一条独立 ID 的条目。若在修改已有条目，按 ID 原位替换。保存接口已改用 proposal。
 
 ### 规则编辑与判定
 
@@ -142,7 +142,7 @@ T30 以 [Scala 指令定义](../../backend/src/main/scala/services/tactics/objec
 | 本方接应 Support | Run(Overlap)、Run(DropDeep)、Run(RunInBehind)、StayWide | SupportWhen 包含进攻阶段、本人相对侧和离球距离、可选持球队友及其能力下限 |
 | 对方控球 Defend | Press | DefenceWhen 包含防守阶段、本人相对侧和离球距离 |
 
-能力表中每个动作给出所属分支、允许的筛选字段、可选倾向和能否设置限额。球队参数另列 16 个键、默认值、范围和含义。当前[适配层](../../backend/tools/grf_manager.py)的协议号不足以区分支持七种与九种行为的构建。建议由 matches 在部署检查中核实实际 GRF 构建及其可解析动作集，T30 以已验证的构建清单与 Scala 支持范围取交集。未确认时仍可查看已有内容，显示执行能力待核实，不把规则当成已支持。
+能力表按分支列出动作、筛选字段，另列可选倾向、可限额跑动以及 16 项球队参数的默认值。参数范围和含义见[后端说明](../backend/scala-backend.md#战术数据)。当前[适配层](../../backend/tools/grf_manager.py)的协议号不足以区分支持七种与九种行为的构建。建议由 matches 在部署检查中核实实际 GRF 构建及其可解析动作集，T30 以已验证的构建清单与 Scala 支持范围取交集。未确认时仍可查看已有内容，显示执行能力待核实，不把规则当成已支持。
 
 所有行都可限定比分和倾向。CarrierFilter 的门槛必须由同一名实际持球人全部满足。传输格式使用 `minimums: [[属性, 数值], …]`，拒绝重复属性。只有三种 Run 可以设 0–11 的共享名额，0 禁止相应命名任务。`Rarely` 仍保留机会。
 
@@ -241,8 +241,8 @@ M04 和 M05 暂缓。[当前 trace](grf-directives.md#诊断与测试)有容量�
 
 - 每项公开操作一个 Scala 消息文件和同名 TypeScript 调用器，按 [APIRoute](../../backend/src/main/scala/services/system/api/APIRoute.scala) 推导 POST 路径。领域枚举和分支两端一一对应。内部消息不注册 HTTP。每个组合请求一次加载所需事实，集合扫描和归一化在服务内复用，避免逐人逐条查库。
 - 普通读取提交 worldId 和可选 revision，由服务端解析 ReadAt。鉴权核对生涯、球队、教练任期和数据可见性。前端无权提供可信 actor、时间、球员能力或正式事件。无效输入 400，未登录 401，越权 403，未知或不可见版本 404，时序冲突 409。能在草稿中修正的业务问题由 T04 返回 200 Rejected。
-- T51 需要只读的分阶段调用。[现有 DeferredRoute](../../backend/src/main/scala/services/system/api/DeferredRoute.scala) 最终执行 TimelineWrite，需补充只读执行方式。先鉴权、解析 revision、读取必要事实并释放连接，再调用 AI，最后重新核对身份与请求版本。原始读取版本随响应返回。前端按请求序号和本地草稿版本丢弃迟到结果。超时、格式错误和虚构 ID 不产生候选，保留手动编辑，禁止生成空版本或占用 revision。
-- T03 的 Create、Revise 使用[同一提案格式](tactics-api.md#草稿与版本)。前端和后端在同次迁移中替换现行 tactic 参数，同步更新测试，保留历史方案的读取语义。提交走 [TimelineWrite](../../backend/src/main/scala/services/timeline/api/TimelineWrite.scala)，检查 expectedRevision、执教权、基版与内容。同一操作 ID 原样重试返回旧回执，改内容返回 409。事务中版本、事件、回执一起提交或回滚。
+- T51 通过 [DeferredRoute.read](../../backend/src/main/scala/services/system/api/DeferredRoute.scala) 分阶段执行只读调用。先鉴权、解析 revision、读取必要事实并释放连接，再调用 AI，最后重新核对身份与请求版本。原始读取版本随响应返回。前端将结果与发起时的生涯版本、草稿、输入和局面绑定。超时、格式错误和虚构 ID 不产生候选，保留手动编辑，禁止生成空版本或占用 revision。
+- T03 的 Create、Revise 使用[同一提案格式](tactics-api.md#草稿与版本)。前端和后端已同步替换旧 tactic 参数并更新测试，保留历史方案的读取语义。提交走 [TimelineWrite](../../backend/src/main/scala/services/timeline/api/TimelineWrite.scala)，检查 expectedRevision、执教权、基版与内容。同一操作 ID 原样重试返回旧回执，改内容返回 409。事务中版本、事件、回执一起提交或回滚。
 - 全量预览可跳过，写入必须重做校验。T04 可对无名单方案运行，T42 只接受合法的试排与完整的规则结构。M01 读已保存版本，不能接受草稿顶替。线上不依赖 T42 的输出执行正式比赛。
 - T40 和 T43–T50 等组合查询只接受有界集合，先按当前试排限定最多 11 名在场者，候选与场景设显式上限。搜索超过预算返回未完成和已检查范围，不能声称找不到反例。T47 首版只允许有限断言，如「两条指定规则不能同时命中」，禁止执行用户公式。
 

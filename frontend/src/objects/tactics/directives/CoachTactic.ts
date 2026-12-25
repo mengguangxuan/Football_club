@@ -1,16 +1,16 @@
 import type { AthleteId } from '@/objects/athlete/athlete/AthleteId'
 import type { Position } from '@/objects/athlete/athlete/Position'
 
-type Target =
+export type Target =
   | { Everyone: Record<string, never> }
   | { Players: { ids: AthleteId[] } }
   | { FormationPositions: { ids: string[] } }
   | { Positions: { kinds: Position[] } }
 
-type Phase = 'Transition' | 'Settled' | null
-type RunKind = 'Overlap' | 'DropDeep' | 'RunInBehind'
-type OffBall = { phase: Phase; self: { side: 'Strong' | 'Weak' | null; within: number | null } }
-type Instruction =
+export type Phase = 'Transition' | 'Settled' | null
+export type RunKind = 'Overlap' | 'DropDeep' | 'RunInBehind'
+export type OffBall = { phase: Phase; self: { side: 'Strong' | 'Weak' | null; within: number | null } }
+export type Instruction =
   | { WithBall: { action: 'Cross' | 'SwitchPlay' | 'Dribble' | 'ThroughBall'; phase: Phase } }
   | { Support: {
       action: { Run: { kind: RunKind } } | { StayWide: Record<string, never> }
@@ -30,3 +30,9 @@ export interface CoachTactic {
   }[]
   runLimits: { group: Target; kind: RunKind; maximum: number }[]
 }
+
+export type Rule = CoachTactic['rules'][number]
+export type RunLimit = CoachTactic['runLimits'][number]
+export type BallAction = Extract<Instruction, { WithBall: unknown }>['WithBall']['action']
+export type SupportAction = Extract<Instruction, { Support: unknown }>['Support']['action']
+export type Action = BallAction | RunKind | 'StayWide' | 'Press'

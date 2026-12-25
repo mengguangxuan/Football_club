@@ -9,6 +9,10 @@ import type { Run } from '@/layouts/useWorldWrite'
 import { useState } from 'react'
 import { SlotEditor } from '@/pages/tactics/components/SlotEditor'
 
+import { useCareer, read } from '@/layouts/career'
+import { PreviewTacticApi } from '@/apis/tactics/PreviewTacticApi'
+import { CoachingDesk } from './CoachingDesk'
+import { reviewProblems } from '../functions/review'
 import { BehindPair } from './BehindPair'
 import { behindEntry, behindId, behindPair } from '../functions/behind'
 
@@ -41,15 +45,18 @@ export function Editor({
     [point.x, point.y].every((value) => Number.isFinite(value) && value >= 0 && value <= 100),
   )
   const valid = coordinatesValid && pairValid
+  const { at } = useCareer()
+  const query = { ...read(at), teamId }
+  const entries = pairChanged ? draft.entries.filter((entry) => entry.id !== behindId) : draft.entries
+  if (pairChanged && enabled) entries.push(behindEntry(pair.passer, pair.runner))
+  const content = { formation: draft.formation, instructions: draft.instructions, entries }
+  const proposal = { Revise: { id: tactic.id, baseVersion: tactic.version, draft: content } }
   async function save() {
     if (!valid) return
-    const next = { ...draft, version: tactic.version + 1 }
-    if (pairChanged) {
-      next.entries = (draft.entries ?? []).filter((entry) => entry.id !== behindId)
-      if (enabled) next.entries.push(behindEntry(pair.passer, pair.runner))
-    }
     await run(async (send) => {
-      await send((write) => new SaveTacticApi({ write, teamId, tactic: next }))
+      const { review } = await new PreviewTacticApi({ ...query, proposal }).send()
+      if ('Rejected' in review) throw new Error(reviewProblems(review.Rejected.problems, entries))
+      await send((write) => new SaveTacticApi({ write, teamId, proposal }))
     }, '战术方案已保存。')
   }
 
@@ -93,6 +100,12 @@ export function Editor({
           </button>
         </div>
       </section>
+      <CoachingDesk
+        query={query} proposal={proposal} lineup={lineup} roster={roster} matchId={fixture?.id}
+        disabled={busy || !valid} changed={changed}
+        add={(entry) => setDraft((d) => ({ ...d, entries: [...d.entries, entry] }))}
+        remove={(id) => setDraft((d) => ({ ...d, entries: d.entries.filter((e) => e.id !== id) }))}
+      />
     </div>
   )
 }

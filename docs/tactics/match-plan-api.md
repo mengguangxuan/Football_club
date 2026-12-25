@@ -1,8 +1,8 @@
 # 战术在一场比赛中怎样生效
 
-[总体设计](tactics-api-design.md) · [消息目录 M01–M07](tactics-api-catalog.md#服务内部与跨服务) · [战术 API 评审稿](tactics-api.md) · [战术规则与限制](tactics-v1-types.md) · [现有比赛写入](../../backend/src/main/scala/services/matches/api/MatchWrite.scala)
+[总体设计](tactics-api-design.md) · [消息目录 M01–M07](tactics-api-catalog.md#服务内部与跨服务) · [战术方案 API](tactics-api.md) · [战术规则与限制](tactics-v1-types.md) · [现有比赛写入](../../backend/src/main/scala/services/matches/api/MatchWrite.scala)
 
-**本场预览仍为评审稿。已有比赛写入已接入[GRF 条件指令](grf-directives.md)。** 本场名单、红牌、实际生效时刻由 matches 持有。在此服务新增单队预览，战术库继续允许无名单保存。换人后接替者能否继承指令，应由实际分配和指令目标决定。
+**[本场预览](../../backend/src/main/scala/services/matches/api/PreviewMatchPlanMessage.scala)已可调用。已有比赛写入已接入[GRF 条件指令](grf-directives.md)。** 本场名单、红牌、实际生效时刻由 matches 持有。在此服务新增单队预览，战术库继续允许无名单保存。换人后接替者能否继承指令，应由实际分配和指令目标决定。
 
 ## PreviewMatchPlanMessage
 

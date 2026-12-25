@@ -26,11 +26,11 @@ object VersionedTacticTest extends IOApp.Simple:
       opponent <- db.runTransaction(GetTeamTacticsMessage(base, away).plan).map(_.toOption.get)
       first = initial.head
       second = first.copy(version = 2, instructions = first.instructions.copy(defenseWidth = .85))
-      save = SaveTacticMessage(WorldWrite(world, 0, "save"), world.value, home, second)
+      save = SaveTacticMessage(WorldWrite(world, 0, "save"), world.value, home, SmokeData.proposalFor(second))
       _ <- IO(assert(initial.size == 1 && first.instructions == TeamInstructions.default && opponent.head.id != first.id))
-      _ <- List(save.copy(actor = other.value), save.copy(teamId = away, tactic = tactic),
-        save.copy(tactic = opponent.head.copy(version = 2)), save.copy(tactic = second.copy(version = 3)),
-        save.copy(tactic = second.copy(instructions = TeamInstructions(-1, 0)))).traverse_ { bad =>
+      _ <- List(save.copy(actor = other.value), save.copy(teamId = away, proposal = proposalFor(tactic)),
+        save.copy(proposal = proposalFor(opponent.head.copy(version = 2))), save.copy(proposal = proposalFor(second.copy(version = 3))),
+        save.copy(proposal = proposalFor(second.copy(instructions = TeamInstructions(-1, 0))))).traverse_ { bad =>
           db.runTransaction(bad.plan).map(result => assert(result.isLeft))
         }
       rolledBack <- db.runTransaction(c => save.plan(c).map(_.flatMap(_ =>
@@ -39,7 +39,7 @@ object VersionedTacticTest extends IOApp.Simple:
       _ <- IO(assert(rolledBack.isLeft && unchanged == base))
       saved <- db.runTransaction(save.plan)
       repeated <- db.runTransaction(save.plan)
-      conflict <- db.runTransaction(save.copy(tactic = tactic).plan)
+      conflict <- db.runTransaction(save.copy(proposal = proposalFor(tactic)).plan)
       _ <- IO(assert(saved.exists(_.revision == 1) && repeated == saved && conflict.isLeft))
       current <- read(world)
       old <- db.runTransaction(GetTacticMessage(current, home, first.id, 1).plan)
@@ -55,7 +55,7 @@ object VersionedTacticTest extends IOApp.Simple:
         assert(log.exists(_.entries.flatMap(_.events) == Vector(CareerEvent.Created, CareerEvent.TacticSaved(first.id, 2))))
       }
       attempts <- List("a", "b").parTraverse { key =>
-        db.runTransaction(save.copy(write = WorldWrite(world, 1, key), tactic = tactic).plan)
+        db.runTransaction(save.copy(write = WorldWrite(world, 1, key), proposal = proposalFor(tactic)).plan)
       }
       last <- read(world)
       both <- db.runTransaction(GetTeamTacticsMessage(last, home).plan).map(_.toOption.get)

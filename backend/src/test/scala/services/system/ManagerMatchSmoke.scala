@@ -52,7 +52,7 @@ object ManagerMatchSmoke extends IOApp.Simple:
       _ <- IO(assert(noChange.pending.isEmpty && noChange.substitutions(home) == 0))
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(cancelled, "away-request"), world.value, fixture, away, b), 409)
       revised <- send[SaveTacticMessage, WorldUpdate]("savetactic",
-        SaveTacticMessage(write(cancelled, "adjust"), world.value, home, CoachPlanFixture.revised))
+        SaveTacticMessage(write(cancelled, "adjust"), world.value, home, SmokeData.proposalFor(CoachPlanFixture.revised)))
       request <- draft(revised, "home-request", a.copy(tacticVersion = 2))
       stopped <- advance(AdvanceMatchMessage(write(request, "stop"), world.value, fixture))
       restart <- current

@@ -53,7 +53,7 @@ object VersionedCoachTest extends IOApp.Simple:
         assert(old.contains(Some(setup.appointments.head)))
         assert(current.contains(Some(CoachAppointment(replacement, home, start, None, CoachControl.Computer))))
       }
-      denied <- db.runTransaction(SaveTacticMessage(WorldWrite(world, 1, "save"), world.value, home, tactic).plan)
+      denied <- db.runTransaction(SaveTacticMessage(WorldWrite(world, 1, "save"), world.value, home, SmokeData.proposalFor(tactic)).plan)
       advanced <- db.runTransaction(AdvanceWorldMessage(WorldWrite(world, 1, "later"), world.value, kickoff).plan)
       occupied <- db.runTransaction(appoint.copy(write = WorldWrite(world, 2, "busy"), teamId = away).plan)
       restored <- db.runTransaction(appoint.copy(write = WorldWrite(world, 2, "restore"),
@@ -61,7 +61,7 @@ object VersionedCoachTest extends IOApp.Simple:
       latest <- read
       previous <- db.runTransaction(GetRegisteredCoachMessage(latest, home, kickoff.minusNanos(1)).plan)
       active <- db.runTransaction(GetRegisteredCoachMessage(latest, home, kickoff).plan)
-      allowed <- db.runTransaction(SaveTacticMessage(WorldWrite(world, 3, "save"), world.value, home, tactic).plan)
+      allowed <- db.runTransaction(SaveTacticMessage(WorldWrite(world, 3, "save"), world.value, home, SmokeData.proposalFor(tactic)).plan)
       _ <- IO {
         assert(denied.isLeft && advanced.isRight && occupied.isLeft && restored.isRight)
         assert(previous.exists(_.exists(a => a.coachId == replacement && a.endsAt.contains(kickoff))))

@@ -1,5 +1,6 @@
 package services.system
 
+import services.tactics.objects.apiTypes.{TacticDraft, TacticProposal}
 import services.tactics.objects.{Tactic, TacticId, Formation, FormationPoint, FormationPositionId, FormationSlot, TeamInstructions}
 import services.competition.objects.SeasonId
 import java.time.{Instant, LocalDate}
@@ -34,6 +35,11 @@ private[services] object SmokeData:
     Vector(Coach(coach, "Coach")),
     athletes.map(a => SquadMembership(a.id, if homeRoster.contains(a) then home else away, start, None)),
     Vector(CoachAppointment(coach, home, start, None, CoachControl.Player)))
+  def proposalFor(t: Tactic): TacticProposal =
+    val draft = TacticDraft(t.formation, t.instructions, t.entries)
+    if t.version == 1 then TacticProposal.Create(t.id, draft)
+    else TacticProposal.Revise(t.id, t.version - 1, draft)
+
   val slots = positions.zipWithIndex.map { (position, index) =>
     val point = FormationPoint(5 + index * 8, 20 + (index % 4) * 20)
     FormationSlot(FormationPositionId.from(s"s$index").toOption.get, position, point)

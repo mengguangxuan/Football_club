@@ -16,7 +16,7 @@ import services.squad.api.{GetRegisteredCoachMessage, GetRegisteredSquadMessage}
 import services.squad.objects.TeamId
 import services.squad.objects.apiTypes.SquadAt
 import services.timeline.api.TimelineWrite
-import services.timeline.objects.WriteStep
+import services.timeline.objects.{ReadAt, WriteStep}
 
 trait MatchWrite extends TimelineWrite:
   import MatchWrite.*
@@ -46,6 +46,10 @@ trait MatchWrite extends TimelineWrite:
 private[matches] object MatchWrite:
   type Check[A] = EitherT[IO, CareerError, A]
 
+  private[matches] def matchSquad(c: Connection, at: ReadAt, team: TeamId, detail: DetailedMatch): MatchWrite.Check[SquadAt] =
+    val registered = detail.openingPlans.find(_.teamId == team).toVector.flatMap(_.lineup.athleteIds).toSet
+    EitherT(GetRegisteredCoachMessage(at, team, at.instant).plan(c)).map(SquadAt(_, registered, registered))
+
   final case class Context(c: Connection, step: WriteStep, seed: Long, fixture: Match):
     private val at = step.base
     def kickoff: Check[Unit] =
@@ -55,8 +59,7 @@ private[matches] object MatchWrite:
       EitherT(GetRegisteredSquadMessage(at, team, at.instant).plan(c))
 
     def matchSquad(team: TeamId, detail: DetailedMatch): Check[SquadAt] =
-      val registered = detail.openingPlans.find(_.teamId == team).toVector.flatMap(_.lineup.athleteIds).toSet
-      EitherT(GetRegisteredCoachMessage(at, team, at.instant).plan(c)).map(SquadAt(_, registered, registered))
+      MatchWrite.matchSquad(c, at, team, detail)
 
     def athletes(ids: Set[AthleteId]): Check[Vector[Athlete]] = EitherT(GetAthletesMessage(at, ids).plan(c))
 

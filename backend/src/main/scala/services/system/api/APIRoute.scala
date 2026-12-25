@@ -44,7 +44,11 @@ object APIRoute:
     )
 
   /** Discard client-supplied read coordinates. Resolve the authorized world and exact revision. */
-  def atRevision(route: APIRoute): APIRoute = route.copy(run = (body, c) =>
+  def atRevision(route: APIRoute): APIRoute =
+    route.copy(run = (body, c) => resolved(body, c)(route.run))
+
+  private[api] def resolved[A](body: String, c: Connection)(
+      run: (String, Connection) => IO[Either[(Int, Json), A]]): IO[Either[(Int, Json), A]] =
     val request = for
       json <- parse(body)
       world <- json.hcursor.get[CareerId]("worldId")
@@ -55,10 +59,9 @@ object APIRoute:
       case Right((json, world, revision)) =>
         ResolveRevisionMessage(world, revision).plan(c).flatMap {
           case Left(_) => IO.pure(Left(404 -> errorBody("Missing", "Unknown timeline revision")))
-          case Right(at) => route.run(json.mapObject(_.add("revision", at.revision.asJson)
+          case Right(at) => run(json.mapObject(_.add("revision", at.revision.asJson)
             .add("at", at.asJson).add("effectiveAt", at.instant.asJson)).noSpaces, c)
         }
-  )
 
   def errorBody(code: String, message: String): Json =
     Json.obj("code" -> Json.fromString(code), "message" -> Json.fromString(message))

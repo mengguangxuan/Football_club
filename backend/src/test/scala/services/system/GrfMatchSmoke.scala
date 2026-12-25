@@ -71,7 +71,7 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
 
   private def substituteAtBreak(played: WorldUpdate): IO[WorldUpdate] =
     for
-      revisedWorld <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(played, "revised-tactic"), world.value, home, revised))
+      revisedWorld <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(played, "revised-tactic"), world.value, home, SmokeData.proposalFor(revised)))
       _ <- reject("changematchplan", ChangeMatchPlanMessage(write(revisedWorld, "unknown-tactic"), world.value, fixture, home,
         a.copy(tacticVersion = 99)), 404)
       changedLineup = a.lineup.copy(starters = a.lineup.starters.updated(10, LineupAssignment(slots(10).id, substitute)), substitutes = Vector.empty)

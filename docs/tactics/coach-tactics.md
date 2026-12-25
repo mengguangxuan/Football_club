@@ -2,9 +2,9 @@
 
 [总体设计](tactics-api-design.md) · [消息目录](tactics-api-catalog.md) · [战术方案 API](tactics-api.md) · [比赛预览与应用](match-plan-api.md) · [规则类型](tactics-v1-types.md)
 
-**[条目存储和比赛执行](grf-directives.md)已接入，现有页面可配置直塞打身后组合。通用编辑、翻译和赛后归档仍为设计。** 教练可以在同一场比赛里布置多条战术，赛后逐条评价，挑选值得留用的条目。只给一名球员的一句指令也可以独立命名和归档。
+**[条目存储和比赛执行](grf-directives.md)已接入，现有页面可配置直塞打身后组合。战术助教已支持翻译、采纳和预览。下文的通用编辑、收藏和赛后归档仍为设计。** 教练可以在同一场比赛里布置多条战术，赛后逐条评价，挑选值得留用的条目。只给一名球员的一句指令也可以独立命名和归档。
 
-## 教练看见什么
+## 完整工作流的设计目标
 
 1. 在本场战术板点「新建战术」，可先选球员或阵型位置，也可直接输入自然语言。例如「让达洛特拿球后多传中」。给它起名「达洛特传中」。
 2. Codex 返回可读的解释和结构化候选。预览显示「仅达洛特本人 · 本人持球 · 更倾向传中 · 换人后不继承」。教练可改成「右后卫位置上的人」，预览改为该位置的接替者继续执行。
@@ -39,7 +39,7 @@ final case class TacticEntryRef(
 
 ```scala
 final case class TranslateCoachTacticMessage(
-  at: ReadAt, matchId: Option[MatchId], teamId: TeamId, formation: Formation,
+  at: ReadAt, teamId: TeamId, matchId: Option[MatchId], formation: Formation,
   lineup: Option[Lineup], selected: Option[Target], instruction: String)
 
 enum Translation:
@@ -49,7 +49,7 @@ enum Translation:
   case Unsupported(requirements: NonEmptyVector[String])
 ```
 
-拟由 tactics 服务通过共享 ai 服务生成候选，提供返回 Translation 的只读接口 `/api/translatecoachtactic`。接口仅翻译当前一条。没有比赛或名单时仍可按位置描述战术。输入含尚未保存的阵型和可选名单，selected 是教练主动选中的对象。服务通过公开消息核对球队、比赛和候选球员，只向模型提供本次所需的位置、姓名、能力及可用类型。读取上下文后释放数据库连接，模型调用期间不占用写事务。返回时核对草稿是否仍为发起请求时的内容，避免旧回答覆盖新编辑。
+战术服务通过[共享 AI 服务](../../backend/src/main/scala/services/tactics/api/TranslateCoachTacticMessage.scala)生成候选。只读接口 `POST /api/translatecoachtactic` 返回 `{at, translation}`。每次输入 1 至 2000 字符的教练原话和阵型，可选比赛、名单与选中目标。服务核对球队和球员引用，发给模型的上下文包括本队球员 ID、姓名、位置、候选布置与可用动作。球员实际能力留给后续预览检查。模型调用前释放数据库连接，返回后重新核对身份与生涯版本，前端只展示与当前草稿对应的结果。
 
 - 「他」指代不清、选择了球员却要求接替者继承时，先澄清。回答后把澄清结果并入教练确认的原话重新翻译。「接到这次套上的分球才传中」需要跨事件记忆，当前返回 Unsupported，不能擅自改成每次拿球都多传中。
 - Scala 严格解码候选，拒绝未知字段、空内容和虚构引用。超时或格式错误保留原稿，允许重试或手动编辑。部分无法表达时列出缺失要求，等待改写。原话由客户端保留，ID、基版、其他条目和比赛状态均不交给模型改写。

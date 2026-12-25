@@ -1,17 +1,13 @@
 package services.tactics.utils
 
 import services.career.objects.CareerError
-import services.career.objects.CareerError.InvalidInput
 import services.tactics.objects.*
-import services.athlete.objects.Position
+import services.tactics.objects.apiTypes.*
+import services.athlete.objects.{AthleteId, Position}
+import cats.data.NonEmptyVector
 import services.squad.objects.TeamId
 
 private[tactics] object TacticRules:
-  private[tactics] def requireThat(ok: Boolean, message: => String): Either[CareerError, Unit] =
-    Either.cond(ok, (), InvalidInput(message))
-
-  private def unique[A](values: Vector[A]): Boolean = values.distinct.size == values.size
-
   def opening(team: TeamId): Tactic =
     import Position.*
     val points = Vector(
@@ -23,33 +19,98 @@ private[tactics] object TacticRules:
     })
     Tactic(TacticId(s"opening-${team.value}"), 1, formation, TeamInstructions.default)
 
-  def validate(tactic: Tactic, previous: Option[Tactic]): Either[CareerError, Unit] =
-    val slots = tactic.formation.slots
-    val ids = slots.map(_.id)
-    val points = slots.map(_.point)
-    val instructions = tactic.instructions
-    for
-      _ <- requireThat(tactic.id.value.trim.nonEmpty && tactic.version > 0 && tactic.version == previous.fold(1)(_.version + 1), "Tactic version must be the next version")
-      _ <- requireThat(slots.size == 11 && unique(ids) && slots.count(_.position == Position.Goalkeeper) == 1, "Formation requires eleven unique slots and one goalkeeper")
-      _ <- requireThat(points.forall(p => p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100), "Pitch coordinates must be between 0 and 100")
-      _ <- requireThat(previous.forall(_.formation.slots.map(_.id) == ids), "Keep stable slot IDs in the same order")
-      _ <- requireThat(instructions.inRange,
-        "GRF instructions must be between 0 and 1")
-      _ <- validateEntries(tactic, ids.toSet)
-    yield ()
+  val maxRules = 128
+  val maxLimits = 64
 
-  private def validateEntries(tactic: Tactic, slots: Set[FormationPositionId]): Either[CareerError, Unit] =
-    def known(target: Target): Boolean = target match
-      case Target.FormationPositions(ids) => ids.toSortedSet.forall(slots.contains)
-      case _ => true
-    def valid(rule: Rule): Boolean = known(rule.target) && (rule.instruction match
-      case Instruction.Support(_, when) => when.carrier.forall(c => known(c.who))
-      case _ => true)
-    for
-      _ <- requireThat(unique(tactic.entries.map(_.id)), "Duplicate coaching entry")
-      _ <- requireThat(tactic.entries.forall(e => e.name.trim.nonEmpty && e.instruction.trim.nonEmpty &&
-        (e.rules.nonEmpty || e.runLimits.nonEmpty)), "Empty coaching entry")
-      d <- tactic.directives.left.map(InvalidInput(_))
-      _ <- requireThat(d.rules.forall(valid) && d.runLimits.forall(l => known(l.group)), "Unknown formation position")
-      _ <- requireThat(d.rules.size <= 128 && d.runLimits.size <= 64, "Too many GRF directives")
-    yield ()
+  def validate(tactic: Tactic, previous: Option[Tactic]): Either[CareerError, Unit] =
+    review(tactic, previous, None) match
+      case TacticReview.Rejected(errors) => Left(CareerError.InvalidInput(errors.head.toString))
+      case _ => Right(())
+
+  def formationProblems(formation: Formation): Vector[TacticProblem] =
+    import TacticProblem.*
+    val slots = formation.slots
+    val keepers = slots.count(_.position == Position.Goalkeeper)
+    val ids = slots.map(_.id)
+    Vector(Option.when(slots.size != 11)(WrongSize(slots.size)),
+      Option.when(keepers != 1)(GoalkeeperCount(keepers))).flatten ++
+      ids.diff(ids.distinct).distinct.map(DuplicatePosition.apply) ++ slots.collect {
+        case s if !Vector(s.point.x, s.point.y).forall(x => x >= 0 && x <= 100) => OutsidePitch(s.id)
+      }
+
+  def rules(entries: Vector[CoachTactic]): Vector[(RuleRef, Rule)] =
+    entries.flatMap(e => e.rules.zipWithIndex.map((r,i) => RuleRef(e.id,i) -> r))
+
+  def limits(entries: Vector[CoachTactic]): Vector[(LimitRef, RunLimit)] =
+    entries.flatMap(e => e.runLimits.zipWithIndex.map((l,i) => LimitRef(e.id,i) -> l))
+
+  def targets(entries: Vector[CoachTactic]): Vector[(TargetUse, Target)] =
+    rules(entries).flatMap { (ref, rule) =>
+      val carrier = rule.instruction match
+        case Instruction.Support(_, when) => when.carrier.map(f => TargetUse.Carrier(ref) -> f.who)
+        case _ => None
+      Vector(TargetUse.Executor(ref) -> rule.target) ++ carrier
+    } ++ limits(entries).map((ref, l) => TargetUse.RunGroup(ref) -> l.group)
+
+  def playerIds(entries: Vector[CoachTactic]): Set[AthleteId] =
+    targets(entries).collect { case (_, Target.Players(ids)) => ids.toSortedSet }.flatten.toSet
+
+  def review(t: Tactic, previous: Option[Tactic], members: Option[Set[AthleteId]],
+      unresolved: Vector[AthleteId] = Vector.empty): TacticReview =
+    import TacticProblem.*
+    import TacticNotice.*
+    val errors = Vector.newBuilder[TacticProblem]
+    val notes = Vector.newBuilder[TacticNotice]
+    val slots = t.formation.slots
+    val ids = slots.map(_.id)
+    if t.id.value.trim.isEmpty || t.version < 1 || t.version != previous.fold(1)(_.version + 1) then
+      errors += InvalidVersion
+    errors ++= formationProblems(t.formation)
+    if previous.exists(_.formation.slots.map(_.id) != ids) then errors += ChangedPositionOrder
+    if !t.instructions.inRange then errors += InvalidInstructions
+    if unresolved.nonEmpty then errors += UnresolvedPlayers(unresolved)
+    val indices = t.entries.indices.toVector.groupBy(i => t.entries(i).id)
+    t.entries.map(_.id).distinct.foreach { id =>
+      if indices(id).size > 1 then errors += DuplicateEntry(id, NonEmptyVector.fromVectorUnsafe(indices(id)))
+    }
+    t.entries.foreach { e =>
+      if e.name.isBlank || e.instruction.isBlank then errors += BlankText(e.id)
+      if e.rules.isEmpty && e.runLimits.isEmpty then errors += EmptyEntry(e.id)
+    }
+    targets(t.entries).foreach {
+      case (use, Target.FormationPositions(xs)) =>
+        xs.toSortedSet.filterNot(ids.contains).foreach(id => errors += UnknownPosition(use, id))
+      case (use, Target.Positions(kinds)) =>
+        kinds.toSortedSet.filterNot(k => slots.exists(_.position == k)).foreach(k => notes += NoMatchingPosition(use, k))
+      case (use, Target.Players(xs)) =>
+        xs.toSortedSet.filter(id => members.exists(!_.contains(id)) && !unresolved.contains(id))
+          .foreach(id => notes += PlayerOutsideSquad(use, id))
+      case _ => ()
+    }
+    val rr = rules(t.entries)
+    val ll = limits(t.entries)
+    val normalized = t.directives
+    if normalized.isLeft then
+      val first = scala.collection.mutable.Map.empty[(Target, Instruction, Option[ScoreState]), (RuleRef, Tendency)]
+      rr.foreach { (ref, r) =>
+        val (other, tendency) = first.getOrElseUpdate((r.target,r.instruction,r.score), (ref,r.tendency))
+        if tendency != r.tendency then errors += ConflictingRules(other, ref)
+      }
+    normalized.foreach { d =>
+      if d.rules.size > maxRules || d.runLimits.size > maxLimits then
+        errors += TooManyDirectives(d.rules.size, d.runLimits.size)
+    }
+    NonEmptyVector.fromVector(errors.result()) match
+      case Some(problems) => TacticReview.Rejected(problems)
+      case None =>
+        val d = normalized.toOption.get
+        val ruleOrigins = rr.groupMap(_._2)(_._1)
+        val limitOrigins = ll.groupMap { case (_, l) => (l.group, l.kind) }(_._1)
+        val sources = DirectiveSources(
+          d.rules.map(r => NonEmptyVector.fromVectorUnsafe(ruleOrigins(r))),
+          d.runLimits.map(l => NonEmptyVector.fromVectorUnsafe(limitOrigins((l.group,l.kind)))))
+        sources.rules.foreach(refs => refs.tail.foreach(ref => notes += DuplicateRule(ref, refs.head)))
+        sources.limits.zip(d.runLimits).foreach { (refs, l) =>
+          if refs.tail.nonEmpty then notes += CombinedLimits(refs, l)
+        }
+        TacticReview.Ready(t, notes.result(), d, sources)

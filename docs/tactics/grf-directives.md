@@ -1,6 +1,6 @@
 # 实际使用 GRF 条件指令
 
-2026-12-25 · 经理协议 15，快照 12，GRF Fork `efa7d9e`。用于有本队参与的 GRF 详细比赛。前端支持一组指定传跑球员的配合。快速结算、定位球和守门员不执行此处的个体指令。
+2026-12-25 · 经理协议 15，快照 12，GRF Fork `efa7d9e`。用于有本队参与的 GRF 详细比赛。前端可手动配置直塞打身后，也可在战术助教中生成和复核条目。快速结算、定位球和守门员不执行此处的个体指令。
 
 ## 直塞打身后
 
@@ -12,7 +12,7 @@
 
 ## 保存与应用
 
-从 `/api/gettactic` 读取本队选中的完整方案，保留阵型、16 项参数和已有条目。修改 `tactic.entries`，将版本加一，按[后端说明](../backend/scala-backend.md#战术数据)调用 `/api/savetactic`。本次沿用完整方案写入。省略 entries 和传空数组都表示新版本没有教练条目。下例是可放入 entries 数组的一个元素。
+从 `/api/gettactic` 读取方案，复制阵型、16 项参数和全部条目为 draft。修改 draft.entries，用当前方案 ID 和版本生成 Revise 提案。按[后端说明](../backend/scala-backend.md#战术数据)预览并调用 `/api/savetactic`，版本由服务端分配。清空条目要显式传空数组。下例是可放入 entries 数组的一个元素。
 
 ```json
 {
@@ -55,4 +55,4 @@
 
 在 backend/tools 运行 `python -m unittest test_grf_directives test_grf_decisions test_grf_tactics test_grf_manager`。恢复后比较相同物理步的状态、轨迹、事件和诊断。原生快照即使同种子无指令也可能有不同字节。Scala 单测为 GrfDirectiveTest，完整存档、确认、换人、清除和回滚见 [ManagerMatchSmoke](../../backend/src/test/scala/services/system/ManagerMatchSmoke.scala)。
 
-[原始协议设计](grf-directive-protocol.md) · [算法与参数初值](grf-directive-execution.md) · [验收设计](grf-directive-checks.md)。参数尚未用多场对照校准。预览 API、Codex 翻译、逐条收藏和赛后评价仍在设计中。
+[原始协议设计](grf-directive-protocol.md) · [算法与参数初值](grf-directive-execution.md) · [验收设计](grf-directive-checks.md)。参数尚未用多场对照校准。[预览与翻译接口](natural-language-to-match.md)已接入。逐条收藏和赛后评价仍在设计中。

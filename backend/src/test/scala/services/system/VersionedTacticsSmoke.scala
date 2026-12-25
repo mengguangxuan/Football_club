@@ -37,12 +37,12 @@ object VersionedTacticsSmoke extends IOApp.Simple:
         offenseMicroFocusStrength = .67, defenseMicroFocusStrength = .71,
         dribbleCenterMagnet = .61, dribbleOffensiveness = .82))
       third = second.copy(version = 3, instructions = second.instructions.copy(offenseDepth = .56))
-      ready <- ok(SaveTacticMessage(write(created, "first"), actor, home, first))
+      ready <- ok(SaveTacticMessage(write(created, "first"), actor, home, SmokeData.proposalFor(first)))
       reached <- ok(AdvanceWorldMessage(write(ready, "kickoff"), actor, kickoff))
       opened <- ok(StartMatchMessage(write(reached, "start"), world.value, fixture, a,
         b.copy(tacticId = TacticId("opening-away"))))
       playing <- ok(AdvanceMatchMessage(write(opened, "play"), world.value, fixture, Some(20000)))
-      saved <- ok(SaveTacticMessage(write(playing, "second"), actor, home, second))
+      saved <- ok(SaveTacticMessage(write(playing, "second"), actor, home, SmokeData.proposalFor(second)))
       unchanged <- current
       _ <- IO(assert(unchanged.currentPlan(home).exists(_.tactic == first) && unchanged.pending.isEmpty))
       draft <- ok(ChangeMatchPlanMessage(write(saved, "draft"), world.value, fixture, home, a.copy(tacticVersion = 2)))
@@ -75,7 +75,7 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       interval <- current
       done <- ok(AdvanceMatchMessage(write(half, "end"), world.value, fixture,
         confirmWindow = interval.windowId))
-      _ <- ok(SaveTacticMessage(write(done, "third"), actor, home, third))
+      _ <- ok(SaveTacticMessage(write(done, "third"), actor, home, SmokeData.proposalFor(third)))
       full <- current
       latest <- ok(ResolveRevisionMessage(world))
       report <- ok(GetMatchReportMessage(latest, fixture))

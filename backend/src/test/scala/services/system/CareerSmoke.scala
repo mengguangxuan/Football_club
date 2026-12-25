@@ -44,7 +44,7 @@ private[system] object CareerSmoke:
       initial <- send[CreateWorldMessage, WorldUpdate]("createworld", CreateWorldMessage(world, "create", setup))
       added <- send[AddSeasonMessage, WorldUpdate]("addseason", AddSeasonMessage(write(initial, "season"), world.value,
         CompetitionSeason(season, "League", start, start.plusSeconds(86400), Set(home, away), PointsRule(3, 1, 0))))
-      saved <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(added, "tactic"), world.value, home, tactic))
+      saved <- send[SaveTacticMessage, WorldUpdate]("savetactic", SaveTacticMessage(write(added, "tactic"), world.value, home, SmokeData.proposalFor(tactic)))
       scheduled <- send[ScheduleMatchMessage, WorldUpdate]("schedulematch",
         ScheduleMatchMessage(write(saved, "fixture"), world.value, fixture, season, home, away, kickoff))
       range = GetTeamFixturesMessage(world, home, kickoff, kickoff.plusSeconds(1))

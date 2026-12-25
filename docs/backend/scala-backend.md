@@ -139,7 +139,7 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 [tactics](../../backend/src/main/scala/services/tactics) 独立注册[战术路由](../../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala)，通过 [InitializeTacticsMessage](../../backend/src/main/scala/services/tactics/api/InitializeTacticsMessage.scala) 维护原有 `tactic_versions` 表。沿用同一 Scala 进程、数据库连接和时间轴事务。比赛和训练调用 [GetTacticMessage](../../backend/src/main/scala/services/tactics/api/GetTacticMessage.scala) 读取指定版本。战术服务的 `FormationPoint` 表示阵型基准点，比赛服务的 `PitchPoint` 表示场上坐标。两者仍以 x 和 y 传输。
 
-战术由 id、version、formation、instructions 和 entries 组成。entries 保留多条有 ID 的教练原话、规则和人数上限。写入时须发送想保留的全部条目，省略视为空数组。见[实际使用与诊断](../tactics/grf-directives.md)。阵型固定 11 个有序槽位。槽位示例为 `{"id":"RB","position":"FullBack","point":{"x":38,"y":86}}`，同一套战术后续版本保持槽 ID 和顺序。坐标范围 0–100。16 个 GRF 指令均为 0–1 的数值，包含两端。默认值如下。
+战术由 id、version、formation、instructions 和 entries 组成。entries 保留多条有 ID 的教练原话、规则和人数上限。保存和预览的 draft 必须显式包含 entries，传空数组表示清空条目。见[实际使用与诊断](../tactics/grf-directives.md)。阵型固定 11 个有序槽位。槽位示例为 `{"id":"RB","position":"FullBack","point":{"x":38,"y":86}}`，同一套战术后续版本保持槽 ID 和顺序。坐标范围 0–100。16 个 GRF 指令均为 0–1 的数值，包含两端。默认值如下。
 
 ```json
 {
@@ -154,7 +154,9 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 }
 ```
 
-通过 `POST /api/getteamtactics` 查询球队战术，或用 `POST /api/gettactic` 读取指定版本。复制要调整的战术，保留阵型槽位和其他指令，修改 `tactic.instructions`，版本加一，用新的操作 ID 调用 `POST /api/savetactic`。新建战术从版本 1 开始。每次保存的是完整版本。必须提供 `defenseWidth`、`offenseDepth`，其余省略项采用上表默认值，不继承上一版。拒绝未知字段、字符串、布尔值、空值和越界值。查询返回完整的 16 项。
+通过 `POST /api/getteamtactics` 查询球队战术，用 `POST /api/gettactic` 读取指定版本。完整草稿 draft 含 formation、全部 16 项 instructions 和 entries。新建用 `{Create: {id, draft}}`，修订用 `{Revise: {id, baseVersion, draft}}`。baseVersion 取当前方案版本。用 `POST /api/previewtactic` 检查 proposal，确认后用新操作 ID 和同一提案调用 `POST /api/savetactic`。服务端分配版本，首版为 1。旧的 tactic 入参已移除，原有存储和读取格式保留。
+
+[首期五个接口与请求示例](../tactics/tactics-api-design.md#首期的五个新增接口)均走已认证的 POST。查询编辑能力用 `/api/gettacticcapabilities`，单条翻译用 `/api/translatecoachtactic`，整套检查用 `/api/previewtactic`，假设局面用 `/api/previewboardsituation`，已保存版本的本场名单检查用 `/api/previewmatchplan`。翻译依赖共享 AI 服务，返回 `{at, translation}`。五项操作均不提交时间轴。
 
 `offense` 和 `defense` 分别控制进攻和防守。Width 调整横向宽度，Depth 调整前后跨度，OwnHalf 越大越偏本方球门。MidfieldFocus 越大中场越靠前，MidfieldFocusStrength 调整影响强度。SideFocusStrength 增加纵向重心对控球态势的权重，MicroFocusStrength 增加向局部比赛焦点靠拢的程度。两个盘带参数分别控制向中路靠拢和向球门推进的倾向。它们都是球队输入，实际位置还受角色、球权和比赛局面影响。
 
@@ -162,7 +164,7 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 旧双坐标、位置职责和指令枚举不能直接加载。请用独立库新开局，原库留给原版本读取。
 
-开局使用 [PrepareTacticsMessage](../../backend/src/main/scala/services/tactics/api/PrepareTacticsMessage.scala) 在生涯版本 0 为每队创建第 1 版默认战术。[SaveTacticMessage](../../backend/src/main/scala/services/tactics/api/SaveTacticMessage.scala) 校验生涯所有者及球队当前玩家任职，通过时间轴提交。保存战术传入 `write`、`teamId`、`tactic`。查询指定版本时在球队查询参数外提供 `tacticId` 和 `version`。详见[战术方案](../tactics/grf-tactics-implementation-plan.md)。
+开局使用 [PrepareTacticsMessage](../../backend/src/main/scala/services/tactics/api/PrepareTacticsMessage.scala) 在生涯版本 0 为每队创建第 1 版默认战术。[SaveTacticMessage](../../backend/src/main/scala/services/tactics/api/SaveTacticMessage.scala) 校验生涯所有者及球队当前玩家任职，通过时间轴提交。保存战术传入 `write`、`teamId`、`proposal`。查询指定版本时在球队查询参数外提供 `tacticId` 和 `version`。详见[战术方案](../tactics/grf-tactics-implementation-plan.md)。
 
 ## 导入真实英超开局
 

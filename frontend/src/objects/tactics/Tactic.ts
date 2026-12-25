@@ -8,5 +8,5 @@ export interface Tactic {
   version: number
   formation: Formation
   instructions: TeamInstructions
-  entries?: CoachTactic[]
+  entries: CoachTactic[]
 }

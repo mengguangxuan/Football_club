@@ -2,12 +2,11 @@
 
 2026-12-25 设计稿 · [设计取舍与验收](tactics-api-design.md) · [保存与预览契约](tactics-api.md) · [比赛契约](match-plan-api.md) · [当前运行说明](grf-directives.md)
 
-**读法**　按「教练要做什么」找到一行，向左看消息签名。编号只供评审引用。例：T04 对应 `PreviewTacticMessage` 和 `POST /api/previewtactic`。同一操作的 Scala 消息、HTTP 路由、TypeScript 调用器合计一次。所有新名字都待实施。
+**读法**　按「教练要做什么」找到一行，向左看消息签名。编号只供评审引用。例：T04 对应 `PreviewTacticMessage` 和 `POST /api/previewtactic`。同一操作的 Scala 消息、HTTP 路由、TypeScript 调用器合计一次。已完成的消息标为「现」，其余仍为候选。
 
 | 标记 | 含义 |
 | --- | --- |
-| 现 | 已有消息。T03 另有改版提议，仍算同一个操作 |
-| 首 | 优先完成的演示功能 |
+| 现 | 已实现的消息。T03 已改用 proposal，仍算同一个操作 |
 | 扩 | 有明确使用场景的后续功能 |
 | 研 | 需验证独立调用价值或补充数据。若只在父查询中使用，收回为响应字段或私有函数 |
 
@@ -32,8 +31,8 @@ T01–T70 归 `tactics`。除标「写」的行，均为只读，含 AI 提案�
 | --- | --- | --- | --- |
 | T01 | 现 | `GetTeamTactics() → Vector[Tactic]` | 打开方案列表。各 ID 只取 at 可见的最新版，不把列表末项当作本场方案 |
 | T02 | 现 | `GetTactic(tacticId, version) → Tactic` | 还原当时的完整方案。错队、超出读取时点或版本不存在均不可见 |
-| T03 | 现 | 写 `SaveTactic(tactic) → WorldUpdate` | 新建或修订。一次追加完整版本，事件返回 ID 和版本。首期拟切换为 proposal，见[变更说明](tactics-api.md#草稿与版本) |
-| T04 | 首 | `PreviewTactic(proposal) → TacticPreview` | 保存前同时看错误、提醒、有效规则和全部来源。校验失败可定位到具体条目，不分配正式版本 |
+| T03 | 现 | 写 `SaveTactic(proposal) → WorldUpdate` | 新建或修订。一次追加完整版本，事件返回 ID 和版本。提案格式，见[变更说明](tactics-api.md#草稿与版本) |
+| T04 | 现 | `PreviewTactic(proposal) → TacticPreview` | 保存前同时看错误、提醒、有效规则和全部来源。校验失败可定位到具体条目，不分配正式版本 |
 | T05 | 扩 | `GetTacticHistory(tacticId, page) → VersionPage` | 在版本轴上找某次修改。返回版本、提交 revision、教练和变动摘要，默认开局允许无教练 |
 | T06 | 扩 | `CompareTactics(leftV, rightV) → TacticDiff` | 比较两版阵型、球队参数、条目和执行规则。区分仅改名、仅顺序变化、实际倾向变化。跨方案不推定同名 ID 同源 |
 | T07 | 扩 | `GetEntryHistory(tacticId, entryId, page) → EntryHistory` | 追溯一条战术何时新增、修改、撤下或重新出现，略过只改其他条目的版本 |
@@ -76,7 +75,7 @@ T01–T70 归 `tactics`。除标「写」的行，均为只读，含 AI 提案�
 
 | 编号 | 阶段 | 消息与返回 | 教练要做什么，如何判定结果 |
 | --- | --- | --- | --- |
-| T30 | 首 | `GetTacticCapabilities() → TacticCapabilities` | 动态构建编辑器。返回球权分支、动作、可附条件、数值范围、可限额跑动和能力版本，支持手动与 AI 共用 |
+| T30 | 现 | `GetTacticCapabilities() → TacticCapabilities` | 动态构建编辑器。返回球权分支、动作、可附条件、数值范围、可限额跑动和能力版本，支持手动与 AI 共用 |
 | T31 | 扩 | `CheckCoachTactic(formation, entry) → EntryCheck` | 导入单条套路、还没建完整方案时检查引用和内在矛盾。如只选同一人持球和接应，指出无法同时成立 |
 | T32 | 扩 | `ComposeCoachTactics(draft, additions) → CompositionPreview` | 批量加入多条收藏，区分新增、被去重、冲突和限额收紧。入选条目可暂有 ID 碰撞，先报告再决定如何复制 |
 | T33 | 扩 | `PreviewEntryRemoval(draft, entryIds) → RemovalImpact` | 撤下几条战术，展示消失的偏好、其他来源仍保留的偏好以及恢复的较宽限额 |
@@ -95,7 +94,7 @@ T01–T70 归 `tactics`。除标「写」的行，均为只读，含 AI 提案�
 
 | 编号 | 阶段 | 消息与返回 | 教练要做什么，如何判定结果 |
 | --- | --- | --- | --- |
-| T42 | 首 | `PreviewBoardSituation(board, scene) → SituationPreview` | 指定 B 费持球，显示谁符合哪些偏好、谁被更具体指令覆盖、谁受零名额限制。切换持球人即可做对照 |
+| T42 | 现 | `PreviewBoardSituation(board, scene) → SituationPreview` | 指定 B 费持球，显示谁符合哪些偏好、谁被更具体指令覆盖、谁受零名额限制。切换持球人即可做对照 |
 | T43 | 扩 | `FindTriggerExample(board, ruleRef, fixedFacts) → TriggerExample` | 反向找一个满足条件的局面。给出可成立示例、矛盾条件或缺失依据；不保证该帧在比赛中出现 |
 | T44 | 扩 | `CompareSituations(board, before, after) → SituationDiff` | 从甲局面切到乙局面，逐人展示新增、停止符合或更换优先来源的偏好，并列出改变的条件 |
 | T45 | 研 | `FindTriggerBoundaries(board, scene, athleteId) → DistanceBands` | 拖动离球距离滑块时，预先找出会实际切换倾向的米数和端点归属。被更高优先级覆盖的界限不展示 |
@@ -111,7 +110,7 @@ T01–T70 归 `tactics`。除标「写」的行，均为只读，含 AI 提案�
 
 | 编号 | 阶段 | 消息与返回 | 教练要做什么，如何判定结果 |
 | --- | --- | --- | --- |
-| T51 | 首 | `TranslateCoachTactic(matchId?, formation, lineup?, selected?, instruction) → Translation` | 将一句话转成一条含多条规则的候选，或返回澄清、无法表达。禁止直接写入 |
+| T51 | 现 | `TranslateCoachTactic(matchId?, formation, lineup?, selected?, instruction) → TranslationResult` | 将一句话转成一条含多条规则的候选，或返回澄清、无法表达。禁止直接写入 |
 | T52 | 扩 | `ResolveCoachReferences(formation, lineup?, mentions) → ReferenceCandidates` | 消解「B 费」「右后卫」「他」等指代。保留球员与位置两种含义，重名时给出候选供选择 |
 | T53 | 扩 | `ExplainCoachTactic(formation, entry) → CoachExplanation` | 读回结构化战术的含义、换人继承和无法承诺的结果。按规则生成可追溯说明，离线也能用 |
 | T54 | 研 | `ProposeTacticRevision(board, entryId, request) → RevisionOptions` | 修改已有条目，如「只在落后时这样打」。列出前后差异、未变字段、删掉的要求，不能改其他条目 |
@@ -141,11 +140,11 @@ T01–T70 归 `tactics`。除标「写」的行，均为只读，含 AI 提案�
 
 `tactics` 另有两条已实现的内部消息。[InitializeTacticsMessage](../../backend/src/main/scala/services/tactics/api/InitializeTacticsMessage.scala) 建表，[PrepareTacticsMessage](../../backend/src/main/scala/services/tactics/api/PrepareTacticsMessage.scala) 在开局事务按球队产生默认方案。它们不注册前端路由。
 
-下表单列其他服务的**拟新增**能力，按各服务的公开消息调用，不能计入 tactics 消息数。M01、M02 带 at、matchId、teamId。M03 以球队与版本跨场查询，M04–M06 带 at 并用 use 指定比赛与球队。M07 带 at 和 teamId。L 行带 at 和 teamId。
+下表单列其他服务的能力，按各服务的公开消息调用，不能计入 tactics 消息数。M01、M02 带 at、matchId、teamId。M03 以球队与版本跨场查询，M04–M06 带 at 并用 use 指定比赛与球队。M07 带 at 和 teamId。L 行带 at 和 teamId。
 
 | 编号 | 阶段 | 所属服务与消息 | 结果和数据来源 |
 | --- | --- | --- | --- |
-| M01 | 首 | matches · `PreviewMatchPlan(selection) → MatchPlanPreview` | 用已保存版本和本场候选名单，按本场资格、冻结能力、红牌与空位逐条分配。见[本场预览](match-plan-api.md) |
+| M01 | 现 | matches · `PreviewMatchPlan(selection) → MatchPlanPreview` | 用已保存版本和本场候选名单，按本场资格、冻结能力、红牌与空位逐条分配。见[本场预览](match-plan-api.md) |
 | M02 | 扩 | matches · `GetMatchTacticUses() → MatchTacticUses` | 返回已确认条目、左闭右开生效时段及记录可用性。仅有比分时返回不可用 |
 | M03 | 扩 | matches · `FindMatchPlanUses(at, teamId, versions, range?) → PlanUses` | 按确切版本批量反查场次、待执行和实际生效区间。保留无条目方案，不依赖逐场 HTTP 请求 |
 | M04 | 研 | matches · `GetDirectiveDecisions(use, interval, page) → DecisionPage` | 定位特定规则受理、落选或调整评分的依据。需新增可持久化的决策证据和来源映射 |

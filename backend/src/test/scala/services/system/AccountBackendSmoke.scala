@@ -109,7 +109,7 @@ private[system] object AccountBackendSmoke:
         .add("at", ReadAt(CareerId(other.account.id), 100, at).asJson))
       tactics <- career("getteamtactics", Some(registered.token), query).map(body[Vector[Tactic]])
       _ <- IO(assert(tactics.size == 1 && tactics.head.version == 1))
-      change = SaveTacticMessage(WorldWrite(world, 0, "save"), other.account.id, united, tactics.head.copy(version = 2))
+      change = SaveTacticMessage(WorldWrite(world, 0, "save"), other.account.id, united, SmokeData.proposalFor(tactics.head.copy(version = 2)))
       forbidden <- career("savetactic", Some(other.token), change.asJson)
       saved <- career("savetactic", Some(registered.token), change.asJson).map(body[WorldUpdate])
       replay <- career("savetactic", Some(registered.token), change.asJson.mapObject(_.remove("actor"))).map(body[WorldUpdate])
