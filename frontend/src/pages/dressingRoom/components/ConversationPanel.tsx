@@ -33,7 +33,7 @@ export function ConversationPanel({
 
   return (
     <section className="panel min-w-0">
-      <PanelHeader title={name} description={canTalk ? '一对一谈话 · 本地模拟回复' : '历史谈话'} />
+      <PanelHeader title={name} description={canTalk ? '一对一谈话 · 可追问上次的话题' : '历史谈话'} />
       <div
         ref={log}
         role="log"
@@ -43,7 +43,8 @@ export function ConversationPanel({
         {!history.length && <Empty>还没有谈话。可以先聊聊训练、体能或出场安排。</Empty>}
         {history.map((entry, index) => {
           const coach = <Bubble author="教练" text={entry.coachReply} own />
-          const player = <Bubble author={name} text={entry.playerStatement} />
+          const source = entry.aiGenerated == null ? '' : entry.aiGenerated ? ' · Codex' : ' · 本地模拟'
+          const player = <Bubble author={name + source} text={entry.playerStatement} />
           return (
             <div className="space-y-2" key={index}>
               <time dateTime={entry.at} className="block text-center text-xs text-muted">

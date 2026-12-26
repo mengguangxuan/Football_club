@@ -11,7 +11,8 @@ final case class CoachConversation(
   at: java.time.Instant,
   playerStatement: String,
   coachReply: String,
-  initiatedBy: Option[ConversationSpeaker] = None
+  initiatedBy: Option[ConversationSpeaker] = None,
+  aiGenerated: Option[Boolean] = None
 )
 
 object CoachConversation:

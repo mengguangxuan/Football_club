@@ -9,4 +9,5 @@ export interface CoachConversation {
   playerStatement: string
   coachReply: string
   initiatedBy: ConversationSpeaker | null
+  aiGenerated: boolean | null
 }

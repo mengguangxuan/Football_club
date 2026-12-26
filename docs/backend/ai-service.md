@@ -61,3 +61,9 @@ val reply = GenerateTextMessage(request).plan()
 
 - 离线验证用 `sbt "Test / runMain services.ai.AIRegression"`，也已加入 FootballBackendSmoke。Python 适配层在 Linux 或 WSL 下运行 `python3 -m unittest discover -s tools -p test_codex_bridge.py`。
 - 实际调用用 `sbt "Test / runMain services.ai.CodexLiveSmoke"`。会用本机登录状态发送两条固定测试输入，消耗模型额度。日常回归不会执行此项。
+
+## 更衣室私聊
+
+[TalkToPlayerMessage](../../backend/src/main/scala/services/dressingroom/api/TalkToPlayerMessage.scala) 沿用 `POST /api/talktoplayer` 和原有写入回执。首次事务校验生涯版本、教练、球员归属与消息，已完成操作直接重放回执。事务外通过 General 模型生成文本，随后重新认证并按原操作 ID 和版本提交。过期结果不会写入新版本。
+
+[PlayerReply](../../backend/src/main/scala/services/dressingroom/utils/PlayerReply.scala) 提供姓名、位置、体能、可用性、最近一场可核实的出场记录以及同一任职和球员最近六轮对话，每条历史发言最多取 500 字。聊天仅保存谈话并记录事件。新回复的 `aiGenerated` 为 true 表示 Codex，为 false 表示本地规则。停用、超时、服务报错、空白或超过 300 字等无效回复会采用本地规则。旧记录和手动补录没有来源标记。离线执行完整生涯测试时设置 `FOOTBALL_AI_ENABLED=0`。

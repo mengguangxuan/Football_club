@@ -110,6 +110,7 @@ private[system] object CareerSmoke:
         assert(legacy.as[CoachConversation] == Right(conversation))
         val initiated = conversations.last
         assert(initiated.initiatedBy.contains(ConversationSpeaker.Coach))
-        assert(initiated.coachReply == question.message && initiated.playerStatement.contains("争取上场"))
+        assert(initiated.coachReply == question.message && initiated.playerStatement.nonEmpty)
+        assert(initiated.aiGenerated.isDefined && (initiated.aiGenerated.contains(true) || initiated.playerStatement.contains("争取上场")))
       }
     yield BeforeKickoff(reached, past, actions)

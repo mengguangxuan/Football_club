@@ -228,4 +228,4 @@ sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-202
 
 `POST /api/getmatchplayback` 接收 `worldId`、`matchId`、`afterRevision` 和 `throughRevision`，按左开右闭版本区间读取。每帧返回 `clock`、二维坐标 `ball`、可选高度 `ballHeight` 和 `players`。按返回顺序播放，窗口前后可能同毫秒，不能仅按毫秒去重。未采样的区间返回空数组。
 
-通过 `TalkToPlayerMessage` 可以主动向本队球员发消息。后端用本地规则生成回复，保存教练任职、球员、时间、双方原文和发起方。谈话可从生涯状态中的 `conversations` 读取。Codex 球员反应、电脑自动排阵、合同财务和自动生成赛程属于后续工作。
+通过 `TalkToPlayerMessage` 可以主动向本队球员发消息。[球员回复](ai-service.md#更衣室私聊)通过共享 Codex 服务生成。教练任职、球员、时间、双方原文、发起方和回复来源随版本保存，使用 `GetConversationsMessage` 查询。
