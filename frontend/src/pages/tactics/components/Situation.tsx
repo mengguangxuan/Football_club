@@ -8,6 +8,7 @@ import { FormationBoard } from './FormationBoard'
 import { SceneControls, DistanceControls } from './SceneControls'
 import { fromScene, initialConditions, toScene, type Conditions } from '../functions/scene'
 import { Rehearsal } from './Rehearsal'
+import { ballLane, type Placement } from '../functions/staging'
 import { actions, playerAdvice, situationSummary, targetName } from '../functions/review'
 import { useSituation } from '../hooks/useSituation'
 
@@ -50,7 +51,7 @@ function Findings({ result, roster, board }: { result: SituationPreview; roster:
 
 export type TacticView = 'edit' | 'scene' | 'rehearse' | 'manual'
 
-export function Situation({ view, setView, query, board, roster, valid }: {
+export function Situation({ view, setView, query, board: opening, roster, valid }: {
   view: TacticView
   setView: (view: TacticView) => void
   query: { worldId: string; revision: number; teamId: string }
@@ -60,6 +61,12 @@ export function Situation({ view, setView, query, board, roster, valid }: {
 }) {
   const [conditions, setConditions] = useState(initialConditions)
   const [distancePlayer, selectDistancePlayer] = useState('')
+  const [placement, setPlacement] = useState<Omit<Placement, 'scene'> & { key: string }>()
+  const key = JSON.stringify([opening.draft.formation, opening.assignments])
+  const placed = placement?.key === key ? placement : undefined
+  const board = placed ? { ...opening, draft: { ...opening.draft, formation: placed.formation } } : opening
+  const opponentBall = placed?.opponentBall && conditions.side === 'Theirs' && conditions.confirmed &&
+    (!conditions.lane || ballLane(placed.opponentBall) === conditions.lane) ? placed.opponentBall : null
   const { assignments, draft } = board
   const scene = toScene(conditions, assignments)
   const empty = !draft.entries.length
@@ -67,7 +74,12 @@ export function Situation({ view, setView, query, board, roster, valid }: {
   if (view === 'edit') return null
   if (view !== 'scene') return (
     <Rehearsal query={query} board={board} roster={roster} valid={valid} manual={view === 'manual'}
-      scene={scene} setView={setView} inspect={(s) => { setConditions(fromScene(s)); setView('scene') }} />
+      opening={opening.draft.formation} custom={!!placed} opponentBall={opponentBall}
+      scene={scene} setView={setView} place={({ scene, formation, opponentBall }, next) => {
+        setPlacement({ key, formation, opponentBall })
+        setConditions(fromScene(scene))
+        setView(next)
+      }} />
   )
   const { slots } = draft.formation
   const assigned = new Map(assignments.map((s) => [s.slotId, s.athleteId]))
@@ -101,13 +113,14 @@ export function Situation({ view, setView, query, board, roster, valid }: {
               if (own) controls.change({ holder: { Player: { id: player } } })
               else selectDistancePlayer(player)
             }} />
-          <p className="text-xs text-muted">⚽ 假设持球人　<span className="text-accent">↑ 增加　↓ 减少　＝ 正常</span></p>
+          <p className="text-xs text-muted">⚽ 假设持球人　<span className="text-accent">↑ 增加　↓ 减少　＝ 正常</span>
+            {placed && ' · 沿用演练站位'}</p>
           <DistanceControls {...controls} selected={distanceId} select={selectDistancePlayer} />
         </div>
       </section>
       <section className="panel min-w-0">
         <PanelHeader title="假设局面" action={<button type="button" className="text-sm text-accent"
-          onClick={() => { setConditions(initialConditions); selectDistancePlayer('') }}>重置条件</button>} />
+          onClick={() => { setConditions(initialConditions); setPlacement(undefined); selectDistancePlayer('') }}>重置条件</button>} />
         <SceneControls {...controls} />
         <div className="px-5 pb-4">
           <button type="button" className="primary w-full" disabled={!valid || !scene || empty}

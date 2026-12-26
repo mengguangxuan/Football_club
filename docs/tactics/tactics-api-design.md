@@ -192,7 +192,7 @@ final case class DistanceToBall(player: AthleteId, metres: Metres)
 | 接口 | 输入 | 成功值 |
 | --- | --- | --- |
 | [T43](../../backend/src/main/scala/services/tactics/api/FindTriggerExampleMessage.scala) `/api/findtriggerexample` | 基础读字段、board、focus | `{at, scene, matched}`，matched 列出有效偏好的规则引用。找不到示例时返回 null 局面与空列表 |
-| [T71](../../backend/src/main/scala/services/tactics/api/PreviewTacticRehearsalMessage.scala) `/api/previewtacticrehearsal` | 同上，加 scene | `{situation, ball, paths}`，situation 为同条件的 T42 完整结果，ball 为可选起球点 |
+| [T71](../../backend/src/main/scala/services/tactics/api/PreviewTacticRehearsalMessage.scala) `/api/previewtacticrehearsal` | 同上，加 scene，可选 opponentBall | `{situation, ball, paths, heldDrops}`，situation 为同条件的 T42 完整结果，ball 为可选起球点，heldDrops 解释哪些回撤未画出 |
 
 ```ts
 const query = { worldId, revision, teamId, board, focus: null }
@@ -205,6 +205,10 @@ if (example.scene) {
 1. **自动找局面。** T43 读取一次名单、首发能力和整套审查结果，至多比较 3 种比分状态 × 2 个阶段 × 3 个球区 ×（11 名本方持球候选 + 对方确认持球），共 216 个局面。球区优先取持球人所在侧，距离用该执行人适用的最小门槛作假设。指定规则必须生效，优先让它得到路线，再依次比较能画出的规则数、路线数和生效规则数。找不到仅表示候选中没有示例。
 2. **选动作。** T71 对传入局面重新执行 T42。只画有效的 Often，每人至多一个动作。先选重点规则，再按草稿顺序、阵型槽位顺序选择。每项同类跑动同时遵守其所属各组上限，演练起始假定没有进行中的任务。负向、正常、未知倾向和被覆盖的规则可在 situation 中查到。手动模式保留指定局面，即使重点指令未命中也不会修改条件。
 3. **播放。** [路线](../../backend/src/main/scala/services/tactics/objects/apiTypes/RehearsalPath.scala)含 player、原始 instruction、sources、start、via、end、startMs、endMs。坐标沿用 FormationPoint，纵深 x 朝对方球门递增，横向 y 从左到右。前端按毫秒在二次贝塞尔曲线上插值。传球只移球，盘带同时移动球与人。直塞可朝前插者前方空当示意，不指定接球人。路线与时间只为讲解，未模拟防线、越位、传球成败或实际离球米数。
+
+**演练摆位。** 拖动结束后用当前帧的站位构造临时 board，保留槽位 ID、职责、首发和指令。后续 T42 和 T71 都使用该试排。球区随持球点更新，涉及距离条件时按 105 × 68 米示意场地估算离球距离。本方持球点随人移动。对方确认控球时可传 `opponentBall: {x, y}` 固定其位置，两轴限 0–100 且须与指定球区一致。未传时按原逻辑估算。自动匹配到阵地进攻且全队在本方半场时，前端可先将外场球员推至前场再请求 T71。
+
+**回撤示意。** 转换进攻时，仅当生效规则显式指定 Transition 才展示回撤。中锋起点纵深须至少 64，终点不低于 60，且要比本方持球人靠前至少 5，纵向可回撤空间至少 4，单次最多回撤 12。数值使用 0–100 的示意坐标。条件不足时 `heldDrops` 按球员标注 Transition、TooDeep 或 NoSpace，不占用跑动名额。以上为演练选路约定，保留 T42 的原始判定及正式比赛指令。
 
 ### 曼联的一次完整调用
 

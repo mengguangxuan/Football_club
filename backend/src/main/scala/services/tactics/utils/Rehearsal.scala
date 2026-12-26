@@ -16,6 +16,7 @@ private[tactics] final class Rehearsal private (board: Board, rules: Vector[(Rul
   private val lineup = board.assignments.map(a => a.slotId -> a.athleteId).toMap
   private val placed = board.draft.formation.slots.flatMap(s => lineup.get(s.id).map(id => (s, id)))
   private val points = placed.map((s, id) => id -> s.point).toMap
+  private val strikers = placed.collect { case (s, id) if s.position == Position.Striker => id }.toSet
   private val order = placed.map(_._2).zipWithIndex.toMap
   private val byRef = rules.toMap
   private val rank = rules.map(_._1).zipWithIndex.toMap
@@ -58,9 +59,13 @@ private[tactics] final class Rehearsal private (board: Board, rules: Vector[(Rul
       val preview = ctx.evaluate(scene)
       val matched = preview.preferences.filter(_.tendency.isDefined).flatMap(_.effective).distinct.sortBy(rank)
       Option.when(matched.nonEmpty && focus.forall(matched.contains)) {
-        val routes = choose(preview)
+        val routes = choose(preview, heldDrops(scene, preview).keySet)
         val shown = routes.flatMap(_._1.effective).distinct
-        val score = (focus.forall(shown.contains), shown.size, routes.size, matched.size)
+        val settledDrop = scene.possession match
+          case PossessionCase.Ours(Some(AttackPhase.Settled), _) =>
+            matched.exists(ref => run(byRef(ref).instruction).contains(RunKind.DropDeep))
+          case _ => false
+        val score = (focus.forall(shown.contains), shown.size, routes.size, matched.size, settledDrop)
         (score, TriggerExample(ctx.at, Some(scene), matched))
       }
     }.maxByOption(_._1)
@@ -70,8 +75,30 @@ private[tactics] final class Rehearsal private (board: Board, rules: Vector[(Rul
     case Instruction.Support(SupportAction.Run(kind), _) => Some(kind)
     case _ => None
 
+  // Keep the centre-forward beyond the centre circle and ahead of the passer.
+  private def dropFloor(scene: Scene): Double = scene.possession match
+    case PossessionCase.Ours(_, OwnHolder.Player(id)) => (points(id).x + 5).max(60)
+    case _ => 60
+
+  private def heldDrops(scene: Scene, preview: SituationPreview): Map[AthleteId, DropDeepHold] =
+    val transition = scene.possession match
+      case PossessionCase.Ours(Some(AttackPhase.Transition), _) => true
+      case _ => false
+    preview.preferences.flatMap { pref =>
+      val id = pref.player
+      val drops = pref.effective.flatMap(ref => byRef(ref).instruction match
+        case Instruction.Support(SupportAction.Run(RunKind.DropDeep), when) => Some(when)
+        case _ => None)
+      if drops.isEmpty || !pref.tendency.contains(Tendency.Often) then None
+      else if transition && !drops.exists(_.phase.contains(AttackPhase.Transition)) then
+        Some(id -> DropDeepHold.Transition(id))
+      else if strikers(id) && points(id).x < 64 then Some(id -> DropDeepHold.TooDeep(id))
+      else if strikers(id) && points(id).x - dropFloor(scene) < 4 then Some(id -> DropDeepHold.NoSpace(id))
+      else None
+    }.toMap
+
   // Prefer the requested rule, then board order. Every matching group limit applies.
-  private def choose(preview: SituationPreview): Vector[(ActionPreference, Instruction)] =
+  private def choose(preview: SituationPreview, held: Set[AthleteId]): Vector[(ActionPreference, Instruction)] =
     val options = preview.preferences.filter(p => p.tendency.contains(Tendency.Often) && p.effective.nonEmpty)
       .sortBy(p => (!focus.exists(p.effective.contains), p.effective.map(rank).min, order(p.player)))
     options.foldLeft(Vector.empty[(ActionPreference, Instruction)]) { (chosen, pref) =>
@@ -83,7 +110,8 @@ private[tactics] final class Rehearsal private (board: Board, rules: Vector[(Rul
             chosen.count((other, i) => run(i).contains(kind) && c.members.contains(other.player)) >= c.limit.maximum.value
         }
       }
-      if full || chosen.exists(_._1.player == pref.player) then chosen
+      val skipDrop = held(pref.player) && run(instruction).contains(RunKind.DropDeep)
+      if skipDrop || full || chosen.exists(_._1.player == pref.player) then chosen
       else chosen :+ (pref, instruction)
     }
 
@@ -97,13 +125,14 @@ private[tactics] final class Rehearsal private (board: Board, rules: Vector[(Rul
       case Some(BallLane.Centre) => p.copy(y = 50)
       case None => p
 
-  def project(scene: Scene, situation: SituationPreview): TacticRehearsal =
-    val chosen = choose(situation)
+  def project(scene: Scene, situation: SituationPreview, opponentBall: Option[FormationPoint] = None): TacticRehearsal =
+    val held = heldDrops(scene, situation)
+    val chosen = choose(situation, held.keySet)
     val ball = scene.possession match
       case PossessionCase.Ours(_, OwnHolder.Player(id)) => Some(inLane(points(id), scene))
       case PossessionCase.Theirs(_, Some(true)) =>
         val p = chosen.headOption.map(pair => points(pair._1.player)).getOrElse(FormationPoint(36, 50))
-        Some(inLane(point(p.x + 10, p.y + (if p.y < 50 then 5 else -5)), scene))
+        Some(opponentBall.getOrElse(inLane(point(p.x + 10, p.y + (if p.y < 50 then 5 else -5)), scene)))
       case _ => None
 
     def move(pref: ActionPreference, i: Instruction, runners: Vector[RehearsalPath]): RehearsalPath =
@@ -121,8 +150,9 @@ private[tactics] final class Rehearsal private (board: Board, rules: Vector[(Rul
           val ahead = ball.fold(x + 22)(p => (p.x + 10).max(x + 18))
           path(point(ahead, wing), flank * 14)
         case Instruction.Support(SupportAction.Run(RunKind.DropDeep), _) =>
+          val depth = if strikers(pref.player) then (x - 12).max(dropFloor(scene)) else x - 12
           val towards = ball.fold(y)(p => y + (p.y - y) * .35)
-          path(point(x - 12, towards + flank * 8), -flank * 2, finish = 3400)
+          path(point(depth, towards), flank * 3, finish = 3400)
         case Instruction.Support(SupportAction.Run(RunKind.RunInBehind), _) =>
           path(point(x + 24, y + (50 - y) * .36), flank * 4)
         case Instruction.Defend(DefenceAction.Press, _) =>
@@ -139,4 +169,4 @@ private[tactics] final class Rehearsal private (board: Board, rules: Vector[(Rul
 
     val (passes, movements) = chosen.partition(_._2.isInstanceOf[Instruction.WithBall])
     val runs = movements.map((p, i) => move(p, i, Vector.empty))
-    TacticRehearsal(situation, ball, runs ++ passes.map((p, i) => move(p, i, runs)))
+    TacticRehearsal(situation, ball, runs ++ passes.map((p, i) => move(p, i, runs)), placed.flatMap((_, id) => held.get(id)))

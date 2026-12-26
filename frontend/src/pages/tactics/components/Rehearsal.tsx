@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { Board } from '@/objects/tactics/apiTypes/Board'
+import type { Formation } from '@/objects/tactics/Formation'
+import type { FormationPoint } from '@/objects/tactics/FormationPoint'
 import type { Scene } from '@/objects/tactics/apiTypes/Scene'
 import type { TacticRehearsal } from '@/objects/tactics/apiTypes/TacticRehearsal'
 import type { RuleRef } from '@/objects/tactics/apiTypes/TacticPreview'
@@ -10,6 +12,7 @@ import { QueryView, useQuery } from '@/system/api/useQuery'
 import { playerName } from '@/ui/career/players'
 import { actions, describe, targetName } from '../functions/review'
 import { actionOf, isPass, sceneLabels } from '../functions/rehearsal'
+import { advance, stageEdit, type Placement, type StageEdit } from '../functions/staging'
 import { usePlayback } from '../hooks/usePlayback'
 import { RehearsalPitch } from './RehearsalPitch'
 import type { TacticView } from './Situation'
@@ -22,7 +25,10 @@ interface Props {
   scene: Scene | null
   manual: boolean
   setView: (view: TacticView) => void
-  inspect: (scene: Scene) => void
+  opening: Formation
+  custom: boolean
+  opponentBall: FormationPoint | null
+  place: (next: Placement, view: 'scene' | 'manual') => void
 }
 
 export function Rehearsal(props: Props) {
@@ -36,19 +42,23 @@ export function Rehearsal(props: Props) {
   return <Selection {...props} />
 }
 
-function Selection({ board, roster, scene, query, manual, setView, inspect }: Props) {
+function Selection({ board, roster, scene, query, manual, setView, place, opening, custom, opponentBall }: Props) {
   const [choice, select] = useState('')
   const options = board.draft.entries.flatMap((entry) => entry.rules.map((rule, index) => ({
     key: JSON.stringify([entry.id, index]), ref: { entryId: entry.id, index }, text: describe(rule, roster),
   })))
   const focus = options.find((o) => o.key === choice)?.ref ?? null
   const request = { ...query, board, focus }
-  const key = JSON.stringify([request, manual, manual && scene])
+  const key = JSON.stringify([request, manual, manual && scene, manual && opponentBall, custom])
   const playback = useQuery(key, async () => {
     const example = manual ? scene : (await new FindTriggerExampleApi(request).send()).scene
     if (!example) return null
-    const result = await new PreviewTacticRehearsalApi({ ...request, scene: example }).send()
-    return { scene: example, result }
+    const settled = 'Ours' in example.possession && example.possession.Ours.phase === 'Settled'
+    const staged = !manual && !custom && settled && opening.slots.every((s) => s.point.x <= 50)
+      ? { ...board, draft: { ...board.draft, formation: advance(opening) } } : board
+    const result = await new PreviewTacticRehearsalApi({ ...request, board: staged, scene: example,
+      opponentBall: manual ? opponentBall : null }).send()
+    return { scene: example, result, board: staged }
   })
   return <div className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center gap-3">
@@ -68,31 +78,47 @@ function Selection({ board, roster, scene, query, manual, setView, inspect }: Pr
         </select>
       </label>
     </div>
-    <QueryView query={playback}>
+    {playback.state.status === 'loading' ? <div role="status" className="panel min-h-[75vh] p-4 text-sm text-muted">
+      正在计算路线…
+    </div> : <QueryView query={playback}>
       {(data) => data
-        ? <Playback key={key} board={board} roster={roster} inspect={inspect} focus={focus} {...data} />
+        ? <Playback key={key} roster={roster} place={place} opening={opening} focus={focus} {...data} />
         : <section className="panel space-y-3 p-5 text-sm">
             <p>{manual ? '请先修正局面中的离球距离。' :
               '当前阵容未找到能触发所选指令的示例。请检查执行人和持球人是否在场、位置与能力条件是否满足。'}</p>
             <button className="secondary" onClick={() => setView('scene')}>查看局面推演</button>
           </section>}
-    </QueryView>
+    </QueryView>}
   </div>
 }
 
-function Playback({ board, roster, scene, result, inspect, focus }: Pick<Props, 'board' | 'roster' | 'inspect'> & {
+function Playback({ board, roster, scene, result, place, opening, focus }: Pick<Props, 'board' | 'roster' | 'place' | 'opening'> & {
   scene: Scene; result: TacticRehearsal; focus: RuleRef | null
 }) {
   const { paths, situation } = result
   const [highlight, setHighlight] = useState<string | null>(null)
   const duration = Math.max(0, ...paths.map((p) => p.endMs)) + 500
   const { time, playing, toggle, seek, speed, setSpeed } = usePlayback(duration)
+  function edit(action: StageEdit) {
+    place(stageEdit(board, scene, result, time, opening, action), 'manual')
+  }
+  function switchPhase(phase: 'Transition' | 'Settled') {
+    if ('Ours' in scene.possession) place({ formation: board.draft.formation, opponentBall: null,
+      scene: { ...scene, possession: { Ours: { ...scene.possession.Ours, phase } } } }, 'manual')
+  }
+  const own = 'Ours' in scene.possession ? scene.possession.Ours : null
   const name = (id: string) => playerName(roster, id)
   const entry = (ref: RuleRef) => board.draft.entries.find((e) => e.id === ref.entryId)
   const highlighted = paths.find((p) => p.player === highlight)
   const missing = focus && !paths.some((p) => p.sources.some((s) => s.entryId === focus.entryId && s.index === focus.index))
   const seconds = (ms: number) => (ms / 1000).toFixed(1)
+  const holds = result.heldDrops.map((hold) => {
+    if ('Transition' in hold) return { id: hold.Transition.player, reason: '转换进攻时默认保持纵深。可切到阵地进攻演练回撤。' }
+    if ('TooDeep' in hold) return { id: hold.TooDeep.player, reason: '中锋起点太靠后，请拖到前场或选择前场站位。' }
+    return { id: hold.NoSpace.player, reason: '中锋与持球人的纵向距离不足，请把中锋向前拖。' }
+  })
   const omitted = situation.preferences.filter((p) => p.tendency === 'Often' &&
+    !(p.action === 'DropDeep' && holds.some((h) => h.id === p.player)) &&
     !paths.some((line) => line.player === p.player && actionOf(line.instruction) === p.action))
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,1fr)]">
@@ -108,7 +134,15 @@ function Playback({ board, roster, scene, result, inspect, focus }: Pick<Props, 
             {[0.5, 1, 1.5, 2].map((v) => <option key={v} value={v}>{v}×</option>)}
           </select>
         </div>}
-        <RehearsalPitch {...{ board, scene, roster, result, time, highlight }} />
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <button className="rounded-lg border border-line px-2 py-1.5 text-accent hover:border-accent"
+            disabled={playing} onClick={() => edit({ kind: 'advance' })}>前场站位</button>
+          <button className="rounded-lg border border-line px-2 py-1.5 text-white hover:border-muted"
+            disabled={playing} onClick={() => edit({ kind: 'reset' })}>还原站位</button>
+          <span>{playing ? '暂停后可以从当前帧摆位' : time > 0 ? '拖动后从当前站位重新演练，保留原持球人'
+            : own ? '拖动球员摆位，点选切换持球人' : result.ball ? '拖动球员或对方持球人摆位' : '拖动球员摆位'}</span>
+        </div>
+        <RehearsalPitch {...{ board, scene, roster, result, time, highlight, edit, playing }} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           <span className="text-accent">━━→ 跑位 / 盘带</span>
           <span className="text-sky-200">┄┄→ 传球</span>
@@ -119,12 +153,20 @@ function Playback({ board, roster, scene, result, inspect, focus }: Pick<Props, 
         <div className="space-y-3 p-4">
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-bold">起始局面</h2>
-            <button className="text-sm text-accent" onClick={() => inspect(scene)}>调整条件 →</button>
+            <button className="text-sm text-accent" onClick={() => place({ formation: board.draft.formation, scene,
+              opponentBall: 'Theirs' in scene.possession ? result.ball : null }, 'scene')}>调整条件 →</button>
           </div>
           <div className="flex flex-wrap gap-1.5 text-sm">
             {sceneLabels(scene, name).map((label, i) => <span key={i}
               className={'rounded-md px-2 py-1 ' + (i === 0 ? 'bg-accent-soft text-accent' : 'bg-line')}>{label}</span>)}
           </div>
+          {own && <div className="flex gap-1 rounded-xl bg-inset p-1">
+            {(['Transition', 'Settled'] as const).map((phase) =>
+              <button key={phase} aria-pressed={phase === own.phase} onClick={() => switchPhase(phase)}
+                className="flex-1 rounded-lg py-1.5 text-sm text-muted hover:text-white aria-pressed:bg-line aria-pressed:text-white">
+                {phase === 'Transition' ? '转换进攻' : '阵地进攻'}
+              </button>)}
+          </div>}
           {!!scene.distances.length && <details className="text-xs text-muted">
             <summary className="cursor-pointer">假设离球距离 · {scene.distances.length} 人</summary>
             <p className="mt-1">{scene.distances.map((d) => name(d.player) + ' ' + d.metres + ' 米').join('、')}</p>
@@ -139,6 +181,9 @@ function Playback({ board, roster, scene, result, inspect, focus }: Pick<Props, 
             这个局面没有可播放的动作。只演示已生效的「多尝试」指令，请检查持球人、阶段和人数上限。
           </p>}
           {missing && <p className="text-sm text-amber-200">所选规则在此局面下未产生路线，可调整条件查看原因。</p>}
+          {holds.map(({ id, reason }) => <p key={id} className="text-sm leading-6 text-amber-200">
+            {name(id)} 暂不回撤。{reason}
+          </p>)}
           {[...paths].sort((a, b) => a.startMs - b.startMs).map((p) => {
             const active = time >= p.startMs && time < p.endMs
             const tone = isPass(p) ? 'text-sky-200' : 'text-accent'

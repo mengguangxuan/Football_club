@@ -93,11 +93,32 @@ object SituationTest:
     val wide = support(8, SupportAction.StayWide)
     val pair = first.copy(rules = Vector(send, sprint, drop, wide))
     val (trigger, animation) = prepare(pair)
-    assert(trigger.matched.size == 4 && trigger.scene.get.possession == scene.possession)
+    assert(trigger.matched.size == 4 && trigger.scene.get.possession ==
+      PossessionCase.Ours(Some(AttackPhase.Settled), OwnHolder.Player(passer)))
     val paths = animation.paths.map(p => p.player -> p).toMap
     assert(paths.size == 4 && animation.ball.contains(paths(passer).start))
     assert(paths(runner).end.x > paths(runner).start.x && paths(homeRoster(10).id).end.x < paths(homeRoster(10).id).start.x)
     assert(paths(passer).end.y == paths(runner).end.y && paths(passer).startMs > paths(runner).startMs)
+    val striker = homeRoster(10).id
+    def positioned(x: Double, ballX: Double, phase: AttackPhase, rule: Rule = drop) =
+      val formation = draft.formation.copy(slots = slots.updated(10,slots(10).copy(point = FormationPoint(x,50)))
+        .updated(5,slots(5).copy(point = FormationPoint(ballX,45))))
+      val trial = board.copy(draft = draft.copy(formation = formation, entries = Vector(entry("link", Vector(rule)))))
+      val state = scene.copy(possession = PossessionCase.Ours(Some(phase),OwnHolder.Player(passer)))
+      val ok = TacticRules.review(candidate.copy(formation = formation, entries = trial.draft.entries),
+        None, None).asInstanceOf[TacticReview.Ready]
+      Rehearsal.prepare(trial,None).toOption.get.project(state, BoardRules.preview(at,trial,state,homeRoster,ok))
+    val transition = positioned(80,45,AttackPhase.Transition)
+    assert(transition.paths.isEmpty && transition.heldDrops == Vector(DropDeepHold.Transition(striker)))
+    assert(transition.situation.preferences.head.tendency.contains(Tendency.Often))
+    assert(positioned(49,29,AttackPhase.Settled).heldDrops == Vector(DropDeepHold.TooDeep(striker)))
+    assert(positioned(78,75,AttackPhase.Settled).heldDrops == Vector(DropDeepHold.NoSpace(striker)))
+    val link = positioned(76,65,AttackPhase.Settled).paths.head
+    assert(link.start.x == 76 && link.end.x == 70 && link.end.y < link.start.y)
+    val explicit = drop.copy(instruction = Instruction.Support(SupportAction.Run(RunKind.DropDeep),
+      SupportWhen(phase = Some(AttackPhase.Transition))))
+    assert(positioned(80,40,AttackPhase.Transition,explicit).paths.head.end.x == 68)
+    assert(positioned(49,29,AttackPhase.Transition,explicit).paths.isEmpty)
     val overlap = support(8, SupportAction.Run(RunKind.Overlap))
     val competing = pair.copy(rules = Vector(overlap, wide))
     assert(prepare(competing)._2.paths.map(_.instruction) == Vector(overlap.instruction))

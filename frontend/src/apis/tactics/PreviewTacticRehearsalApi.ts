@@ -1,3 +1,4 @@
+import type { FormationPoint } from '@/objects/tactics/FormationPoint'
 import { ApiMessage } from '@/system/api/ApiMessage'
 import type { TacticRehearsal } from '@/objects/tactics/apiTypes/TacticRehearsal'
 import type { Board } from '@/objects/tactics/apiTypes/Board'
@@ -10,6 +11,7 @@ interface Request {
   teamId: string
   board: Board
   scene: Scene
+  opponentBall?: FormationPoint | null
   focus: RuleRef | null
 }
 

@@ -6,6 +6,8 @@ import type { Scene } from '@/objects/tactics/apiTypes/Scene'
 import type { TacticRehearsal } from '@/objects/tactics/apiTypes/TacticRehearsal'
 import { playerName, positionLabels } from '@/ui/career/players'
 import { actionOf, holderOf, isPass, pointAt } from '../functions/rehearsal'
+import { frameFormation, type StageEdit } from '../functions/staging'
+import { useStageDrag } from '../hooks/useStageDrag'
 
 const roles: Record<Position, string> = {
   Goalkeeper: 'GK', CentreBack: 'CB', FullBack: 'FB', DefensiveMidfield: 'DM', CentralMidfield: 'CM',
@@ -47,28 +49,31 @@ function Field() {
   </>
 }
 
-export function RehearsalPitch({ board, scene, roster, result, time, highlight }: {
+export function RehearsalPitch({ board, scene, roster, result, time, highlight, playing, edit }: {
   board: Board; scene: Scene; roster: Athlete[]; result: TacticRehearsal; time: number; highlight: string | null
+  playing: boolean; edit: (action: StageEdit) => void
 }) {
+  const { live, bind } = useStageDrag(edit, !playing, 'Ours' in scene.possession)
   const holder = holderOf(scene)
   const slotPlayers = new Map(board.assignments.map((a) => [a.slotId, a.athleteId]))
   const onBall = result.paths.find((r) => 'WithBall' in r.instruction)
-  const ball = onBall ? pointAt(onBall, time) : result.ball
-  const players = board.draft.formation.slots.flatMap((slot) => {
+  const players = frameFormation(board, scene, result, time).slots.flatMap((slot) => {
     const id = slotPlayers.get(slot.id)
     if (!id) return []
     const path = result.paths.find((p) => p.player === id)
-    const pos = path && !isPass(path) ? pointAt(path, time) : id === holder && result.ball ? result.ball : slot.point
+    const pos = live?.slotId === slot.id ? live.point : slot.point
     const labelAbove = pos.x < 1 || (path && actionOf(path.instruction) === 'DropDeep' && pos.x < 97)
-    return [{ id, pos, role: slot.position, active: !!path || id === holder, labelAbove }]
+    return [{ id, slotId: slot.id, pos, role: slot.position, involved: !!path || id === holder, labelAbove }]
   })
-  const released = onBall && isPass(onBall) && time > onBall.startMs
+  const released = !live && onBall && isPass(onBall) && time > onBall.startMs
+  const ball = live ? (holder ? players.find((p) => p.id === holder)?.pos : !live.slotId ? live.point : result.ball)
+    : onBall ? pointAt(onBall, time) : result.ball
   const [bx, by] = ball ? xy(ball) : [0, 0]
   return (
     <svg viewBox="0 0 720 630" className="block max-h-[63vh] w-full rounded-xl border border-white/10 bg-[#103c34]"
-      role="img" aria-label="战术演练场，向上进攻，绿色为跑位，蓝色为传球">
+      role="group" aria-label="战术演练场，向上进攻，暂停后可拖动球员或使用方向键摆位">
       <Field />
-      {result.paths.map((p) => {
+      {!live && result.paths.map((p) => {
         const color = isPass(p) ? sky : lime
         const path = 'M' + xy(p.start) + ' Q' + xy(p.via) + ' ' + xy(p.end)
         return <g key={p.player} opacity={highlight && highlight !== p.player ? .22 : 1}>
@@ -78,25 +83,30 @@ export function RehearsalPitch({ board, scene, roster, result, time, highlight }
           {time > p.startMs && <circle cx={xy(p.start)[0]} cy={xy(p.start)[1]} r="7" stroke={color} strokeWidth="2" fill={ink} />}
         </g>
       })}
-      {players.sort((a, b) => Number(a.active) - Number(b.active)).map(({ id, role, pos, active, labelAbove }) => {
+      {/* Keep the grabbed node in DOM order throughout a drag to preserve pointer capture. */}
+      {players.sort((a, b) => Number(a.involved) - Number(b.involved)).map(({ id, slotId, role, pos, involved, labelAbove }) => {
+        const active = involved || live?.slotId === slotId
         const [x, y] = xy(pos)
         const name = playerName(roster, id)
         const label = name.length > 15 ? name.slice(0, 14) + '…' : name
         const color = id === holder ? sky : active ? lime : '#e9f1f0'
         const width = Math.min(154, Math.max(66, label.length * 9 + 14))
         return <g key={id} transform={'translate(' + x + ',' + y + ')'} textAnchor="middle"
-          opacity={highlight && highlight !== id ? .45 : active ? 1 : .78}>
+          {...bind({ slotId, player: id }, pos)} aria-label={name + ' · ' + positionLabels[role] + (id === holder ? ' · 持球' : '')}
+          opacity={!live && highlight && highlight !== id ? .45 : active ? 1 : .78}>
           <title>{name} · {positionLabels[role]}</title>
+          <circle r="25" fill="transparent" />
           {active && <circle r="25" stroke={color} strokeWidth={highlight === id ? 4 : 2} fill={color} fillOpacity=".16" />}
           <circle r={active ? 20 : 16} fill={color} stroke={ink} strokeWidth="2" />
           <text y="5" fill={ink} fontSize={active ? 16 : 14} fontWeight="800">{roles[role]}</text>
-          {active && <g transform={'translate(' + (Math.max(width / 2 + 4, Math.min(716 - width / 2, x)) - x) + (labelAbove ? ' -38)' : ' 38)')}>
+          {active && <g pointerEvents="none" transform={'translate(' + (Math.max(width / 2 + 4, Math.min(716 - width / 2, x)) - x) + (labelAbove ? ' -38)' : ' 38)')}>
             <rect x={-width / 2} y="-12" width={width} height="24" rx="6" fill={ink} />
             <text y="5" fill={color} fontWeight="700" fontSize="15">{label}</text>
           </g>}
         </g>
       })}
-      {ball && <g transform={'translate(' + (bx + (holder && !released ? 18 : 0)) + ',' + (by - (holder && !released ? 17 : 0)) + ')'}>
+      {ball && <g {...(holder ? { pointerEvents: 'none' } : { ...bind(null,ball), 'aria-label': '对方持球人' })}
+        transform={'translate(' + (bx + (holder && !released ? 18 : 0)) + ',' + (by - (holder && !released ? 17 : 0)) + ')'}>
         {'Theirs' in scene.possession && <circle r="19" fill="#eb7969" stroke={ink} strokeWidth="2" />}
         <circle r="10" fill="white" stroke={ink} strokeWidth="2" />
         <path d="M0 -5L5 -1L3 5H-3L-5 -1Z" fill={ink} />
