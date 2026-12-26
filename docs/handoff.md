@@ -1,10 +1,30 @@
 # 足球俱乐部执教游戏交接
 
-更新于 2026-12-26。项目在 `D:/2026autumn/software_making/football`。先读 [AGENTS.md](../AGENTS.md)。下方“项目概况”起保留早期前端重构和业务入口清单，当前工作以本节为准。
+更新于 2026-12-26。项目在 `D:/2026autumn/software_making/football`。先读 [AGENTS.md](../AGENTS.md)。本次交接以主仓库 `a37b850`、GRF 子模块 `fe3fba9` 为功能基线。接手先看下面的录制清单，后文保留历史排查记录。
 
-[文档目录](README.md) · [课程版战术方案与验收](tactics/tactics-v1.md)
+[三分钟分镜](overview/demo-3min.md) · [前端操作](frontend/frontend.md) · [文档目录](README.md) · [课程版战术方案与验收](tactics/tactics-v1.md)
+
+## 下一步　彩排三分钟课程 Demo
+
+**先在曼联存档里选好演练起点，录下 B 费传球与库尼亚前插，再接训练、比赛和复盘。** 用户已决定通过调整初始站位避开姆伯莫过早出球的问题。GRF 传带决策和战术类型重构都放到 Demo 后。课程视频先介绍游戏功能，接着展示玩家操作。实现原理留给[报告](tactics/natural-language-to-match.md)。
+
+1. **先定战术镜头。** [分镜](overview/demo-3min.md)主体仍讲右路套上。若采用下面的转换进攻镜头，先把战术板、训练和复盘的主角与旁白统一。演示在「战术助教」输入自然语言、逐项检查、采纳并保存。已有方案可以直接演练，避免重复添加同一条指令。
+2. **在前端复测下面的站位。** 同一起点各跑一次「当前战术」和「无个人指令」，暂停在相同时刻，录下接球、跑动和纵向位移对照。离开页面前截图记录双方位置和首发，另留一份可用录像。演练试排不会写入存档。
+3. **接着验证训练到复盘。** 用独立演示档安排参与球员，推进到训练完成，核对体能和首发。在比赛中心预览并应用战术，开启「手动推进时记录回放」，录下实际发生的进攻与一次生效的换人。赛后从同场传球网络和位置热图找证据。训练只讲可核实的参与和体能变化，正式比赛无需重现演练。
+4. **完整计时一次。** 保留开场功能介绍、自然语言布置和实际反馈，剪掉等待。预算申请用演示档，避免消耗玩家本年度的申请机会。优先修复妨碍录制的具体问题。
+
+### 曼联转换进攻的候选起点
+
+本机曼联战术第 4 版有两组指令。第一组是「进攻转换时，B 费多尝试直塞」。第二组是「当 B 费持球时，库尼亚积极前插打身后，中锋回撤接应，右边锋拉开宽度」。换边后先检查「拉开宽度」绑定的槽位。此版绑定 `s9`，该槽位已移到左侧。若要展示右边锋拉宽，先在草稿中核对实际执行人，再重新试跑。
+
+- 在一线队核对人选。离线试跑按 `s0` 到 `s10` 依次使用拉门斯、利桑德罗·马丁内斯、马奎尔、约罗、海文、B 费、阿马德、芒特、姆伯莫、库尼亚、舍什科。首发和战术版本分别管理。
+- 在「战术设置 → 战术演练」选平局、转换进攻，点「还原站位」。从静止起点只移动两人，让 8 号 B 费在中圈偏左的本方半场持球，10 号库尼亚在刚过中线的左肋。以己方底线向前、左边线向右各计 0–100，坐标分别为 `(41, 41)`、`(54, 28)`。其余球员和陪练保持原位。可用方向键微调，按住 Shift 每次移动 5 格。
+- **离线参考，前端待复测。** 用开局能力、上述第 4 版战术和种子 42 在独立 GRF 环境各跑两次。当前战术下 B 费约 0.37 秒出球，库尼亚约 1.5 秒控球。第 6 秒库尼亚相对起点前移 26.5 米，关掉个人指令后为 0.3 米。这个数值是球员的纵向位移。起点稍变就可能换一条球路，录制以页面实测为准。
+- **键盘备用起点。** 若鼠标难以对齐，从第 4 版还原站位。按住 Shift，用方向键将 B 费向上两次、向左一次，库尼亚向上三次、向右三次，分别到 `(39, 45)`、`(54.5, 27)`。确认 B 费持球。离线试跑第 3 秒，库尼亚在当前战术下前移 4.5 米，无个人指令时回退 4.2 米。
 
 ## 战术演练已接入 GRF
+
+战术板、演练与比赛回放已缩小球员圆点，保留较大的拖动范围。[一线队号码](frontend/frontend.md#一线队号码)跟随球员，曼联 B 费 8 号、库尼亚 10 号、芒特 7 号、姆伯莫 19 号。名单中的星号表示游戏分配的号码。
 
 「战术设置 → 战术演练」支持当前版本和未保存草稿。T43 为教练指令找一个起点，也可从「局面推演」带入条件。点「运行演练」后，T71 通过比赛服务在独立的 GRF 实例中推演最多 8 秒的运动战。球员自主跑动，传球可能被拦截。前端播放 22 人和球的采样帧，可暂停、拖动双方球员并重新指定持球人。演练不调用模型，不保存试排，不推进赛程。
 
@@ -12,7 +32,7 @@
 
 ## 共享 AI 服务已就绪
 
-[调用示例、配置与事务边界](backend/ai-service.md)。后端 ai 模块提供 GenerateTextMessage 和 GenerateStructuredMessage，未注册通用 HTTP 路由。战术助教将玩家原话翻译成战术类型，翻译和复核默认使用 `gpt-6.3-astra`，可用 `FOOTBALL_AI_TACTICS_MODEL` 覆盖。董事会追加预算、卖方谈判等通用任务默认使用 `gpt-6-luna`，可用 `FOOTBALL_AI_MODEL` 覆盖。模型设置在服务首次调用时读取。以上请求通过 DeferredRoute 在两次短事务之间推理。
+[调用示例、配置与事务边界](backend/ai-service.md)。后端 ai 模块提供 GenerateTextMessage 和 GenerateStructuredMessage，未注册通用 HTTP 路由。战术助教将玩家原话翻译成战术类型，翻译和复核默认使用 `gpt-6.3-astra`，可用 `FOOTBALL_AI_TACTICS_MODEL` 覆盖。董事会追加预算、卖方谈判等通用任务默认使用 `gpt-6-luna`，可用 `FOOTBALL_AI_MODEL` 覆盖。模型设置在服务首次调用时读取。以上请求通过 DeferredRoute 在两次短事务之间推理。用户指定 Astra 用于游戏内战术翻译和复核，项目开发由当前助手直接完成。
 
 ### 战术助教分项采纳
 
@@ -20,32 +40,24 @@ T51 从 Scala 类型生成[九种动作的能力说明](tactics/coach-tactics.md
 
 T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应为 `{at, items}`，每项含原话和对应结果，详见[翻译契约与自动复核](tactics/coach-tactics.md#codex-的职责)。错误和疑似误拒最多集中复核一次。教练可以只勾选部分提案，未采纳的原话留在输入框。对照[曼联多项指令示例](tactics/natural-language-to-match.md#为什么一条翻译请求能表达多条指令)演示。局面推演、检查草稿与采纳都不写入生涯，存档与引擎协议保持不变。
 
-## 当前优先级　投票制 Demo
+## 功能现状与后续候选
 
-2026-12-24 用户确认，距 Demo 约 3 天，距代码截止近 20 天。成绩由投票决定，优先让观众看到尽可能多能实际操作、结果可见的玩法。三天内集中做前端和展示所需的后端接入，暂缓扩大战术类型系统。**转会中心首版已接入，下一步可做球员档案和战术板。** 下方独立战术服务是现有实现基线。
-
-先看[原始功能计划](overview/football-club-feature-plan.md)和[前端现状与运行方式](frontend/frontend.md)。长期规划覆盖指挥比赛、训练备战、更衣室、阵容引援和跨赛季。原计划用争冠末段两轮接下赛季首轮验收。此次建议用「拯救曼联」串起一场比赛前后的决策。保级情境需提前核对演示档的积分、赛程和董事会目标。
+参见[原始功能计划](overview/football-club-feature-plan.md)和[前端现状与运行方式](frontend/frontend.md)。转会中心、战术板、自然语言助教与 GRF 演练均已接入。下面按功能分组列出可用能力和后续候选，录制顺序见文首。
 
 ### 页面与功能清单
-
-建议主导航设教练办公室、球队管理、转会中心、比赛中心和联赛中心五项。长期生涯单列供后续规划。中间列是已核实的基础，右列是候选工作，需要接入、开发或核对数据覆盖。展示重点为**转会、AI 对话、AI 战术和比赛直播**。
 
 | 导航分组 | 已有能力 | 待补展示 |
 | --- | --- | --- |
 | 教练办公室 | 注册、选队、存档、目标、近期战绩、赛程和积分 | 工作台、新闻与收件箱、保级分差、下一步可操作的任务 |
-| 球队管理 · 一线队 | 首发、替补、位置、体能、22 项能力 | 球员档案、能力雷达图、同位置对比、阵容深度、推荐首发 |
-| 球队管理 · 战术板 | 拖动摆阵、位置职责、4-3-3 和 4-2-3-1 预设、Codex 自然语言提案与确认、局面推演、保存与本场预览。后端和 GRF 支持 16 项参数、9 种行为 | 逐条收藏、评价与复用 |
+| 球队管理 · 一线队 | 球衣号、首发、替补、位置、体能、22 项能力 | 球员档案、能力雷达图、同位置对比、阵容深度、推荐首发 |
+| 球队管理 · 战术板 | 拖动摆阵、位置职责、4-3-3 和 4-2-3-1 预设、Codex 分项提案与确认、局面推演、GRF 演练对照、保存与本场预览。后端和 GRF 支持 16 项参数、9 种行为 | 逐条收藏、评价与复用 |
 | 球队管理 · 训练与更衣室 | 安排训练、选择参与人、恢复、谈话记录、关系与球员动态 | 训练前后对照、战术合练展示、球员主动诉求、AI 对话。训练对配合执行的影响尚待验证 |
 | 转会中心 | 五大联赛市场搜索、按联赛、球队与位置筛选、能力和参考身价排序、董事会追加预算、卖方询价和还价、收支流水、关注名单、对比、签入及转出 | 球探推荐、动态估值、合同谈判待做 |
 | 比赛中心 | 双方报名、GRF 二维直播与回放、分段推进、临场换人与改阵、赛后球队和球员统计、热力图 | 突出临场决策、关键事件跳转、进球回看与集锦、球员评分、全场最佳、赛后新闻 |
 | 联赛中心 | 已有赛程、赛果与积分查询 | 完整积分榜、各队赛果、射手榜和助攻榜。先核对简赛与详赛的个人数据，缺失项标注覆盖范围 |
 | 长期生涯 | 已有赛季与历史版本基础，后端有跨赛季测试 | 赛季回顾和历史记录入口。合同、续约、青训、成长和复杂赛季交接留到 Demo 后 |
 
-### 三天排期与接手顺序
-
-1. **第一天，丰富可展示内容。** 统一导航和教练办公室，优先打通转会市场 → 球员对比 → 询价与报价 → 确认签入 → 一线队排首发。再做球员档案、关注与转出、联赛中心及排行。
-2. **第二天，展示执教决策。** 拖动战术板、切换预设、调整职责和球队参数，展示 Codex 翻译与更衣室对话。优化比赛直播和临场调整。模型不可用时可调整阵型、使用已保存的条目做推演。
-3. **第三天，收尾和彩排。** 用真实比赛事件和回放做集锦、评分、全场最佳与新闻，展示训练结果。预留时间联调、修复和完整彩排。准备同一构建生成的固定比赛回放，现场模拟耗时或没有精彩回合时可切换展示。
+### 财务与转会
 
 **财务系统已接入。** 见[数据来源和预算规则](overview/club-finances.md)。20 队已导入营收、员工成本、税前损益与夏窗收支。转会中心可看拨款、筛选预算内球员、预览成交余额、查流水。曼联开局可用 €76,557,800。无参考身价球员按基准价 €1m 计算。卖方 80% 可再投资，后端校验买方预算。旧转会不追溯。每队每预算年度可申请一次追加资金，回信和协商结果随版本保存。
 
@@ -57,20 +69,22 @@ T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应�
 
 重建时将上述 Kaggle 原始压缩包存为 `backend/data/import/transfermarkt-2026-11.zip`，同目录准备 `individual-opening.json`，在项目根目录执行 `python3 backend/tools/build_market_values.py`。生成的 [映射表](../frontend/src/pages/transfers/marketValues.json) 随前端提交。更新赛季时重核球队、别名和映射，避免将不同球员合并。
 
-独立英超测试库中用曼联签入阿森纳的 B. Saka，核对原队移除、刷新后可排首发、再转回原队。接入身价后复测 D. Rice 签入和转出，核对身价与估值日期，前端 27 项测试与生产构建通过。下一步可沿用[能力名称](../frontend/src/ui/career/abilityLabels.ts)与转会对比完善一线队球员档案。
+独立英超测试库中用曼联签入阿森纳的 B. Saka，核对原队移除、刷新后可排首发、再转回原队。接入身价后复测 D. Rice 签入和转出，核对身价与估值日期，前端 27 项测试与生产构建通过。后续可沿用[能力名称](../frontend/src/ui/career/abilityLabels.ts)与转会对比完善一线队球员档案。
+
+### 战术版本与比赛应用
 
 战术页参考[实际使用 GRF 条件指令](tactics/grf-directives.md)。完整保存时保留已有 entries 和 16 项参数。个人指令跟球员，位置指令由接替者继承。保存方案后还要应用到比赛，临场需等窗口确认。讲解用的回放画线、摆棋与正式改阵分开。
 
-### 建议演示顺序
+## Demo 后待办　姆伯莫前方有空当却过早出球
 
-1. 接手曼联，看董事会目标、积分差距和关键对手。从阵容深度找出需要补强的位置。
-2. 搜索并对比候选人，签下一名新援。在更衣室与他谈话，安排训练，再把他放进首发。
-3. 拖动阵型，用自然语言布置战术，展示翻译结果并确认。进入比赛观察跑位，在死球或中场窗口换人、改阵。
-4. 回看关键进攻，展示球员评分、热力图和新闻。回到办公室查看排名变化及下一轮任务。
+用户观察到 B 费给库尼亚的线路受阻后改传姆伯莫。改传合理，待查的是姆伯莫前方开阔却立即传向中路，随后丢失球权。原演练没有保存完整起点和逐候选评分。相近站位下复现了一脚向内传球，增加「多尝试盘带」后轨迹相同，但队友接到了球。原回合丢球的原因仍未确定。
 
-时间紧时先舍弃复杂经济、谈判、合同和跨赛季新增机制。Demo 后再集中完善 Scala 类型系统、API 和服务边界，校准 GRF 行为、补测试并按课程要求整理代码。新增文件尽量控制在 100 行以内。
+**排查线索。** 第 4 版无球配合以 B 费持球为条件，未给姆伯莫单独配置接球后的持球动作。GRF 在预计距接球不足 1 秒时就可能选动作，教练持球偏好要等引擎确认控球人。原生位置评分只向前检查约 4 米处半径 5 米的空间，边路球员接近球门的权重为 5，前方空间为 0.4。参见 GRF 子模块 `third_party/gfootball_engine/src/onthepitch` 下的 [Player::_CalculateTacticalSituation](https://github.com/mengguangxuan/football/blob/fe3fba91bf0d3b7a77c99f0f5d49e60ef8e51a0e/third_party/gfootball_engine/src/onthepitch/player/player.cpp#L507-L535) 和 [GetOnTheBallCommands](https://github.com/mengguangxuan/football/blob/fe3fba91bf0d3b7a77c99f0f5d49e60ef8e51a0e/third_party/gfootball_engine/src/onthepitch/player/controller/elizacontroller.cpp#L842-L1057)。
 
-## 待办　评审游戏性与核心玩法循环
+- [ ] 先用[独立演练入口](../backend/tools/grf_rehearsal.py)固定双方位置、速度、首发、指令和种子。记录预计接球、确认控球、盘带偏好生效、传球指令进入队列与实际触球的时刻，以及候选对象、拦截风险和传球阈值，区分过早决策与评分偏差。
+- [ ] 对照前方开阔、迎面受压、中路队友明显占优三种局面，分别开关盘带偏好。评估带球推进数秒后的空间收益和接球前决策时机。验收时观察推进距离、出球时机与丢球风险，保留合理的一脚传球和受阻时的其他选择。
+
+## Demo 后待办　评审游戏性与核心玩法循环
 
 - [ ] 以曼联保级开局走完赛前、比赛、中场、赛后到下一轮，记录玩家每一步的目标、取舍、反馈，以及继续下一轮的理由。优先评估保级分差与关键赛程、中场调整依据、赛后新闻和更衣室反应。用已有积分、比赛和用人记录验证反馈，再换争冠队检查是否通用。
 
@@ -87,9 +101,9 @@ T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应�
 
 后续接口评审参考[战术方案的保存与预览](tactics/tactics-api.md)和[本场预览与应用](tactics/match-plan-api.md)。[教练战术工作流](tactics/coach-tactics.md)补充逐条翻译、多条共用、赛后收藏和评价。保存接口已改为传 proposal，完整草稿必须包含 16 项球队参数及 entries。版本由后端分配，旧存档读取格式不变。翻译通过共享 AI 服务生成只读候选，须教练确认后采纳。T30 的 engineVerified 当前为 false。逐条收藏和评价仍待实现。
 
-新增 [GRF 指令协议](tactics/grf-directive-protocol.md)、[球员决策与多人跑动分配](tactics/grf-directive-execution.md)、[固定局面与续跑验收](tactics/grf-directive-checks.md)。[实际调用与诊断](tactics/grf-directives.md)覆盖协议 15、快照 12、九种动作。新构建在 WSL 的 `/home/mengguangxuan/touchline-grf-behind/venv/bin/python`。旧在途比赛继续用原构建。
+新增 [GRF 指令协议](tactics/grf-directive-protocol.md)、[球员决策与多人跑动分配](tactics/grf-directive-execution.md)、[固定局面与续跑验收](tactics/grf-directive-checks.md)。[实际调用与诊断](tactics/grf-directives.md)覆盖协议 15、快照 12、九种动作。本机 WSL 下正式比赛和演练的解释器分别位于 `~/touchline-grf-behind/venv/bin/python` 和 `~/touchline-grf-rehearsal/venv/bin/python`。旧在途比赛继续用原构建。
 
-引擎 `efa7d9e`、经理协议 15。[tactics](../backend/src/main/scala/services/tactics) 负责默认阵型、规则类型、校验和版本存储。战术服务的公开消息由 [TacticRoutes](../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala) 注册，路径不变，Tactic 新增 entries。比赛和训练用 GetTacticMessage 读取指定版本，比赛服务保留报名、临场确认和 GRF 执行。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。
+当前子模块 `fe3fba9`，经理协议 15。[tactics](../backend/src/main/scala/services/tactics) 负责默认阵型、规则类型、校验和版本存储。战术服务的公开消息由 [TacticRoutes](../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala) 注册，路径不变，Tactic 新增 entries。比赛和训练用 GetTacticMessage 读取指定版本，比赛服务保留报名、临场确认和 GRF 执行。[战术字段与调用方式](backend/scala-backend.md#战术数据)覆盖 16 项 GRF 参数。前端仍只编辑两项。运行前按[引擎说明](grf/grf-manager-status.md)重建。后续设计与支持范围见[教练战术系统设计概述](tactics/tactics-system.md)。已完成 [CLang 两端解析与表达能力审查](tactics/clang-tactics-audit.md)。[Scala 战术类型审查](tactics/tactics-type-design.md)汇总 HELIOS、RoboTeam Twente、B-Human 和 Open Football 的设计取舍与跨场景反例。
 
 [课程版战术类型](tactics/tactics-v1-types.md)已独立实现，入口为 [TacticalDirectives](../backend/src/main/scala/services/tactics/objects/directives/TacticalDirectives.scala)。阵型、比赛报名、在场状态和战术训练已统一使用 FormationPositionId，JSON 仍为字符串。条件指令和跑动人数上限已接入 Tactic、API、存档和 GRF，[战术板](../frontend/src/pages/tactics/components/SlotEditor.tsx)支持拖动、职责选择、切换阵型和还原。新增条目统一从战术助教输入自然语言，旧双人配合作为普通条目保留，可移除。[局面推演](frontend/frontend.md#局面推演)可切换比分、球权、攻防阶段、持球状态和球区，逐人填写离球距离，场上显示有效倾向，列表解释每条规则。保存后能按本场名单预览执行人。通用条目编辑器尚未实现。
 
@@ -201,5 +215,5 @@ T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应�
 - 先看[前端运行说明](frontend/frontend.md)、[后端说明](backend/scala-backend.md)和 [GRF 环境记录](grf/grf-manager-status.md)。默认前端端口 5173，后端 8080，Vite 通过 `FOOTBALL_API_TARGET` 指定代理目标。测试用 `FOOTBALL_DB_PATH` 指向独立库，避免污染现有生涯。
 - 本机旧英超开局 JSON 曾因六维属性无法导入。请用 [开局生成工具](../backend/tools/build_premier_league_opening.py) 生成 `grf22-v1` 开局，导入与启动服务分别运行。上一轮独立测试库使用 20 队、625 人、250 场剩余比赛。临时测试库和构建缓存不属于仓库。
 - **从小到大测试。** 先用固定输入测纯规则和编码，再测组件、服务协作，最后做真实流程。前端从 `frontend/` 执行 `npm test`、`npm run build`，涉及交互时联调本机后端。后端从 `backend/` 执行 `sbt compile` 和 `sbt "Test / runMain services.system.FootballBackendSmoke"`。仅改文档时检查内容、链接和 `git diff --check`。
-- 最近一轮前端 18 项测试、生产构建和十页浏览器联调通过。新比赛验证了推进、提交及撤销换人，复盘使用已有完赛记录。前一轮另跑过完整详赛、中场换人和报告导出。不要把这些历史结果写成下一次修改后的验证结果。
+- 早期前端重构时 18 项测试、生产构建和十页浏览器联调通过。新比赛验证了推进、提交及撤销换人，复盘使用已有完赛记录。前一轮另跑过完整详赛、中场换人和报告导出。不要把这些历史结果写成下一次修改后的验证结果。
 - 按 [AGENTS.md](../AGENTS.md) 检查差异和暂存范围，只提交本次改动。主仓库推送到 [origin/main](https://github.com/mengguangxuan/Football_club)，核对远端提交号。用户偏好直接完成授权范围内的工作。
