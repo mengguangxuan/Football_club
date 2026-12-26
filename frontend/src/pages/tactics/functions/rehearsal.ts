@@ -1,5 +1,3 @@
-import type { FormationPoint } from '@/objects/tactics/FormationPoint'
-import type { RehearsalPath } from '@/objects/tactics/apiTypes/RehearsalPath'
 import type { Scene } from '@/objects/tactics/apiTypes/Scene'
 import type { Action, Instruction } from '@/objects/tactics/directives/CoachTactic'
 
@@ -8,19 +6,6 @@ export function actionOf(i: Instruction): Action {
   if ('Defend' in i) return i.Defend.action
   const a = i.Support.action
   return 'Run' in a ? a.Run.kind : 'StayWide'
-}
-
-export function isPass(p: RehearsalPath) {
-  return 'WithBall' in p.instruction && p.instruction.WithBall.action !== 'Dribble'
-}
-
-export function pointAt(path: RehearsalPath, time: number): FormationPoint {
-  const { start, via, end, startMs, endMs } = path
-  const t = Math.max(0, Math.min(1, (time - startMs) / (endMs - startMs)))
-  const u = isPass(path) ? t : t * t * (3 - 2 * t)
-  const value = (axis: 'x' | 'y') =>
-    (1 - u) ** 2 * start[axis] + 2 * u * (1 - u) * via[axis] + u ** 2 * end[axis]
-  return { x: value('x'), y: value('y') }
 }
 
 export function holderOf(scene: Scene) {

@@ -30,6 +30,14 @@ object DeferredRoute:
 
   /** RouteAccess authenticates again after the job. No TimelineWrite or revision is reserved. */
   def read[M <: DeferredRead[A] : ClassTag : io.circe.Decoder, A: io.circe.Encoder]: APIRoute =
+    query[M, AIError, A] {
+      case AIError.Timeout => 504 -> APIRoute.errorBody("Timeout", "AI 请求超时，请重试")
+      case AIError.InvalidOutput => 502 -> APIRoute.errorBody("InvalidOutput", "AI 返回内容未通过校验")
+      case _ => 503 -> APIRoute.errorBody("Unavailable", "AI 服务暂时不可用")
+    }
+
+  def query[M <: DeferredQuery[E,A] : ClassTag : io.circe.Decoder, E, A: io.circe.Encoder](
+      failure: E => (Int, io.circe.Json)): APIRoute =
     val name = summon[ClassTag[M]].runtimeClass.getSimpleName.stripSuffix("Message").toLowerCase(Locale.ROOT)
     def prepare: Prepare = (body, connection) => APIRoute.resolved[IO[APIRoute]](body, connection) { (trusted,c) =>
       decode[M](trusted) match
@@ -39,12 +47,7 @@ object DeferredRoute:
             APIRoute(name, (_, check) =>
               ResolveRevisionMessage(message.at.worldId).plan(check).map {
                 case Right(current) if current == message.at =>
-                  answer.map(_.asJson)
-                    .left.map {
-                      case AIError.Timeout => 504 -> APIRoute.errorBody("Timeout", "AI 请求超时，请重试")
-                      case AIError.InvalidOutput => 502 -> APIRoute.errorBody("InvalidOutput", "AI 返回内容未通过校验")
-                      case _ => 503 -> APIRoute.errorBody("Unavailable", "AI 服务暂时不可用")
-                    }
+                  answer.map(_.asJson).left.map(failure)
                 case _ => Left(409 -> APIRoute.errorBody("Conflict", "生涯版本已改变，请刷新后重试"))
               })
           }

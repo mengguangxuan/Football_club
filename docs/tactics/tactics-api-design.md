@@ -187,28 +187,33 @@ final case class DistanceToBall(player: AthleteId, metres: Metres)
 
 ### 战术演练接口
 
-2026-12-26 新增两个认证 POST。沿用 T42 的 `board` 与只读版本，允许用未保存的完整草稿。可选的 `focus` 为 `{entryId, index}`，序号在条目内从 0 开始。传入不存在的规则返回 400。两个接口均不调用模型或 GRF，也不写生涯、训练和比赛数据。
+两个认证 POST 都沿用 T42 的 `board` 和生涯读版本，允许完整的未保存草稿。T43 做静态搜索。只有明确运行 T71 才会启动 GRF。两者均不调用模型，不写生涯、训练、赛程或比赛数据。
 
 | 接口 | 输入 | 成功值 |
 | --- | --- | --- |
-| [T43](../../backend/src/main/scala/services/tactics/api/FindTriggerExampleMessage.scala) `/api/findtriggerexample` | 基础读字段、board、focus | `{at, scene, matched}`，matched 列出有效偏好的规则引用。找不到示例时返回 null 局面与空列表 |
-| [T71](../../backend/src/main/scala/services/tactics/api/PreviewTacticRehearsalMessage.scala) `/api/previewtacticrehearsal` | 同上，加 scene，可选 opponentBall | `{situation, ball, paths, heldDrops}`，situation 为同条件的 T42 完整结果，ball 为可选起球点，heldDrops 解释哪些回撤未画出 |
+| [T43](../../backend/src/main/scala/services/tactics/api/FindTriggerExampleMessage.scala) `/api/findtriggerexample` | worldId、revision、teamId、board、可选 focus | `{at, scene, matched}`。focus 指向 `{entryId, index}`，条目内从 0 编号。未找到时 scene 为空，引用不存在时拒绝 |
+| [T71](../../backend/src/main/scala/services/tactics/api/PreviewTacticRehearsalMessage.scala) `/api/previewtacticrehearsal` | worldId、revision、teamId、board、scene、setup | `{situation, replay}`。前者按实际起点检查草稿，后者包含 GRF 返回的 frames、decisions、outcome |
 
 ```ts
-const query = { worldId, revision, teamId, board, focus: null }
-const example = await post('/api/findtriggerexample', query)
-if (example.scene) {
-  const playback = await post('/api/previewtacticrehearsal', { ...query, scene: example.scene })
-}
+const query = { worldId, revision, teamId, board }
+const example = await post('/api/findtriggerexample', { ...query, focus: null })
+const stage = initialStage(board, example.scene ?? defaultScene(board))
+const run = (useDirectives: boolean) => post('/api/previewtacticrehearsal', {
+  ...query, scene: stage.scene, setup: setupFor(stage, useDirectives),
+})
+const current = await run(true)
+const baseline = await run(false)
 ```
 
-1. **自动找局面。** T43 读取一次名单、首发能力和整套审查结果，至多比较 3 种比分状态 × 2 个阶段 × 3 个球区 ×（11 名本方持球候选 + 对方确认持球），共 216 个局面。球区优先取持球人所在侧，距离用该执行人适用的最小门槛作假设。指定规则必须生效，优先让它得到路线，再依次比较能画出的规则数、路线数和生效规则数。找不到仅表示候选中没有示例。
-2. **选动作。** T71 对传入局面重新执行 T42。只画有效的 Often，每人至多一个动作。先选重点规则，再按草稿顺序、阵型槽位顺序选择。每项同类跑动同时遵守其所属各组上限，演练起始假定没有进行中的任务。负向、正常、未知倾向和被覆盖的规则可在 situation 中查到。手动模式保留指定局面，即使重点指令未命中也不会修改条件。
-3. **播放。** [路线](../../backend/src/main/scala/services/tactics/objects/apiTypes/RehearsalPath.scala)含 player、原始 instruction、sources、start、via、end、startMs、endMs。坐标沿用 FormationPoint，纵深 x 朝对方球门递增，横向 y 从左到右。前端按毫秒在二次贝塞尔曲线上插值。传球只移球，盘带同时移动球与人。直塞可朝前插者前方空当示意，不指定接球人。路线与时间只为讲解，未模拟防线、越位、传球成败或实际离球米数。
+**起点。** [摆位函数](../../frontend/src/pages/tactics/functions/staging.ts)将阵型参考和临时坐标分开。board 保留原始阵型、职责、草稿与 11 名首发。[setup](../../backend/src/main/scala/services/tactics/objects/apiTypes/RehearsalSetup.scala) 的 players 和 opponents 各 11 项，均按阵型槽位顺序排列。每项有 `point: {x, y}`，可附带 `velocity: {x, y}`，单位为米每秒。两队坐标统一以我方为准，纵深 x 从我方球门向前，横向 y 从左向右，均在 0–100。指定比分状态与攻防阶段。我方持球时 scene 给出首发 ID，opponentHolder 为空。对方持球时 confirmedHolder 为 true，opponentHolder 为 0–10 的槽位序号。球区和离球距离按持球点与实际站位重算，场地为 110 × 72 米。
 
-**演练摆位。** 拖动结束后用当前帧的站位构造临时 board，保留槽位 ID、职责、首发和指令。后续 T42 和 T71 都使用该试排。球区随持球点更新，涉及距离条件时按 105 × 68 米示意场地估算离球距离。本方持球点随人移动。对方确认控球时可传 `opponentBall: {x, y}` 固定其位置，两轴限 0–100 且须与指定球区一致。未传时按原逻辑估算。自动匹配到阵地进攻且全队在本方半场时，前端可先将外场球员推至前场再请求 T71。
+**执行。** Scala 固定阵容、战术与能力，按 T42 语义判定起点。比赛服务的内部消息 [SimulateRehearsalMessage](../../backend/src/main/scala/services/matches/api/SimulateRehearsalMessage.scala) 复用正式比赛的指令编译器。在数据库事务外由 [Python](../../backend/tools/grf_rehearsal.py) 创建独立 GRF 实例，关闭统计。返回前再次验证登录与生涯版本。错误时直接提示，不补画轨迹。
 
-**回撤示意。** 转换进攻时，仅当生效规则显式指定 Transition 才展示回撤。中锋起点纵深须至少 64，终点不低于 60，且要比本方持球人靠前至少 5，纵向可回撤空间至少 4，单次最多回撤 12。数值使用 0–100 的示意坐标。条件不足时 `heldDrops` 按球员标注 Transition、TooDeep 或 NoSpace，不占用跑动名额。以上为演练选路约定，保留 T42 的原始判定及正式比赛指令。
+**同局面对照。** 前端使用 seed 42。useDirectives 为 false 时清空我方动作指令与跑动上限，仍保留球队参数和能力。陪练使用同样的能力与基础职责，球队参数取默认值，无个人指令。situation 始终解释输入草稿，仅在当前战术模式显示。T43 的 focus 只用于选局面，不能指定 GRF 必须执行哪条规则。
+
+**回放。** [PracticeReplay](../../backend/src/main/scala/services/matches/objects/apiTypes/PracticeReplay.scala) 从 0 毫秒开始，通常每 100 毫秒一帧，最多 8 秒。每帧有双方坐标、球坐标、球高、owner 和 holder。owner 取 0、1、−1，分别为我方、对方、无人持球。holder 为从 0 开始的槽位序号或 −1。前端只在相邻采样间插值。Time、Stoppage、Goal 分别表示到时、死球和进球。decisions 保留我方启动跑动、传球出脚、射门或解围等记录。PassScore 和 PassThreshold 记录评分或阈值的首次变化，不保证球员出脚或传到某人。
+
+**重新摆位。** 暂停后可将双方和当前持球人用于下一轮，移动速度按最近 100 毫秒估计。传球在途时需要重新选人。每轮从新的运动战开始，沿用选定阶段，不恢复上一轮的内部快照。
 
 ### 曼联的一次完整调用
 

@@ -8,7 +8,7 @@ import { FormationBoard } from './FormationBoard'
 import { SceneControls, DistanceControls } from './SceneControls'
 import { fromScene, initialConditions, toScene, type Conditions } from '../functions/scene'
 import { Rehearsal } from './Rehearsal'
-import { ballLane, type Placement } from '../functions/staging'
+import type { Placement } from '../functions/staging'
 import { actions, playerAdvice, situationSummary, targetName } from '../functions/review'
 import { useSituation } from '../hooks/useSituation'
 
@@ -65,18 +65,16 @@ export function Situation({ view, setView, query, board: opening, roster, valid 
   const key = JSON.stringify([opening.draft.formation, opening.assignments])
   const placed = placement?.key === key ? placement : undefined
   const board = placed ? { ...opening, draft: { ...opening.draft, formation: placed.formation } } : opening
-  const opponentBall = placed?.opponentBall && conditions.side === 'Theirs' && conditions.confirmed &&
-    (!conditions.lane || ballLane(placed.opponentBall) === conditions.lane) ? placed.opponentBall : null
   const { assignments, draft } = board
   const scene = toScene(conditions, assignments)
   const empty = !draft.entries.length
   const { reply, retry } = useSituation(view === 'scene' && scene && valid && !empty ? { ...query, board, scene } : null)
   if (view === 'edit') return null
   if (view !== 'scene') return (
-    <Rehearsal query={query} board={board} roster={roster} valid={valid} manual={view === 'manual'}
-      opening={opening.draft.formation} custom={!!placed} opponentBall={opponentBall}
-      scene={scene} setView={setView} place={({ scene, formation, opponentBall }, next) => {
-        setPlacement({ key, formation, opponentBall })
+    <Rehearsal query={query} roster={roster} valid={valid} manual={view === 'manual'}
+      opening={opening} placement={placed}
+      scene={scene} setView={setView} place={({ scene, ...layout }, next) => {
+        setPlacement({ key, ...layout })
         setConditions(fromScene(scene))
         setView(next)
       }} />
@@ -123,7 +121,7 @@ export function Situation({ view, setView, query, board: opening, roster, valid 
           onClick={() => { setConditions(initialConditions); setPlacement(undefined); selectDistancePlayer('') }}>重置条件</button>} />
         <SceneControls {...controls} />
         <div className="px-5 pb-4">
-          <button type="button" className="primary w-full" disabled={!valid || !scene || empty}
+          <button type="button" className="primary w-full" disabled={!valid || !scene}
             onClick={() => setView('manual')}>演练此局面</button>
         </div>
         <div className="space-y-2 border-t border-line px-5 py-4 text-sm" aria-live="polite">

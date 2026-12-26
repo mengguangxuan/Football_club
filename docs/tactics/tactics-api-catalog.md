@@ -90,13 +90,13 @@ T01–T71 归 `tactics`。除标「写」的行，均为只读，含 AI 提案�
 
 ## 战术板局面推演
 
-以下输入都是假设，用于解释指令。「局面推演」看规则判定，「战术演练」看路线示意。两者都不写比赛状态。详见[战术演练接口](tactics-api-design.md#战术演练接口)。
+以下输入都是假设，用于解释指令。「局面推演」看规则判定，「战术演练」看 GRF 模拟和同局面对照。两者都不写比赛状态。详见[战术演练接口](tactics-api-design.md#战术演练接口)。
 
 | 编号 | 阶段 | 消息与返回 | 教练要做什么，如何判定结果 |
 | --- | --- | --- | --- |
 | T42 | 现 | `PreviewBoardSituation(board, scene) → SituationPreview` | 指定 B 费持球，显示谁符合哪些偏好、谁被更具体指令覆盖、谁受零名额限制。切换持球人即可做对照 |
 | T43 | 现 | `FindTriggerExample(board, focus?) → TriggerExample` | 为整套配合或指定规则寻找一个可以演示的局面，返回假设条件与生效来源。未找到示例时 scene 为空 |
-| T71 | 现 | `PreviewTacticRehearsal(board, scene, focus?, opponentBall?) → TacticRehearsal` | 可传当前帧的试排及对方持球点，返回 T42 判定、起球点、球员跑位、球路和回撤未展示的原因 |
+| T71 | 现 | `PreviewTacticRehearsal(board, scene, setup) → TacticRehearsal` | 用双方站位、持球人、阶段和种子启动 GRF，返回起点规则判定、双方和球的回放帧、决策与停止原因 |
 | T44 | 扩 | `CompareSituations(board, before, after) → SituationDiff` | 从甲局面切到乙局面，逐人展示新增、停止符合或更换优先来源的偏好，并列出改变的条件 |
 | T45 | 研 | `FindTriggerBoundaries(board, scene, athleteId) → DistanceBands` | 拖动离球距离滑块时，预先找出会实际切换倾向的米数和端点归属。被更高优先级覆盖的界限不展示 |
 | T46 | 扩 | `GetScorePlan(board, sceneWithoutScore) → ScorePlan` | 临场前准备领先、持平、落后三套交代。固定其余条件，只列因比分而变的责任和限额可用性 |

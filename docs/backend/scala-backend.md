@@ -15,7 +15,7 @@ sbt "Test / runMain services.system.FootballBackendSmoke"
 | --- | --- | --- |
 | 单元 | 使用固定输入检查编解码、排赛与开赛条件、传球、助攻和控球关系，无需数据库 | `sbt "Test / runMain services.system.FootballUnitTests"` |
 | 集成 | 分别使用临时 SQLite 数据库验证更衣室反馈、旧库保护和账号开局 | `sbt "Test / runMain services.system.FootballIntegrationTests"` |
-| 完整流程 | 前两层通过后，再验证生涯开局、训练、GRF 比赛、赛后数据、回放存储和跨赛季操作 | `sbt "Test / runMain services.system.FootballBackendSmoke"` |
+| 完整流程 | 前两层通过后，再验证独立 GRF 演练、生涯开局、训练、GRF 比赛、赛后数据、回放存储和跨赛季操作 | `sbt "Test / runMain services.system.FootballBackendSmoke"` |
 
 ## 服务启动配置
 
@@ -58,6 +58,23 @@ sbt run
 ```
 
 使用原生 Python 环境时，只需将 `FOOTBALL_GRF_PYTHON` 指向装有 GRF 的解释器。继续未踢完的比赛时应使用相同的 GRF 版本。一次推进在同一个数据库事务中保存赛况、保存正式事件并更新续跑状态。每场进行中的 GRF 比赛只保留一份原生续跑状态，终场后释放。含旧格式详赛的世界快照不自动转换。读取这类快照返回 409，原库请使用对应版本读取。
+
+### 战术演练环境
+
+新安装可让正式比赛与演练共用当前子模块构建。已有比赛需要续跑时，保留原来的 `FOOTBALL_GRF_PYTHON`，避免改写它所在的目录。在 WSL 的 `backend/` 下另建演练环境。
+
+```bash
+bash tools/build_grf_linux.sh "$HOME/touchline-grf-rehearsal"
+cd tools
+"$HOME/touchline-grf-rehearsal/venv/bin/python" -m unittest test_grf_rehearsal
+```
+
+在启动 Scala 的 PowerShell 中增加下列设置。Linux 上可以直接导出同名环境变量。未指定时沿用正式比赛解释器，该构建需要支持 `start_rehearsal`。
+
+```powershell
+$env:FOOTBALL_GRF_REHEARSAL_PYTHON = '/home/<用户>/touchline-grf-rehearsal/venv/bin/python'
+sbt "Test / runMain services.system.PracticeSmoke"
+```
 
 ## API
 
@@ -137,7 +154,7 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 ## 战术数据
 
-「战术演练」增加两条认证只读 POST。`/api/findtriggerexample` 接受完整战术板和可选优先规则，找出一个示例局面。`/api/previewtacticrehearsal` 接受同一战术板、优先规则及指定局面，返回规则判定、起球点和带时间的示意路线。两者沿用时间轴读版本，无需启动模型或比赛引擎。见[演练接口及调用示例](../tactics/tactics-api-design.md#战术演练接口)。
+「战术演练」提供两条认证只读 POST。`/api/findtriggerexample` 接受完整战术板和可选优先规则，找出一个示例局面。`/api/previewtacticrehearsal` 接受原战术板、局面及双方试排，调用比赛服务返回起点规则判定和 GRF 实际采样。耗时推演在两次短事务之间执行，完成后复核登录和版本。见[演练接口及调用示例](../tactics/tactics-api-design.md#战术演练接口)。
 
 [tactics](../../backend/src/main/scala/services/tactics) 独立注册[战术路由](../../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala)，通过 [InitializeTacticsMessage](../../backend/src/main/scala/services/tactics/api/InitializeTacticsMessage.scala) 维护原有 `tactic_versions` 表。沿用同一 Scala 进程、数据库连接和时间轴事务。比赛和训练调用 [GetTacticMessage](../../backend/src/main/scala/services/tactics/api/GetTacticMessage.scala) 读取指定版本。战术服务的 `FormationPoint` 表示阵型基准点，比赛服务的 `PitchPoint` 表示场上坐标。两者仍以 x 和 y 传输。
 

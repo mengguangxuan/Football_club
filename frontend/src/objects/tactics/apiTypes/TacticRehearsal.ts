@@ -1,11 +1,7 @@
-import type { DropDeepHold } from './DropDeepHold'
-import type { FormationPoint } from '../FormationPoint'
-import type { RehearsalPath } from './RehearsalPath'
+import type { PracticeReplay } from '@/objects/matches/apiTypes/PracticeReplay'
 import type { SituationPreview } from './SituationPreview'
 
 export interface TacticRehearsal {
   situation: SituationPreview
-  ball: FormationPoint | null
-  paths: RehearsalPath[]
-  heldDrops: DropDeepHold[]
+  replay: PracticeReplay
 }

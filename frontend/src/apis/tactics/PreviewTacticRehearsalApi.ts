@@ -1,9 +1,8 @@
-import type { FormationPoint } from '@/objects/tactics/FormationPoint'
 import { ApiMessage } from '@/system/api/ApiMessage'
 import type { TacticRehearsal } from '@/objects/tactics/apiTypes/TacticRehearsal'
 import type { Board } from '@/objects/tactics/apiTypes/Board'
 import type { Scene } from '@/objects/tactics/apiTypes/Scene'
-import type { RuleRef } from '@/objects/tactics/apiTypes/TacticPreview'
+import type { RehearsalSetup } from '@/objects/tactics/apiTypes/RehearsalSetup'
 
 interface Request {
   worldId: string
@@ -11,8 +10,7 @@ interface Request {
   teamId: string
   board: Board
   scene: Scene
-  opponentBall?: FormationPoint | null
-  focus: RuleRef | null
+  setup: RehearsalSetup
 }
 
 export class PreviewTacticRehearsalApi extends ApiMessage<Request, TacticRehearsal> {

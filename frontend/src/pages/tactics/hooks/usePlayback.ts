@@ -27,5 +27,9 @@ export function usePlayback(duration: number) {
     if (time >= duration) setTime(0)
     setRunning(!playing)
   }
-  return { time, speed, setSpeed, playing, seek, toggle }
+  function playFromStart() {
+    setTime(0)
+    setRunning(true)
+  }
+  return { time, speed, setSpeed, playing, seek, toggle, playFromStart }
 }

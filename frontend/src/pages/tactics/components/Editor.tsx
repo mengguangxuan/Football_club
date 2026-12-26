@@ -52,14 +52,14 @@ export function Editor({ tactic, instruction, setInstruction, lineup, change, ro
         <div className="inline-flex rounded-xl border border-line bg-inset p-1">
           {([['布置战术', 'edit'], ['局面推演', 'scene'], ['战术演练', 'rehearse']] as const).map(([label, target]) => (
             <button key={label} type="button" aria-pressed={tab === target}
-              onClick={() => setView(target)}
+              onClick={() => { if (tab !== target) setView(target) }}
               className="rounded-lg px-2 py-2 text-sm font-bold text-muted hover:text-white aria-pressed:bg-accent aria-pressed:text-ink sm:px-4">
               {label}
             </button>
           ))}
         </div>
         <span className="text-xs text-muted">{tab === 'rehearse'
-          ? (changed ? '未保存草稿' : 'V' + tactic.version) + ' · 路线示意，不计入比赛'
+          ? (changed ? '未保存草稿' : 'V' + tactic.version) + ' · GRF 试跑，不计入比赛'
           : tab === 'scene' ? '随条件自动更新 · 仅检查草稿，不推进比赛' : '加入草稿后即可推演，无需先保存'}</span>
       </div>
       <Situation view={view} setView={setView} query={query} board={{ draft: proposal.Revise.draft, assignments: lineup.starters }}

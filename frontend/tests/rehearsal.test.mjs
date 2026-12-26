@@ -4,85 +4,88 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { load } from './modules.mjs'
 
-const { pointAt, actionOf, isPass, sceneLabels } = await load('pages/tactics/functions/rehearsal')
+const { actionOf, sceneLabels } = await load('pages/tactics/functions/rehearsal')
 const { toScene, fromScene } = await load('pages/tactics/functions/scene')
+const { defaultScene, initialStage, initialFrame, frameAt, stageEdit, setupFor, playerIds } =
+  await load('pages/tactics/functions/staging')
 const { RehearsalPitch } = await load('pages/tactics/components/RehearsalPitch.tsx')
-const start = { x: 30, y: 50 }
-const via = { x: 45, y: 20 }
-const end = { x: 60, y: 30 }
-const path = { start, via, end, startMs: 1000, endMs: 3000, player: 'p',
-  instruction: { WithBall: { action: 'ThroughBall', phase: null } } }
-const scene = { score: 'Level', possession: { Ours: { phase: 'Transition', holder: { Player: { id: 'p' } } } },
-  ballLane: 'Centre', distances: [] }
-const assignments = [{ slotId: 'mid', athleteId: 'p' }]
+const roles = ['Goalkeeper', 'FullBack', 'CentreBack', 'CentreBack', 'FullBack', 'DefensiveMidfield',
+  'CentralMidfield', 'CentralMidfield', 'Winger', 'Winger', 'Striker']
+const slots = roles.map((position, i) => ({ id: 's' + i, position,
+  point: { x: [3,21,18,18,21,29,36,36,43,43,49][i], y: [50,13,36,64,87,50,35,65,12,88,50][i] } }))
+const assignments = slots.map((s, i) => ({ slotId: s.id, athleteId: 'p' + i })).reverse()
+const board = { assignments, draft: { formation: { slots }, entries: [] } }
+const ids = playerIds(board)
+const scene = defaultScene(board)
+const stage = initialStage(board, scene)
+const first = initialFrame(stage, ids)
+const second = { ...first, ms: 100, players: first.players.map((p) => ({ ...p, x: p.x + .5 })),
+  opponents: first.opponents.map((p) => ({ ...p, x: p.x - .5 })),
+  owner: -1, holder: -1, height: 1.11, ball: { x: 31, y: 56 } }
+const frames = [first, second]
 
-test('interpolate actual quadratic points and distinguish ball from ball carrier', () => {
-  assert.deepEqual(pointAt(path, 0), start)
-  assert.deepEqual(pointAt(path, 2000), { x: 45, y: 30 })
-  assert.deepEqual(pointAt(path, 4200), end)
-  assert.equal(isPass(path), true)
-  assert.equal(isPass({ ...path, instruction: { WithBall: { action: 'Dribble' } } }), false)
-  assert.equal(actionOf({ Support: { action: { Run: { kind: 'DropDeep' } } } }), 'DropDeep')
-  assert.equal(actionOf({ Support: { action: { StayWide: {} } } }), 'StayWide')
-})
-
-test('take discovered examples back to the condition editor without changing possession', () => {
+test('round-trip discovery and phase changes through the condition editor', () => {
   for (const s of [scene, { ...scene, possession: { Theirs: { phase: 'Settled', confirmedHolder: true } },
-    distances: [{ player: 'p', metres: 4.5 }] }, { ...scene, possession: { Disputed: {} } }]) {
+    distances: [{ player: 'p5', metres: 4.5 }] }, { ...scene, possession: { Disputed: {} } }]) {
     assert.deepEqual(toScene(fromScene(s), assignments), s)
   }
-  assert.deepEqual(sceneLabels(scene, () => '中场'), ['转换进攻', '中场 持球', '平局', '中路'])
+  assert.deepEqual(sceneLabels(stage.scene, () => '中场'), ['转换进攻', '中场 持球', '平局', '中路'])
+  assert.equal(actionOf({ Support: { action: { Run: { kind: 'DropDeep' } } } }), 'DropDeep')
 })
 
-test('pass leaves the marker at its origin while dribble carries the marker', () => {
-  const board = { assignments, draft: { formation: { slots: [{ id: 'mid', point: start, position: 'CentralMidfield' }] } } }
-  const pitch = (p) => renderToStaticMarkup(createElement(RehearsalPitch, {
-    scene, board, roster: [], result: { ball: start, paths: [p] }, time: 4000, highlight: null,
+test('both runs share physical positions and seed, using lineup slot order', () => {
+  const withRules = setupFor(stage, true)
+  assert.deepEqual({ ...withRules, useDirectives: false }, setupFor(stage, false))
+  assert.equal(withRules.players.length, 11)
+  assert.equal(withRules.opponents.length, 11)
+  assert.equal(ids[first.holder], 'p5')
+  assert.equal(first.owner, 0)
+  assert.deepEqual(first.ball, slots[5].point)
+  assert.equal(first.opponents[0].x, 97)
+  const advanced = stageEdit(board, stage, frames, 0, { kind: 'advance' })
+  assert.equal(advanced.formation.slots[10].point.x, 80)
+  assert.ok(advanced.opponents[2].x > 80)
+  assert.equal(slots[10].point.x, 49)
+})
+
+test('only interpolate between observed samples and keep the observed loose ball', () => {
+  const middle = frameAt(frames, 50)
+  assert.deepEqual(middle.ball, { x: 30, y: 53 })
+  assert.equal(middle.players[2].x, 18.25)
+  assert.equal(middle.opponents[2].x, 81.75)
+  assert.ok(Math.abs(middle.height - .61) < 1e-6)
+  assert.equal(middle.owner, 0)
+  assert.equal(frameAt(frames, 200).owner, -1)
+  const next = stageEdit(board, stage, frames, 100, { kind: 'move', marker: { side: 1, index: 2 }, point: { x: 65, y: 20 } })
+  assert.deepEqual(next.scene.possession, { Unknown: {} })
+  assert.equal(initialFrame(next, ids).owner, -1)
+  assert.equal(next.opponents[2].x, 65)
+  assert.equal(next.formation.slots[10].point.x, 49.5)
+  assert.deepEqual(next.velocities[13], { x: 0, y: 0 })
+  assert.deepEqual(next.velocities[10], { x: 5.5, y: 0 })
+  assert.equal(slots[10].point.x, 49)
+})
+
+test('choose either side as holder and move the ball with them, independent of the opening board', () => {
+  const next = stageEdit(board, stage, frames, 100, { kind: 'holder', marker: { side: 1, index: 7 } })
+  const saved = initialStage(board, next.scene, next)
+  const start = initialFrame(saved, ids)
+  assert.deepEqual([start.owner, start.holder], [1, 7])
+  assert.deepEqual(start.ball, second.opponents[7])
+  const moved = stageEdit(board, saved, [start], 0, { kind: 'move', marker: { side: 1, index: 7 }, point: { x: 50, y: 12 } })
+  assert.equal(moved.scene.ballLane, 'Left')
+  assert.equal(moved.scene.distances.length, 11)
+  const ours = stageEdit(board, moved, [initialFrame(moved, ids)], 0, { kind: 'holder', marker: { side: 0, index: 8 } })
+  assert.equal(ours.scene.possession.Ours.holder.Player.id, 'p8')
+  assert.equal(ours.opponentHolder, null)
+  assert.equal(ours.scene.distances[8].metres, 0)
+})
+
+test('pitch includes all players and trails of both teams and ball', () => {
+  const pitch = renderToStaticMarkup(createElement(RehearsalPitch, {
+    board, roster: [], frames, frame: second, highlight: null, locked: false,
   }))
-  assert.match(pitch(path), /translate\(360,417.2\)/)
-  assert.match(pitch(path), /stroke-dasharray="9 10"/)
-  assert.doesNotMatch(pitch({ ...path, instruction: { WithBall: { action: 'Dribble' } } }), /translate\(360,417.2\)/)
-})
-
-const { stageEdit, advance, ballLane } = await load('pages/tactics/functions/staging')
-const opening = { slots: [
-  { id: 'mid', point: start, position: 'CentralMidfield' },
-  { id: 'st', point: { x: 49, y: 50 }, position: 'Striker' },
-  { id: 'gk', point: { x: 3, y: 50 }, position: 'Goalkeeper' },
-] }
-const board = { assignments: [...assignments, { slotId: 'st', athleteId: 'r' }],
-  draft: { formation: opening, entries: [] } }
-const result = { ball: start, paths: [path] }
-
-test('moving a holder moves the ball lane and recomputes distances on a separate trial board', () => {
-  const staged = stageEdit(board, { ...scene, distances: [{ player: 'r', metres: 3 }] }, result, 0, opening,
-    { kind: 'player', slotId: 'mid', point: { x: 49, y: 10 } })
-  assert.equal(staged.scene.ballLane, 'Left')
-  assert.deepEqual(staged.scene.distances, [{ player: 'r', metres: 27.2 }])
-  assert.deepEqual(staged.formation.slots[0].point, { x: 49, y: 10 })
-  assert.deepEqual(opening.slots[0].point, { x: 30, y: 50 })
-  assert.equal(ballLane({ x: 0, y: 80 }), 'Right')
-  assert.equal(ballLane({ x: 100, y: 50 }), 'Centre')
-})
-
-test('reposition a paused frame without guessing who received the ball', () => {
-  const running = { ...path, player: 'r', instruction: { Support: { action: { Run: { kind: 'RunInBehind' } } } } }
-  const staged = stageEdit(board, scene, { ...result, paths: [path, running] }, 2000, opening,
-    { kind: 'player', slotId: 'mid', point: { x: 45, y: 30 } })
-  assert.deepEqual(staged.formation.slots[1].point, pointAt(running, 2000))
-  assert.deepEqual(staged.scene.possession, scene.possession)
-  const changed = stageEdit(board, scene, result, 0, opening, { kind: 'holder', id: 'r' })
-  assert.deepEqual(changed.scene.possession.Ours.holder, { Player: { id: 'r' } })
-})
-
-test('advance, reset and position an opponent independently of the saved shape', () => {
-  assert.equal(advance(opening).slots[1].point.x, 80)
-  assert.equal(advance(opening).slots[2].point.x, 3)
-  assert.deepEqual(stageEdit(board, scene, result, 0, opening, { kind: 'reset' }).formation, opening)
-  const defence = { ...scene, possession: { Theirs: { phase: 'Settled', confirmedHolder: true } } }
-  const staged = stageEdit(board, defence, { ball: start, paths: [] }, 0, opening,
-    { kind: 'opponent', point: { x: 38, y: 87 } })
-  assert.deepEqual(staged.opponentBall, { x: 38, y: 87 })
-  assert.equal(staged.scene.ballLane, 'Right')
-  assert.deepEqual(staged.formation, opening)
+  assert.equal(pitch.match(/role="button"/g).length, 22)
+  assert.equal(pitch.match(/<polyline/g).length, 23)
+  assert.match(pitch, /陪练 11/)
 })

@@ -20,8 +20,11 @@ flowchart TD
   G -->|修订| F
   G -->|假设局面| H["试换持球人，查看条件命中"]
   G -->|自动匹配| O["T43 搜索可触发的局面"]
-  H -->|沿用条件| P["T71 演练跑位和球路"]
+  H -->|沿用条件| P["摆放双方与持球人"]
   O --> P
+  P -->|T71 当前战术或无个人指令| Q["比赛服务编译指令，独立 GRF 试跑"]
+  Q --> S["22 人和球的回放、决策与纵向位移"]
+  S -->|暂停后拖动| P
   P -->|调整条件| H
   H --> F
   G -->|教练确认保存| I["时间轴追加方案版本"]
@@ -66,7 +69,7 @@ flowchart TD
 | 检查整套草稿 | T04 `/api/previewtactic` | 只读，指出冲突条目和合并后的限制 |
 | 切换比分、球权、阶段、持球人、球区及距离 | T42 `/api/previewboardsituation` | 只读，不推进比赛时钟 |
 | 在现有首发中寻找配合示例 | T43 `/api/findtriggerexample` | 只读，返回假设条件和规则引用 |
-| 把指定局面画成跑位与球路 | T71 `/api/previewtacticrehearsal` | 只读，复用 T42 判定，播放过程留在前端 |
+| 从指定局面模拟运动战 | T71 `/api/previewtacticrehearsal` | 只读，复用 T42 检查起点，独立 GRF 最多试跑 8 秒，支持同种子对照 |
 | 保存新版本 | T03 `/api/savetactic` | 写入，操作 ID 防止重试产生重复版本 |
 | 确认本场执行人 | M01 `/api/previewmatchplan` | 只读，按指定版本和本场名单核对 |
 | 报名或临场调整 | `/api/startmatch` 或 `/api/changematchplan` | 写入，临场调整需等 `/api/advancematch` 确认生效 |

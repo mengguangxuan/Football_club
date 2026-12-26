@@ -1,5 +1,11 @@
 # GRF 经理模式实施记录
 
+## 2026-12-26　独立运动战演练
+
+[引擎 fe3fba9](https://github.com/mengguangxuan/football/commit/fe3fba91bf0d3b7a77c99f0f5d49e60ef8e51a0e) 增加 `start_rehearsal`。入口只接受未推进、未开启统计的经理模式实例。先由裁判完成开场准备，再放置双方球员与球，并设置朝向、初始运动、持球状态和比分。转换按刚获得球权初始化，阵地按持续控制 300 个物理步初始化。之后使用原生跑动、传射、拦截和判罚逻辑。
+
+[Python 演练进程](../../backend/tools/grf_rehearsal.py)每 10 个物理步读取一次共享坐标，8 秒、死球或进球时终止。每轮结束后关闭实例，不保留续跑快照。演练和正式比赛能使用不同的构建，参见[后端配置](../backend/scala-backend.md#战术演练环境)。[原生联调测试](../../backend/tools/test_grf_rehearsal.py)覆盖首帧摆位、双方持球、转换与阵地、重复运行和异常输入。
+
 ## 2026-12-24　经理协议 15 与条件指令
 
 [引擎 d465821](https://github.com/mengguangxuan/football/commit/d4658213a1b49b7cb8d6f5d0ba760e38bf58851b) 在两队逐人推进前统一分配跑动。开场和死球窗口支持逐队安装、保留、清除条件指令。控球确认、运行中任务及重新申请时间随快照保存。快照版本 12，报告仍为 9、统计规则仍为 11。请按[后端说明](../backend/scala-backend.md)重建，进行中的旧比赛仍需原程序和原构建。

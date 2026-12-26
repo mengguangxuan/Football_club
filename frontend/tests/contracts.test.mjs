@@ -10,7 +10,7 @@ test('each public Scala message has exactly one client in its owning service', (
   const routes = files(root)
     .filter((name) => name.endsWith('Routes.scala'))
     .flatMap((name) =>
-      [...read(join(root, name)).matchAll(/(?:APIRoute(?:\.withErrors)?|DeferredRoute(?:\.read)?)\[(\w+)Message[,\]]/g)].map(
+      [...read(join(root, name)).matchAll(/(?:APIRoute(?:\.withErrors)?|DeferredRoute(?:\.(?:read|query))?)\[(\w+)Message[,\]]/g)].map(
         ([, message]) => name.split('/')[0] + '/' + message,
       ),
     )

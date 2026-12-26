@@ -14,6 +14,8 @@ object FootballBackendSmoke extends IOApp.Simple:
       _ <- services.ai.AIRegression.run
       _ <- IO.println("Integration tests")
       _ <- FootballIntegrationTests.run
+      _ <- IO.println("Read-only open-play rehearsal with GRF")
+      _ <- PracticeSmoke.run
       _ <- IO.println("Full career with GRF")
       _ <- SmokeDatabase.use(CareerSmoke.run)
     yield ()

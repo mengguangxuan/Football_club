@@ -1,9 +1,8 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { FormationPoint } from '@/objects/tactics/FormationPoint'
 import { boundedPoint, dragPoint } from '../functions/formation'
-import type { StageEdit } from '../functions/staging'
+import type { Marker, StageEdit } from '../functions/staging'
 
-type Marker = { slotId: string; player: string } | null
 type Grab = {
   pointer: number
   marker: Marker
@@ -14,14 +13,14 @@ type Grab = {
   height: number
 }
 
-export function useStageDrag(edit: (action: StageEdit) => void, enabled: boolean, ours: boolean) {
+export function useStageDrag(edit: (action: StageEdit) => void, enabled: boolean) {
   const drag = useRef<Grab | null>(null)
-  const [live, setLive] = useState<{ slotId?: string; point: FormationPoint } | null>(null)
+  const [live, setLive] = useState<{ marker: Marker; point: FormationPoint } | null>(null)
   function move(marker: Marker, point: FormationPoint) {
-    edit(marker ? { kind: 'player', slotId: marker.slotId, point } : { kind: 'opponent', point })
+    edit({ kind: 'move', marker, point })
   }
   function pick(marker: Marker) {
-    if (marker && ours) edit({ kind: 'holder', id: marker.player })
+    edit({ kind: 'holder', marker })
   }
   function location(e: PointerEvent<SVGGElement>, g: Grab) {
     const dx = e.clientX - g.left, dy = e.clientY - g.top
@@ -52,7 +51,7 @@ export function useStageDrag(edit: (action: StageEdit) => void, enabled: boolean
         const g = drag.current
         if (!g || g.pointer !== e.pointerId) return
         const point = location(e, g)
-        setLive(point && { slotId: g.marker?.slotId, point })
+        setLive(point && { marker: g.marker, point })
       },
       onPointerUp: (e: PointerEvent<SVGGElement>) => end(e),
       onPointerCancel: (e: PointerEvent<SVGGElement>) => end(e, true),

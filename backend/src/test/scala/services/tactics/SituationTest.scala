@@ -73,64 +73,26 @@ object SituationTest:
       assert(found == rehearsal.example(context))
       val example = found.scene.get
       assert(BoardRules.checkScene(draftBoard, example).isRight)
-      val animation = rehearsal.project(example, context.evaluate(example))
-      assert(animation.paths.flatMap(p => Vector(p.start,p.via,p.end))
-        .forall(p => p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100))
-      assert(animation.paths.forall(p => p.startMs >= 0 && p.endMs > p.startMs))
-      (found, animation)
+      found
 
-    val blocked = Rehearsal.prepare(board,None).toOption.get
-    assert(blocked.project(scene, hits).paths.map(_.player) == Vector(passer))
-    assert(blocked.project(scene, hits).paths.head.sources.size == 2)
-    assert(blocked.project(scene.copy(possession = PossessionCase.Unknown),
-      test(scene.copy(possession = PossessionCase.Unknown))).paths.isEmpty)
-    val (pressureExample, rush) = prepare(defendEntries.head)
-    assert(pressureExample.scene.get.distances == metres(5) && rush.paths.map(_.player) == Vector(runner))
-
-    def support(n: Int, action: SupportAction) = sprint.copy(target = Target.Players(NonEmptySet.of(homeRoster(n).id)),
-      instruction = Instruction.Support(action, SupportWhen(carrier = Some(CarrierFilter(who)))))
-    val drop = support(10, SupportAction.Run(RunKind.DropDeep))
-    val wide = support(8, SupportAction.StayWide)
-    val pair = first.copy(rules = Vector(send, sprint, drop, wide))
-    val (trigger, animation) = prepare(pair)
-    assert(trigger.matched.size == 4 && trigger.scene.get.possession ==
-      PossessionCase.Ours(Some(AttackPhase.Settled), OwnHolder.Player(passer)))
-    val paths = animation.paths.map(p => p.player -> p).toMap
-    assert(paths.size == 4 && animation.ball.contains(paths(passer).start))
-    assert(paths(runner).end.x > paths(runner).start.x && paths(homeRoster(10).id).end.x < paths(homeRoster(10).id).start.x)
-    assert(paths(passer).end.y == paths(runner).end.y && paths(passer).startMs > paths(runner).startMs)
-    val striker = homeRoster(10).id
-    def positioned(x: Double, ballX: Double, phase: AttackPhase, rule: Rule = drop) =
-      val formation = draft.formation.copy(slots = slots.updated(10,slots(10).copy(point = FormationPoint(x,50)))
-        .updated(5,slots(5).copy(point = FormationPoint(ballX,45))))
-      val trial = board.copy(draft = draft.copy(formation = formation, entries = Vector(entry("link", Vector(rule)))))
-      val state = scene.copy(possession = PossessionCase.Ours(Some(phase),OwnHolder.Player(passer)))
-      val ok = TacticRules.review(candidate.copy(formation = formation, entries = trial.draft.entries),
-        None, None).asInstanceOf[TacticReview.Ready]
-      Rehearsal.prepare(trial,None).toOption.get.project(state, BoardRules.preview(at,trial,state,homeRoster,ok))
-    val transition = positioned(80,45,AttackPhase.Transition)
-    assert(transition.paths.isEmpty && transition.heldDrops == Vector(DropDeepHold.Transition(striker)))
-    assert(transition.situation.preferences.head.tendency.contains(Tendency.Often))
-    assert(positioned(49,29,AttackPhase.Settled).heldDrops == Vector(DropDeepHold.TooDeep(striker)))
-    assert(positioned(78,75,AttackPhase.Settled).heldDrops == Vector(DropDeepHold.NoSpace(striker)))
-    val link = positioned(76,65,AttackPhase.Settled).paths.head
-    assert(link.start.x == 76 && link.end.x == 70 && link.end.y < link.start.y)
-    val explicit = drop.copy(instruction = Instruction.Support(SupportAction.Run(RunKind.DropDeep),
-      SupportWhen(phase = Some(AttackPhase.Transition))))
-    assert(positioned(80,40,AttackPhase.Transition,explicit).paths.head.end.x == 68)
-    assert(positioned(49,29,AttackPhase.Transition,explicit).paths.isEmpty)
-    val overlap = support(8, SupportAction.Run(RunKind.Overlap))
-    val competing = pair.copy(rules = Vector(overlap, wide))
-    assert(prepare(competing)._2.paths.map(_.instruction) == Vector(overlap.instruction))
-    assert(prepare(competing, Some(RuleRef(pair.id,1)))._2.paths.map(_.instruction) == Vector(wide.instruction))
-    val group = first.copy(rules = Vector(sprint.copy(target = Target.Everyone)),
-      runLimits = Vector(cap(1).copy(group = Target.Everyone)))
-    assert(prepare(group)._2.paths.size == 1)
-    assert(prepare(first.copy(rules = Vector(cover)))._2.paths.isEmpty)
+    val pressureExample = prepare(defendEntries.head)
+    assert(pressureExample.scene.get.distances == metres(5))
+    val pair = prepare(first)
+    assert(pair.matched.size == 2 && pair.scene.get.possession == scene.possession)
+    assert(prepare(first, Some(RuleRef(first.id,1))).matched.contains(RuleRef(first.id,1)))
+    val positions = slots.map(s => RehearsalSpot(s.point))
+    val setup = RehearsalSetup(positions,positions,None,42,true)
+    val actual = Rehearsal.startScene(board,scene,setup).toOption.get
+    assert(actual.ballLane == Some(BallLane.Centre) && actual.distances.find(_.player==passer).get.metres.value == 0)
+    val outside = RehearsalSpot(FormationPoint(-1,50))
+    assert(Rehearsal.startScene(board,scene,setup.copy(players = positions.updated(2,outside))).isLeft)
+    assert(Rehearsal.startScene(board,scene.copy(possession = PossessionCase.Unknown),setup).isLeft)
+    assert(Rehearsal.startScene(board,scene,setup.copy(opponentHolder = Some(1))).isLeft)
+    val against = scene.copy(possession = PossessionCase.Theirs(Some(DefencePhase.Settled),Some(true)))
+    assert(Rehearsal.startScene(board,against,setup.copy(opponentHolder = Some(0))).exists(_.ballLane.contains(BallLane.Left)))
     BallAction.values.foreach { action =>
       val i = Instruction.WithBall(action, Some(AttackPhase.Settled))
-      val (demo, playback) = prepare(first.copy(rules = Vector(send.copy(instruction = i, score = Some(ScoreState.Trailing)))))
+      val demo = prepare(first.copy(rules = Vector(send.copy(instruction = i, score = Some(ScoreState.Trailing)))))
       assert(demo.scene.exists(s => s.score.contains(ScoreState.Trailing) &&
         s.possession == PossessionCase.Ours(Some(AttackPhase.Settled), OwnHolder.Player(passer))))
-      assert(playback.paths.map(_.instruction) == Vector(i))
     }

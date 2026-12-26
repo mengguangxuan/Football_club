@@ -1,5 +1,6 @@
 package services.tactics.routes
 
+import services.career.objects.CareerError
 import services.career.objects.apiTypes.WorldUpdate
 import services.system.api.{APIRoute, DeferredRoute}
 import services.system.api.APIRoute.atRevision
@@ -15,7 +16,7 @@ object TacticRoutes:
     atRevision(APIRoute[PreviewTacticMessage, TacticPreview]),
     atRevision(APIRoute[PreviewBoardSituationMessage, SituationPreview]),
     atRevision(APIRoute[FindTriggerExampleMessage, TriggerExample]),
-    atRevision(APIRoute[PreviewTacticRehearsalMessage, TacticRehearsal]),
+    DeferredRoute.query[PreviewTacticRehearsalMessage, CareerError, TacticRehearsal](APIRoute.failure),
     DeferredRoute.read[TranslateCoachTacticMessage, TranslationResult],
     APIRoute[SaveTacticMessage, WorldUpdate]
   )
