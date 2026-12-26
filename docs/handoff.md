@@ -1,12 +1,16 @@
 # 足球俱乐部执教游戏交接
 
-更新于 2026-12-25。项目在 `D:/2026autumn/software_making/football`。先读 [AGENTS.md](../AGENTS.md)。下方“项目概况”起保留早期前端重构和业务入口清单，当前工作以本节为准。
+更新于 2026-12-26。项目在 `D:/2026autumn/software_making/football`。先读 [AGENTS.md](../AGENTS.md)。下方“项目概况”起保留早期前端重构和业务入口清单，当前工作以本节为准。
 
 [文档目录](README.md) · [课程版战术方案与验收](tactics/tactics-v1.md)
 
 ## 共享 AI 服务已就绪
 
-[调用示例、配置与事务边界](backend/ai-service.md)。后端 ai 模块提供 GenerateTextMessage 和 GenerateStructuredMessage，未注册通用 HTTP 路由。Windows JVM 经 Ubuntu-24.04 的 Codex CLI 0.179.0 实测中文文本和结构化报价通过。游戏调用默认使用 gpt-6-luna，可用 FOOTBALL_AI_MODEL 覆盖，不改变开发用 Codex 的设置。服务首次调用时初始化。董事会追加预算和卖方谈判已使用 DeferredRoute，在两次短事务之间推理。更衣室或战术翻译可复用。
+[调用示例、配置与事务边界](backend/ai-service.md)。后端 ai 模块提供 GenerateTextMessage 和 GenerateStructuredMessage，未注册通用 HTTP 路由。Windows JVM 经 Ubuntu-24.04 的 Codex CLI 0.179.0 实测中文文本和结构化报价通过。游戏调用默认使用 gpt-6-luna，可用 FOOTBALL_AI_MODEL 覆盖，不改变开发用 Codex 的设置。服务首次调用时初始化。董事会追加预算、卖方谈判与战术助教已使用 DeferredRoute，在两次短事务之间推理。
+
+### 战术助教分项采纳
+
+T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应为 `{at, items}`，每项含原话和对应结果，详见[翻译契约与自动复核](tactics/coach-tactics.md#codex-的职责)。错误和疑似误拒最多集中复核一次。教练可以只勾选部分提案，未采纳的原话留在输入框。对照[曼联多项指令示例](tactics/natural-language-to-match.md#为什么一条翻译请求能表达多条指令)演示。局面推演、检查草稿与采纳都不写入生涯，存档与引擎协议保持不变。
 
 ## 当前优先级　投票制 Demo
 
@@ -67,7 +71,7 @@
 - [ ] 演示结束后再重构 Rule 和 Instruction。先列出教练原话与反例，区分执行人、当前持球人和希望找到的接球人。验证作用对象与动作的合法组合，保留个人、具体阵型位置和位置类别的不同继承方式。
 - [ ] 区分阵型职责、球员实时位置与预计接球落点。尝试用传球起点、接球对象和相对球门、防线、球或队友的空间条件组合表达传中、转移、直塞和倒三角。允许多个条件同时成立，区分接球人起跑时的位置与球的落点。验证同一套条件能否复用于跑位和防守。
 - [ ] Scala 编译偏好，GRF 按候选接球人与落点调整评分，自行选择短传、长传或高球。保留风险、越位和替代传球判断。用「后卫优先找 B 费」和「B 费给库尼亚传身后」做有无偏好的对照。另行评估「后场断球后的第一脚」所需的事件记忆。
-- [ ] 同步评估旧方案和比赛快照、战术助教的部分采纳与误拒、预览、引擎协议和回放证据。用「阵地战多传中」回归 Settled 条件，用「防守回撤保护中卫」检验防守与进攻接应的边界。
+- [ ] 重构时同步评估旧方案和比赛快照、预览、引擎协议和回放证据。复用已加入的[翻译回归测试](../backend/src/test/scala/services/tactics/TranslationTest.scala)，检查分组采纳、阵地战传中和防守回撤的能力边界。
 
 ## 当前进展　独立战术服务
 

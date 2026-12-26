@@ -110,7 +110,7 @@ T01–T70 归 `tactics`。除标「写」的行，均为只读，含 AI 提案�
 
 | 编号 | 阶段 | 消息与返回 | 教练要做什么，如何判定结果 |
 | --- | --- | --- | --- |
-| T51 | 现 | `TranslateCoachTactic(matchId?, formation, lineup?, selected?, instruction) → TranslationResult` | 将一句话转成一条含多条规则的候选，或返回澄清、无法表达。禁止直接写入 |
+| T51 | 现 | `TranslateCoachTactic(matchId?, formation, lineup?, selected?, instruction) → TranslationResult` | 将一段话分组，逐组返回候选、澄清问题、能力限制或校验失败。按组采纳到草稿，禁止直接写入 |
 | T52 | 扩 | `ResolveCoachReferences(formation, lineup?, mentions) → ReferenceCandidates` | 消解「B 费」「右后卫」「他」等指代。保留球员与位置两种含义，重名时给出候选供选择 |
 | T53 | 扩 | `ExplainCoachTactic(formation, entry) → CoachExplanation` | 读回结构化战术的含义、换人继承和无法承诺的结果。按规则生成可追溯说明，离线也能用 |
 | T54 | 研 | `ProposeTacticRevision(board, entryId, request) → RevisionOptions` | 修改已有条目，如「只在落后时这样打」。列出前后差异、未变字段、删掉的要求，不能改其他条目 |

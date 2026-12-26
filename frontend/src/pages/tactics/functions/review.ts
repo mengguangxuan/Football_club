@@ -104,7 +104,8 @@ export function describe(rule: Rule, roster: Athlete[]) {
   const carrier = 'Support' in i && i.Support.when.carrier
   const conditions = [
     rule.score && { Leading: '领先', Level: '持平', Trailing: '落后' }[rule.score],
-    phase && (phase === 'Transition' ? '转换期' : '稳定期'),
+    phase && ('Defend' in i ? (phase === 'Transition' ? '转换防守' : '阵地防守')
+      : (phase === 'Transition' ? '转换进攻' : '阵地进攻')),
     when?.self.side && (when.self.side === 'Strong' ? '强侧' : '弱侧'),
     when?.self.within != null && '离球 ≤ ' + when.self.within + ' 米',
     carrier && targetName(carrier.who, roster) + '持球',
@@ -112,4 +113,11 @@ export function describe(rule: Rule, roster: Athlete[]) {
   ].filter(Boolean)
   const tendency = { Often: '多', Balanced: '正常', Rarely: '少' }[rule.tendency]
   return [...conditions, targetName(rule.target, roster) + ' · ' + tendency + actions[action]].join('，')
+}
+
+export function entryLines(entry: Pick<CoachTactic, 'rules' | 'runLimits'>, roster: Athlete[]) {
+  return [
+    ...entry.rules.map((r) => describe(r, roster)),
+    ...entry.runLimits.map((l) => targetName(l.group, roster) + ' · ' + actions[l.kind] + '最多 ' + l.maximum + ' 人'),
+  ]
 }

@@ -47,12 +47,31 @@ enum Translation:
     rules: Vector[Rule], runLimits: Vector[RunLimit])
   case NeedsClarification(question: String)
   case Unsupported(requirements: NonEmptyVector[String])
+  case Unverified
+
+final case class TranslationItem(source: String, translation: Translation)
+final case class TranslationResult(at: ReadAt, items: NonEmptyVector[TranslationItem])
 ```
 
-战术服务通过[共享 AI 服务](../../backend/src/main/scala/services/tactics/api/TranslateCoachTacticMessage.scala)生成候选。只读接口 `POST /api/translatecoachtactic` 返回 `{at, translation}`。每次输入 1 至 2000 字符的教练原话和阵型，可选比赛、名单与选中目标。服务核对球队和球员引用，发给模型的上下文包括本队球员 ID、姓名、位置、候选布置与可用动作。球员实际能力留给后续预览检查。模型调用前释放数据库连接，返回后重新核对身份与生涯版本，前端只展示与当前草稿对应的结果。
+战术服务通过[共享 AI 服务](../../backend/src/main/scala/services/tactics/api/TranslateCoachTacticMessage.scala)生成候选。只读接口 `POST /api/translatecoachtactic` 返回 `{at, items}`。每次输入 1 至 2000 字符的教练原话和阵型，可选比赛、名单与选中目标。服务核对球队和球员引用，发给模型的上下文包括本队球员 ID、姓名、位置、候选布置与可用动作。球员实际能力留给后续预览检查。模型调用前释放数据库连接，返回后重新核对身份与生涯版本，前端只展示与当前草稿对应的结果。
+
+每项包含一段连续原话 `source` 和一个 `translation`。教练以整项为单位勾选。比如「B 费多直塞，他持球时库尼亚打身后」的两条规则共用持球人，采纳时成为一个条目。追加的「阵地战边锋多传中」可单独采纳。共享人数限制和它约束的配合也应放在同一项内。
+
+| 分项结果 | 教练能做什么 |
+| --- | --- |
+| Proposed | 核对原话、动作、条件和限额，勾选后加入本地草稿 |
+| NeedsClarification | 补充具体人选或消除歧义，再生成提案 |
+| Unsupported | 查看缺少的能力，保留或改写这段原话 |
+| Unverified | 该项未通过校验且复核未修复。可重新生成，不会加入草稿 |
+
+### 一次请求内的复核
+
+1. 共享 AI 服务先检查输出格式。[战术校验器](../../backend/src/main/scala/services/tactics/utils/TranslationWire.scala)核对原话顺序和覆盖范围，允许分项之间省去空白或分隔标点。每组独立转换成规则和限额，检查球员、槽位、字段组合与组内冲突。
+2. 格式错误或原话有遗漏时，带原因重试整段。能划分原话时，只复核出错和被判为不支持的部分。若模型误把几项独立安排合在一起拒绝，允许在该组内细分。所有子项必须通过校验且完整覆盖该组原话。复核仍使用相同的阵型、名单、能力目录和原话，不能改动已通过的候选。
+3. 每次翻译最多调用两次模型。已通过的分组在局部复核失败时仍可采纳。整段始终无法解析时，页面保留输入供重试。球员身份是否与昵称一致、语义上哪些动作相互依赖，仍需教练对照明细确认。
 
 - 「他」指代不清、选择了球员却要求接替者继承时，先澄清。回答后把澄清结果并入教练确认的原话重新翻译。「接到这次套上的分球才传中」需要跨事件记忆，当前返回 Unsupported，不能擅自改成每次拿球都多传中。
-- Scala 严格解码候选，拒绝未知字段、空内容和虚构引用。超时或格式错误保留原稿，允许重试或手动编辑。部分无法表达时列出缺失要求，等待改写。原话由客户端保留，ID、基版、其他条目和比赛状态均不交给模型改写。
+- 每个采纳项由前端分配独立 ID，条目只记录对应原话。其他原话留在输入框。整套方案中的跨条目冲突由「检查草稿」和保存前的预览核对。原有条目、基版和比赛状态均不交给模型改写。
 - Codex 无权保存、下达换人、逐帧指挥或替教练给出成败结论。手动创建与翻译结果共用后续校验和提交。
 
 ## 提交顺序

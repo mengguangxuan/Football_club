@@ -9,6 +9,8 @@ enum Translation:
   case Proposed(name: String, explanation: String, rules: Vector[Rule], runLimits: Vector[RunLimit])
   case NeedsClarification(question: String)
   case Unsupported(requirements: NonEmptyVector[String])
+  /** Only the server can mark a group as unverified after an unsuccessful repair. */
+  case Unverified
 
 object Translation:
   given Encoder[Translation] = deriveEncoder

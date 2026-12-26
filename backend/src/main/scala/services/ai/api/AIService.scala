@@ -23,7 +23,7 @@ private[ai] final class AIService private (
   def generate(request: AIRequest, schema: Option[Json]): IO[Either[AIError, String]] =
     execute[String](request, schema)(Right(_))
 
-  def execute[A](request: AIRequest, schema: Option[Json])(
+  def execute[A](request: AIRequest, schema: Option[Json], retryTransient: Boolean = true)(
       decode: String => Either[AIError, A]): IO[Either[AIError, A]] =
     val kind = if schema.isDefined then "structured" else "text"
     val job: IO[Either[AIError, String]] = IO.defer {
@@ -33,7 +33,7 @@ private[ai] final class AIService private (
           prompt.getBytes(UTF_8).length > 65536 then IO.pure(Left(AIError.InvalidRequest))
       else admission.tryAcquire.bracket {
         case false => IO.pure(Left(AIError.Busy): Either[AIError, String])
-        case true => slots.permit.use(_ => attempt(prompt, schema, config.retries))
+        case true => slots.permit.use(_ => attempt(prompt, schema, if retryTransient then config.retries else 0))
       }(taken => if taken then admission.release else IO.unit)
     }
     job.map(_.flatMap(decode)).timeoutTo(config.timeout, IO.pure(Left(AIError.Timeout)))

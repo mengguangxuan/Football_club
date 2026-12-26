@@ -15,13 +15,15 @@ import { reviewProblems } from '../functions/review'
 
 interface Props {
   tactic: Tactic
+  instruction: string
+  setInstruction: (text: string) => void
   lineup: Lineup
   change: (lineup: Lineup) => void
   roster: Athlete[]
   fixture?: Match
 }
 
-export function Editor({ tactic, lineup, change, roster, fixture }: Props) {
+export function Editor({ tactic, instruction, setInstruction, lineup, change, roster, fixture }: Props) {
   const { at, team: teamId, busy, run } = useCareer()
   const [draft, setDraft] = useState(tactic)
   const [rehearsing, setRehearsing] = useState(false)
@@ -64,9 +66,10 @@ export function Editor({ tactic, lineup, change, roster, fixture }: Props) {
           disabled={busy} change={(next) => setDraft((d) => ({ ...d, formation: next }))} />
         <div className="grid min-w-0 gap-5">
           <CoachingDesk
+            instruction={instruction} setInstruction={setInstruction}
             query={query} proposal={proposal} lineup={lineup} roster={roster} matchId={fixture?.id}
             disabled={busy || !valid} changed={changed}
-            add={(entry) => setDraft((d) => ({ ...d, entries: [...d.entries, entry] }))}
+            add={(entries) => setDraft((d) => ({ ...d, entries: [...d.entries, ...entries] }))}
             remove={(id) => setDraft((d) => ({ ...d, entries: d.entries.filter((e) => e.id !== id) }))}
           />
           <section className="panel">

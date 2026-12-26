@@ -25,4 +25,4 @@ object FootballUnitTests extends IOApp.Simple:
     FormationPositionTest.verify()
     services.matches.FixtureRulesRegression.verify()
     TimelineRegression.verify(frame, home, player)
-  }
+  } *> services.tactics.TranslationTest.corrections

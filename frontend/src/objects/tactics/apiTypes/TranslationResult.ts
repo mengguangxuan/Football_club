@@ -5,8 +5,14 @@ export type Translation =
   | { Proposed: Pick<CoachTactic, 'name' | 'rules' | 'runLimits'> & { explanation: string } }
   | { NeedsClarification: { question: string } }
   | { Unsupported: { requirements: string[] } }
+  | { Unverified: Record<string, never> }
+
+export interface TranslationItem {
+  source: string
+  translation: Translation
+}
 
 export interface TranslationResult {
   at: ReadAt
-  translation: Translation
+  items: TranslationItem[]
 }

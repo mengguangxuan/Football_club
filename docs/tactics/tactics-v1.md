@@ -69,7 +69,7 @@ val near = Rule(strikers, Instruction.Defend(DefenceAction.Press,
 
 详细设计分为 [Scala 到 GRF 的协议](grf-directive-protocol.md)、[C++ 决策与执行](grf-directive-execution.md)和[如何验证战术生效](grf-directive-checks.md)。以下是拟实施流程。
 
-1. 战术板和 Codex 共用当前战术草稿。教练可以[逐条新建、翻译并在赛后归档战术](coach-tactics.md)。Codex 只提议当前一条，保留其他条目。球员重名、要求超出表达范围时提示教练。比赛逐帧决策不调用 Codex。
+1. 在战术板输入一段教练原话，Codex [按意图生成分组提案](coach-tactics.md)。教练可逐组采纳，保留其他条目。球员重名、要求超出表达范围时提示教练。比赛逐帧决策不调用 Codex。
 2. Scala 的 `tactics` 服务区分外部提案和领域对象，校验范围、引用、冲突和版本，保存新版本。`matches` 服务读取所选版本，转换为引擎协议并记录实际生效时刻。现有战术的指令与约束集合初始为空。
 3. 开场与临场都传递规则。[增量判断](../../backend/src/main/scala/services/matches/utils/grf/GrfRequestBuilder.scala#L69)要覆盖仅改偏好或人数上限的情形。旧协议无法执行时明确报错。
 4. GRF 从同一帧生成候选动作，合并同人同动作的偏好，再统一检查在执行和新申请的跑动。先保留仍合法的任务，再按候选评分分配余量，同分按阵型位置顺序。新上限收紧时也要重新检查已有任务，超额者退出。

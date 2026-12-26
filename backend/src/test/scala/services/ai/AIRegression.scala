@@ -61,6 +61,10 @@ object AIRegression extends IOApp.Simple:
     result <- flaky.generate(req, None)
     count <- attempts.get
     _ <- IO(assert(result.contains("ok") && count == 2))
+    _ <- attempts.set(0)
+    single <- GenerateStructuredMessage[Reply](req, schema, retryTransient = false).planWith(flaky)
+    used <- attempts.get
+    _ <- IO(assert(single == Left(AIError.Transient) && used == 1))
   yield ()
 
   private def queued = for

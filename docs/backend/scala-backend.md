@@ -156,7 +156,7 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 通过 `POST /api/getteamtactics` 查询球队战术，用 `POST /api/gettactic` 读取指定版本。完整草稿 draft 含 formation、全部 16 项 instructions 和 entries。新建用 `{Create: {id, draft}}`，修订用 `{Revise: {id, baseVersion, draft}}`。baseVersion 取当前方案版本。用 `POST /api/previewtactic` 检查 proposal，确认后用新操作 ID 和同一提案调用 `POST /api/savetactic`。服务端分配版本，首版为 1。旧的 tactic 入参已移除，原有存储和读取格式保留。
 
-[首期五个接口与请求示例](../tactics/tactics-api-design.md#首期的五个新增接口)均走已认证的 POST。查询编辑能力用 `/api/gettacticcapabilities`，单条翻译用 `/api/translatecoachtactic`，整套检查用 `/api/previewtactic`，假设局面用 `/api/previewboardsituation`，已保存版本的本场名单检查用 `/api/previewmatchplan`。翻译依赖共享 AI 服务，返回 `{at, translation}`。五项操作均不提交时间轴。
+[首期五个接口与请求示例](../tactics/tactics-api-design.md#首期的五个新增接口)均走已认证的 POST。查询编辑能力用 `/api/gettacticcapabilities`，分项翻译用 `/api/translatecoachtactic`，整套检查用 `/api/previewtactic`，假设局面用 `/api/previewboardsituation`，已保存版本的本场名单检查用 `/api/previewmatchplan`。翻译依赖共享 AI 服务，返回 `{at, items}`，其中[每项含一段原话和对应结果](../tactics/coach-tactics.md#codex-的职责)。五项操作均不提交时间轴。
 
 `offense` 和 `defense` 分别控制进攻和防守。Width 调整横向宽度，Depth 调整前后跨度，OwnHalf 越大越偏本方球门。MidfieldFocus 越大中场越靠前，MidfieldFocusStrength 调整影响强度。SideFocusStrength 增加纵向重心对控球态势的权重，MicroFocusStrength 增加向局部比赛焦点靠拢的程度。两个盘带参数分别控制向中路靠拢和向球门推进的倾向。它们都是球队输入，实际位置还受角色、球权和比赛局面影响。
 

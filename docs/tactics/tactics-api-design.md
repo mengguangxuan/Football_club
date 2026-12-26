@@ -86,7 +86,7 @@ flowchart TD
 | 接口 | 请求中的关键字段 | 页面拿到什么 | 不能越过的边界 |
 | --- | --- | --- | --- |
 | T30 `/api/gettacticcapabilities` | worldId、revision?、teamId | 三个分支、动作、可选条件、参数范围、可限额跑动、能力版本 | 描述编辑器可表达的动作。engineVerified 为 false 时未核验安装的 GRF |
-| T51 `/api/translatecoachtactic` | 同上，加 formation、lineup?、matchId?、selected?、instruction | 返回 at 和 translation，后者为 Proposed、NeedsClarification 或 Unsupported，见[翻译契约](coach-tactics.md#codex-的职责) | 仅建议一条。不能改 ID、基版、其他条目、名单或比赛 |
+| T51 `/api/translatecoachtactic` | 同上，加 formation、lineup?、matchId?、selected?、instruction | 返回 at 和有序 items，每项包含 source 和 translation，见[翻译契约](coach-tactics.md#codex-的职责) | 教练按组采纳。不能改 ID、基版、其他条目、名单或比赛 |
 | T04 `/api/previewtactic` | 同上基础读字段，加 proposal | Rejected 返回全部可定位问题，Ready 返回候选、提醒、归一化结果和来源 | 不预占版本，不授予写权限，不要求已经有首发 |
 | T42 `/api/previewboardsituation` | 基础读字段，加 board、scene | 逐人逐动作的判定、理由、有效倾向、相关限额、来源 | 假设局面，不推进比赛，不模拟传球成败，不改训练数据 |
 | M01 `/api/previewmatchplan` | 基础读字段，加 matchId、selection | 每条执行者、持球人和限额组的合格人选、缺口及能力差距 | 只读已保存版本。可用不等于此刻满足球权或一定执行 |
@@ -241,7 +241,7 @@ M04 和 M05 暂缓。[当前 trace](grf-directives.md#诊断与测试)有容量�
 
 - 每项公开操作一个 Scala 消息文件和同名 TypeScript 调用器，按 [APIRoute](../../backend/src/main/scala/services/system/api/APIRoute.scala) 推导 POST 路径。领域枚举和分支两端一一对应。内部消息不注册 HTTP。每个组合请求一次加载所需事实，集合扫描和归一化在服务内复用，避免逐人逐条查库。
 - 普通读取提交 worldId 和可选 revision，由服务端解析 ReadAt。鉴权核对生涯、球队、教练任期和数据可见性。前端无权提供可信 actor、时间、球员能力或正式事件。无效输入 400，未登录 401，越权 403，未知或不可见版本 404，时序冲突 409。能在草稿中修正的业务问题由 T04 返回 200 Rejected。
-- T51 通过 [DeferredRoute.read](../../backend/src/main/scala/services/system/api/DeferredRoute.scala) 分阶段执行只读调用。先鉴权、解析 revision、读取必要事实并释放连接，再调用 AI，最后重新核对身份与请求版本。原始读取版本随响应返回。前端将结果与发起时的生涯版本、草稿、输入和局面绑定。超时、格式错误和虚构 ID 不产生候选，保留阵型编辑与原有条目，禁止生成空版本或占用 revision。
+- T51 通过 [DeferredRoute.read](../../backend/src/main/scala/services/system/api/DeferredRoute.scala) 分阶段执行只读调用。先鉴权、解析 revision、读取必要事实并释放连接，再调用 AI，最后重新核对身份与请求版本。原始读取版本随响应返回。校验失败或模型报告不支持时最多复核一次。未通过的分组不能加入草稿，已通过的独立项仍可采纳。前端将结果与发起时的生涯版本、阵型、名单和输入绑定。翻译不占用 revision。
 - T03 的 Create、Revise 使用[同一提案格式](tactics-api.md#草稿与版本)。前端和后端已同步替换旧 tactic 参数并更新测试，保留历史方案的读取语义。提交走 [TimelineWrite](../../backend/src/main/scala/services/timeline/api/TimelineWrite.scala)，检查 expectedRevision、执教权、基版与内容。同一操作 ID 原样重试返回旧回执，改内容返回 409。事务中版本、事件、回执一起提交或回滚。
 - 全量预览可跳过，写入必须重做校验。T04 可对无名单方案运行，T42 只接受合法的试排与完整的规则结构。M01 读已保存版本，不能接受草稿顶替。线上不依赖 T42 的输出执行正式比赛。
 - T40 和 T43–T50 等组合查询只接受有界集合，先按当前试排限定最多 11 名在场者，候选与场景设显式上限。搜索超过预算返回未完成和已检查范围，不能声称找不到反例。T47 首版只允许有限断言，如「两条指定规则不能同时命中」，禁止执行用户公式。
