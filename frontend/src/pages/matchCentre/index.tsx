@@ -68,7 +68,7 @@ export function MatchCentre({ id }: { id?: string }) {
                       className="primary"
                       disabled={busy}
                       onClick={() =>
-                        run((send) => advanceCalendar(at, team, game.kickoff, send), '已抵达比赛日')
+                        run((send) => advanceCalendar(at, team, { until: game.kickoff }, send), '已抵达比赛日')
                       }
                     >
                       推进到开球

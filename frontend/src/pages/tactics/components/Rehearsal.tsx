@@ -1,3 +1,5 @@
+import { useCareer } from '@/layouts/career'
+import { advanceCalendar } from '@/layouts/advanceCalendar'
 import { useState } from 'react'
 import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { Board } from '@/objects/tactics/apiTypes/Board'
@@ -50,7 +52,7 @@ function Selection(props: Props) {
   })))
   const focus = options.find((o) => o.key === choice)?.ref ?? null
   const request = { ...query, board, focus }
-  const key = JSON.stringify([request, manual, manual && scene, manual && placement])
+  const key = JSON.stringify([query.worldId, query.teamId, board, focus, manual, manual && scene, manual && placement])
   const search = useQuery(key, async () => {
     if (manual || !options.length) return null
     return (await new FindTriggerExampleApi(request).send()).scene
@@ -107,6 +109,7 @@ type Mode = 'current' | 'baseline'
 function Playback({ opening, query, roster, place, stage, mode, setMode }: Props & {
   stage: Placement; mode: Mode; setMode: (next: Mode) => void
 }) {
+  const { at, team, busy, run: commit } = useCareer()
   const [cache, save] = useState<Partial<Record<Mode, TacticRehearsal>>>({})
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -143,10 +146,15 @@ function Playback({ opening, query, roster, place, stage, mode, setMode }: Props
     setError('')
     setPending(true)
     try {
-      const next = await new PreviewTacticRehearsalApi({ ...query, board: opening, scene,
-        setup: setupFor(stage, mode === 'current') }).send()
-      save((prev) => ({ ...prev, [mode]: next }))
-      playFromStart()
+      const ok = await commit(async send => {
+        const next = await new PreviewTacticRehearsalApi({ ...query, board: opening, scene,
+          setup: setupFor(stage, mode === 'current') }).send()
+        const elapsed = await advanceCalendar(at, team, 'practice', send)
+        save((prev) => ({ ...prev, [mode]: next }))
+        return elapsed
+      }, '演练完成。')
+      if (ok) playFromStart()
+      else setError('演练未完成，请查看页面顶部提示。')
     } catch (err) {
       setError(err instanceof Error ? err.message : '演练失败，请重试。')
     } finally {
@@ -176,7 +184,8 @@ function Playback({ opening, query, roster, place, stage, mode, setMode }: Props
               {[0.5, 1, 1.5, 2].map((v) => <option key={v} value={v}>{v}×</option>)}
             </select>
           </> : <>
-            <button className="primary" disabled={pending || !!missing} onClick={run}>{pending ? 'GRF 推演中…' : '运行演练'}</button>
+            <button className="primary" disabled={pending || busy || !!missing} onClick={run}>{pending ? 'GRF 推演中…' : '运行演练'}</button>
+            <span className="text-muted">每次 5 分钟</span>
             <span role="status" className={missing ? 'text-amber-200' : 'text-muted'}>
               {missing || (pending ? '正在计算双方跑动与球路' : '11 对 11 · 最多 8 秒 · 死球即停')}
             </span>

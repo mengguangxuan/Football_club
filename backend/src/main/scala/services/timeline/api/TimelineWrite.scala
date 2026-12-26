@@ -29,6 +29,7 @@ trait TimelineWrite extends APIMessage[Either[CareerError, WorldUpdate]]:
             step <- EitherT(ReserveRevisionMessage(op, op.base.instant).plan(c))
             events <- execute(c, step, career.seed)
             _ <- EitherT(AppendEventsMessage(step, events).plan(c))
+            _ <- ActivityTime.elapse(c, op, actor, command, step.at, events, career.seed)
             saved <- EitherT(FinishOperationMessage(op).plan(c))
           yield saved
     yield receipt).value

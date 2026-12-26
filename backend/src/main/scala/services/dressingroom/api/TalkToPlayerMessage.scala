@@ -14,7 +14,7 @@ import services.career.objects.apiTypes.WorldWrite
 import services.dressingroom.objects.CoachConversation
 import services.dressingroom.tables.ConversationTable.ConversationTable
 import services.dressingroom.utils.{DressingRoom, PlayerReply}
-import services.matches.api.GetRecentMatchPlayersMessage
+import services.matches.api.{GetRecentMatchPlayersMessage, CheckActivityWindowMessage}
 import services.squad.api.GetRegisteredSquadMessage
 import services.squad.objects.TeamId
 import services.system.api.DeferredRoute
@@ -31,6 +31,7 @@ final case class TalkToPlayerMessage(write: WorldWrite, actor: String, teamId: T
         case pending: Operation.Pending =>
           val at = pending.base
           for
+            _ <- EitherT(CheckActivityWindowMessage(at, teamId).plan(c))
             roster <- EitherT(GetRegisteredSquadMessage(at, teamId, at.instant).plan(c))
             recent <- EitherT.liftF(GetRecentMatchPlayersMessage(at, teamId, None).plan(c))
             latest = recent.headOption.flatMap(_._2.find(_.athleteId == athleteId))

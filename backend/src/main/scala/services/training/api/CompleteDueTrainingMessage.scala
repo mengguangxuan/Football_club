@@ -11,15 +11,15 @@ import services.dressingroom.api.ReactToTrainingMessage
 import services.squad.api.GetRegisteredSquadMessage
 import services.system.api.APIMessage
 import services.timeline.api.{AppendEventsMessage, ReserveRevisionMessage}
-import services.timeline.objects.Operation
+import services.timeline.objects.{Operation, ReadAt}
 import services.training.objects.TrainingState
 import services.training.tables.TrainingTable.TrainingTable
 import services.training.utils.TrainingRules
 
-final case class CompleteDueTrainingMessage(operation: Operation.Pending, target: Instant)
+final case class CompleteDueTrainingMessage(operation: Operation.Pending, from: ReadAt, target: Instant)
     extends APIMessage[Either[CareerError, Instant]]:
   def plan(c: Connection): IO[Either[CareerError, Instant]] =
-    TrainingTable.read(c, operation.base).flatMap { sessions =>
+    TrainingTable.read(c, from).flatMap { sessions =>
       val due = sessions.filter(t => t.state == TrainingState.Scheduled && !t.endsAt.isAfter(target))
         .sortBy(t => (t.endsAt, t.id.value))
       due.traverse_ { session =>
@@ -36,5 +36,5 @@ final case class CompleteDueTrainingMessage(operation: Operation.Pending, target
           _ <- EitherT.liftF(TrainingTable.append(c, step, session.copy(state = TrainingState.Completed(effects))))
           _ <- EitherT(AppendEventsMessage(step, CareerEvent.TrainingCompleted(session.id) +: reactions).plan(c))
         yield ()
-      }.as(due.lastOption.fold(operation.base.instant)(_.endsAt)).value
+      }.as(due.lastOption.fold(from.instant)(_.endsAt)).value
     }

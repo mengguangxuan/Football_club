@@ -44,7 +44,9 @@ private[system] object MatchReportSmoke:
       talks <- read[Vector[CoachConversation]]("getconversations", "teamId" -> home.asJson)
       prior <- read[Vector[CoachConversation]]("getconversations", "teamId" -> home.asJson, "revision" -> past.revision.asJson)
       _ <- IO {
-        assert(report.matchId == fixture && report.revision == finished.revision)
+        assert(report.matchId == fixture && report.revision < finished.revision)
+        assert(history.entries.find(_.revision == report.revision).exists(
+          _.events.contains(services.career.objects.CareerEvent.MatchFinished(fixture))))
         assert(report.schemaVersion == 9 && report.rulesVersion == 11 && report.build.nonEmpty)
         assert(report.teamIds == Vector(home, away))
         assert(report.squads == Vector(homeRoster, awayRoster).map(_.map(_.id)))

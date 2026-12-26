@@ -30,7 +30,7 @@ export function CoachDesk() {
         const advance = () => {
           if (!fixture || live(fixture) || Date.parse(fixture.kickoff) <= Date.parse(at.instant))
             return navigate('match')
-          void run((send) => advanceCalendar(at, team, fixture.kickoff, send), '已推进到开球时间。')
+          void run((send) => advanceCalendar(at, team, { until: fixture.kickoff }, send), '已推进到开球时间。')
         }
         return (
           <Overview

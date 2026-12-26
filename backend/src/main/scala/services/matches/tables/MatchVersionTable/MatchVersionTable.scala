@@ -249,3 +249,16 @@ private[matches] object MatchVersionTable:
       }
     }
   }
+
+  private val beforeSql = "SELECT payload " + visibleSql + """
+    AND state='Scheduled' AND (kickoff_sec,kickoff_nano)<(?,?) ORDER BY kickoff_sec,kickoff_nano,match_id
+    """
+  def scheduledBefore(c: Connection, at: ReadAt, until: Instant): IO[Vector[Match]] = IO.blocking {
+    Using.resource(c.prepareStatement(beforeSql)) { stmt =>
+      stmt.setString(1, at.worldId.value)
+      stmt.setLong(2, at.revision)
+      stmt.setLong(3, until.getEpochSecond)
+      stmt.setInt(4, until.getNano)
+      Using.resource(stmt.executeQuery())(readMatches)
+    }
+  }

@@ -10,7 +10,7 @@ import services.finance.objects.ClubDecision
 import services.finance.objects.apiTypes.ClubFinances
 import services.finance.tables.ClubDecisionTable.ClubDecisionTable
 import services.finance.utils.{BoardPolicy, DecisionOptions}
-import services.matches.api.HasPlayingMatchMessage
+import services.matches.api.CheckActivityWindowMessage
 import services.squad.api.{GetRegisteredCoachMessage, GetTeamsMessage}
 import services.squad.objects.{CoachControl, Team, TeamId}
 import services.system.api.DeferredRoute
@@ -43,8 +43,7 @@ private[finance] trait DecisionRequest extends DeferredRoute.Request:
             coach <- EitherT(GetRegisteredCoachMessage(at, teamId, at.instant).plan(c))
             _ <- EitherT.cond[IO](coach.exists(_.control == CoachControl.Player), (),
               CareerError.InvalidState("只能代表执教球队谈判"))
-            playing <- EitherT.liftF(HasPlayingMatchMessage(at).plan(c))
-            _ <- EitherT.cond[IO](!playing, (), CareerError.InvalidState("请先完成比赛"))
+            _ <- EitherT(CheckActivityWindowMessage(at, teamId).plan(c))
             teams <- EitherT(GetTeamsMessage(at).plan(c))
             finances <- EitherT(GetClubFinancesMessage(at).plan(c))
             task <- prepare(c, at, teams, finances, choose)

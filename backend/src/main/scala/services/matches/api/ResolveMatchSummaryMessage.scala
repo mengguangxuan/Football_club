@@ -4,6 +4,11 @@ import io.circe.{Decoder, Encoder, Json}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import services.career.objects.apiTypes.WorldWrite
+import java.sql.Connection
+import services.career.objects.CareerEvent
+import services.timeline.objects.WriteStep
+import services.timeline.api.ValidateStepMessage
+import cats.data.EitherT
 import services.matches.objects.*
 import services.timeline.objects.TimelineCommand
 import MatchWrite.{Check, Context}
@@ -16,6 +21,9 @@ final case class ResolveMatchSummaryMessage(
 ) extends MatchWrite:
   protected def command = TimelineCommand.ResolveMatchSummary
   protected def operationKey = matchId.asJson
+
+  def planAt(c: Connection, step: WriteStep, seed: Long): Check[Vector[CareerEvent]] =
+    EitherT(ValidateStepMessage(step).plan(c)).flatMap(_ => execute(c, step, seed))
 
   private[matches] def play(ctx: Context): Check[Match] =
     for

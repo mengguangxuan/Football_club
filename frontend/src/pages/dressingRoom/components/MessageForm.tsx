@@ -27,7 +27,7 @@ export function MessageForm({ name, team, athleteId, busy, run }: ConversationAc
       }}
     >
       <label className="block text-sm text-muted">
-        给{name}发消息
+        给{name}发消息 · 每轮 3 分钟
         <textarea
           disabled={waiting}
           rows={3}

@@ -27,7 +27,7 @@ final case class ReserveRevisionMessage(operation: Operation.Pending, instant: I
         TimelineHeadTable.advance(connection, at, instant).flatMap {
           case false => IO.pure(Left(Conflict("Concurrent timeline update")))
           case true =>
-            val step = new WriteStep(operation, ReadAt(at.worldId, at.revision + 1, instant))
+            val step = new WriteStep(operation, at, ReadAt(at.worldId, at.revision + 1, instant))
             RevisionTable.insert(connection, step).as(Right(step))
         }
     }

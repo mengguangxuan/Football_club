@@ -29,6 +29,8 @@ export function useWorldWrite(at: ReadAt, update: (next: ReadAt) => void) {
     lock.current = true
     setBusy(true)
     setNotice(null)
+    let training = false
+    let reaction = false
     let revision = at.revision
     let uncertain: ApiMessage<unknown, WorldUpdate> | undefined
     const send: Send = async (command) => {
@@ -38,13 +40,17 @@ export function useWorldWrite(at: ReadAt, update: (next: ReadAt) => void) {
         operationId: crypto.randomUUID(),
       })
       const receipt = await uncertain.send()
+      training ||= receipt.events.some(e => 'TrainingCompleted' in e)
+      reaction ||= receipt.events.some(e => 'AthleteActed' in e)
       revision = receipt.revision
       uncertain = undefined
       return receipt
     }
     try {
-      await work(send)
-      setNotice({ tone: 'success', message: success })
+      const result = await work(send)
+      const message = result && typeof result === 'object' && 'calendarNotice' in result
+        ? String(result.calendarNotice) : success + (training ? '训练已结束，请查看训练记录。' : '')
+      setNotice({ tone: 'success', message: message + (reaction ? '更衣室有新的球员动态。' : '') })
       await refresh(revision)
       return true
     } catch (error) {

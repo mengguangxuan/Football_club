@@ -28,7 +28,7 @@ export function Board({ finance, playing }: { finance: ClubFinances; playing: bo
   const valid = Number.isSafeInteger(amountEur) && amountEur >= 10000 && amountEur <= 100000000 && !!reason.trim()
   return <details className="mt-4 rounded-xl bg-inset px-4 py-3 text-sm">
     <summary className="cursor-pointer font-bold text-accent">向董事会申请追加预算</summary>
-    <p className="my-3 text-muted">每个预算年度只能申请一次，拒绝也计入。可申请 €10,000 至 €100,000,000。</p>
+    <p className="my-3 text-muted">申请耗时 15 分钟。每个预算年度只能申请一次，拒绝也计入。可申请 €10,000 至 €100,000,000。</p>
     <label>申请金额（欧元）
       <input className="field mt-1" type="number" value={amount} disabled={busy}
         onChange={e => setAmount(e.target.value)} />

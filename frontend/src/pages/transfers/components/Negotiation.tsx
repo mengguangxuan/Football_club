@@ -77,7 +77,7 @@ export function Negotiation({ player, history, available, reference, salePercent
           : guide.draft)}>帮我起草留言</button>
       <textarea className="field" aria-label="谈判留言" placeholder="给卖方留言（选填）"
         value={reason} maxLength={500} disabled={busy} onChange={e => setReason(e.target.value)} />
-      <p className="text-xs text-muted">留言可修改或留空。提交后才会发给卖方。</p>
+      <p className="text-xs text-muted">每轮谈判耗时 20 分钟。留言可修改或留空。提交后才会发给卖方。</p>
       <button className="primary w-full" disabled={busy || blocked || !valid} onClick={submit}>
         {pending ? '等待卖方回复…' : last ? '提交报价' : '向俱乐部询价'}
       </button>

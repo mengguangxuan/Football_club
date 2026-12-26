@@ -229,3 +229,11 @@ sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-202
 `POST /api/getmatchplayback` 接收 `worldId`、`matchId`、`afterRevision` 和 `throughRevision`，按左开右闭版本区间读取。每帧返回 `clock`、二维坐标 `ball`、可选高度 `ballHeight` 和 `players`。按返回顺序播放，窗口前后可能同毫秒，不能仅按毫秒去重。未采样的区间返回空数组。
 
 通过 `TalkToPlayerMessage` 可以主动向本队球员发消息。[球员回复](ai-service.md#更衣室私聊)通过共享 Codex 服务生成。教练任职、球员、时间、双方原文、发起方和回复来源随版本保存，使用 `GetConversationsMessage` 查询。
+
+## 生涯日历和比赛时钟
+
+[ReadAt.instant](../../backend/src/main/scala/services/timeline/objects/ReadAt.scala) 用 `java.time.Instant` 表达生涯时刻。SQLite 的 `timeline_head` 保存当前时刻的秒和纳秒，版本表保留历史。同一时刻允许多个版本。比赛内部 `MatchClock.matchTimeMs` 由引擎推进。
+
+[TimelineCommand](../../backend/src/main/scala/services/timeline/objects/TimelineCommand.scala) 定义对话及财务操作耗时。[ActivityTime](../../backend/src/main/scala/services/timeline/api/ActivityTime.scala) 在业务写入后、操作回执保存前结算日历。同一事务可包含多次版本变更，重试按操作 ID 返回最终回执。每个 WriteStep.base 指向上一步，Operation.Pending.base 指向整个操作开始时的版本。正式比赛报告版本指向终场事件，回执版本还包含日历推进和其他队简赛。
+
+[前端日历](../../frontend/src/layouts/advanceCalendar.ts) 在手动推进和演练成功后按最近训练及开球时间选择目标。GRF 演练预览接口仍是只读，页面另外提交日历操作。

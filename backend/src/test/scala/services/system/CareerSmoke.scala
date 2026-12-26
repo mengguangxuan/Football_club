@@ -78,6 +78,8 @@ private[system] object CareerSmoke:
       _ <- reject("talktoplayer", question.copy(athleteId = awayRoster.head.id), 400)
       chatted <- send[TalkToPlayerMessage, WorldUpdate]("talktoplayer", question)
       duplicate <- send[TalkToPlayerMessage, WorldUpdate]("talktoplayer", question)
+      afterChat <- send[ResolveRevisionMessage, ReadAt]("resolverevision", ResolveRevisionMessage(world))
+      _ <- IO(assert(afterChat.instant == start.plusSeconds(180) && afterChat.revision == chatted.revision))
       reached <- send[AdvanceWorldMessage, WorldUpdate]("advanceworld", AdvanceWorldMessage(write(chatted, "calendar"), world.value, kickoff))
       past <- send[ResolveRevisionMessage, ReadAt]("resolverevision", ResolveRevisionMessage(world, time = Some(start.plusSeconds(1800))))
       teamField = "teamId" -> home.asJson

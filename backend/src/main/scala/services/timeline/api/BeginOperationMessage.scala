@@ -25,7 +25,7 @@ final case class BeginOperationMessage(write: WorldWrite, actor: String, command
     // Keep the idempotency key small even for a full season opening.
     val key = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(UTF_8)))
     def pending(at: ReadAt) =
-      new Operation.Pending(write, at, key, connection, command == TimelineCommand.AdvanceWorld)
+      new Operation.Pending(write, at, key, connection, command.advancesTime)
     if !List(write.worldId.value, write.operationId).forall(s => s.trim.nonEmpty && s.length <= 128) ||
         (command == TimelineCommand.CreateCareer) != openingAt.isDefined || actor.trim.isEmpty || write.expectedRevision < -1 ||
         (write.expectedRevision == -1) != openingAt.isDefined then

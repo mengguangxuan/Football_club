@@ -2,12 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 type Query<T> = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: T }
 
-export function useQuery<T>(key: string, load: () => Promise<T>) {
+export function useQuery<T>(key: string, load: () => Promise<T>, keepReady = false) {
   const [attempt, retry] = useState(0)
   const [result, set] = useState<{ key: string; state: Query<T> }>()
   useEffect(() => {
     let current = true
-    set({ key, state: { status: 'loading' } })
+    set(prev => keepReady && prev?.state.status === 'ready' ? prev : { key, state: { status: 'loading' } })
     load()
       .then((data) => {
         if (current) set({ key, state: { status: 'ready', data } })
@@ -22,8 +22,9 @@ export function useQuery<T>(key: string, load: () => Promise<T>) {
     return () => {
       current = false
     }
-  }, [key, attempt])
-  const state: Query<T> = result?.key === key ? result.state : { status: 'loading' }
+  }, [key, attempt, keepReady])
+  const state: Query<T> = result?.key === key || (keepReady && result?.state.status === 'ready')
+    ? result.state : { status: 'loading' }
   return { state, retry: () => retry((v) => v + 1) }
 }
 

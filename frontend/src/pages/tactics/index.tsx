@@ -10,7 +10,7 @@ export function Tactics() {
   const query = useQuery(JSON.stringify([at, team]), async () => {
     const [selection, { fixture }] = await Promise.all([selectionAt(at, team), fixturesAt(at, team)])
     return { ...selection, fixture }
-  })
+  }, true) // 推进演练时间时保持草稿、站位和两组回放。
   return (
     <QueryView query={query}>
       {({ roster, squad, tactic, fixture }) => (

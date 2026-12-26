@@ -35,14 +35,19 @@ final case class AdvanceWorldMessage(write: WorldWrite, actor: String, target: I
       _ <- EitherT.cond[IO](!playing, (), CareerError.InvalidState("Finish the current match first"))
       next <- EitherT.liftF(GetNextKickoffMessage(at, target).plan(c))
       _ <- EitherT.cond[IO](!next.exists(_.isBefore(target)), (), CareerError.InvalidState("Cannot pass an unresolved kickoff"))
-      last <- EitherT(CompleteDueTrainingMessage(op, target).plan(c))
-      _ <- if last == target then EitherT.rightT[IO, CareerError](()) else
-        EitherT(ReserveRevisionMessage(op, target).plan(c)).flatMap { step =>
-          EitherT(AppendEventsMessage(step, Vector(CareerEvent.CalendarAdvanced)).plan(c))
-        }
+      _ <- AdvanceWorldMessage.move(c, op, at, target)
       receipt <- EitherT(FinishOperationMessage(op).plan(c))
     yield receipt
 
 object AdvanceWorldMessage:
+  private[timeline] def move(c: Connection, op: Operation.Pending, at: services.timeline.objects.ReadAt, target: Instant) =
+    for
+      last <- EitherT(CompleteDueTrainingMessage(op, at, target).plan(c))
+      _ <- if last == target then EitherT.rightT[IO, CareerError](()) else
+        EitherT(ReserveRevisionMessage(op, target).plan(c)).flatMap { step =>
+          EitherT(AppendEventsMessage(step, Vector(CareerEvent.CalendarAdvanced)).plan(c))
+        }
+    yield ()
+
   given Encoder[AdvanceWorldMessage] = deriveEncoder
   given Decoder[AdvanceWorldMessage] = deriveDecoder

@@ -6,6 +6,9 @@ import type { ReadAt } from '@/objects/timeline/ReadAt'
 import { ResolveMatchSummaryApi } from '@/apis/matches/ResolveMatchSummaryApi'
 import type { TeamId } from '@/objects/squad/team/TeamId'
 import type { Send } from './useWorldWrite'
+import { fixturesAt } from './queries'
+import { calendarTarget, type CalendarChoice } from './calendarTarget'
+import { GetTrainingSessionsApi } from '@/apis/training/GetTrainingSessionsApi'
 import { read } from './career'
 
 export function scheduledGames(rows: Match[], team: TeamId, target: string) {
@@ -18,8 +21,12 @@ export function scheduledGames(rows: Match[], team: TeamId, target: string) {
   return games
 }
 
-export async function advanceCalendar(at: ReadAt, team: TeamId, target: string, send: Send) {
-  if (Date.parse(target) <= Date.parse(at.instant)) return
+export async function advanceCalendar(at: ReadAt, team: TeamId, choice: CalendarChoice, send: Send) {
+  const [{ fixture }, training] = await Promise.all([
+    fixturesAt(at, team),
+    new GetTrainingSessionsApi({ ...read(at), teamId: team }).send(),
+  ])
+  const { until: target, message } = calendarTarget(at.instant, choice, fixture, training)
   const teams = (await new GetTeamsApi(read(at)).send()).filter(t => !t.marketLeague)
   const rows: Match[] = []
   for (let i = 0; i < teams.length; i += 4) {
@@ -47,4 +54,5 @@ export async function advanceCalendar(at: ReadAt, team: TeamId, target: string, 
     await send((write) => new ResolveMatchSummaryApi({ write, matchId: game.id }))
   }
   await advance(target)
+  return { calendarNotice: message }
 }

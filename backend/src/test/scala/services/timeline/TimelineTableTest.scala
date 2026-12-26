@@ -22,7 +22,7 @@ object TimelineTableTest extends IOApp.Simple:
     val initial = ReadAt(world, -1, start)
     val write = WorldWrite(world, -1, "init")
     val op = new Operation.Pending(write, initial, "request", c, false)
-    val step = new WriteStep(op, initial.copy(revision = 0))
+    val step = new WriteStep(op, initial, initial.copy(revision = 0))
     val events = Vector(CareerEvent.Created, CareerEvent.CalendarAdvanced)
     val receipt = WorldUpdate(world, 0, events)
     for

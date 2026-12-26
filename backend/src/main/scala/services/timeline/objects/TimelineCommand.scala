@@ -5,3 +5,11 @@ enum TimelineCommand:
   case ScheduleMatch, AddSeason, ScheduleTraining, TalkToPlayer, RecordConversation
   case CreateCareer, AppointCoach, TransferAthlete, AdvanceWorld, SaveTactic, ResolveMatchSummary, StartMatch, ChangeMatchPlan, AdvanceMatch
   case RequestBudget, NegotiateTransfer, ExpandMarket
+
+  def minutes: Int = this match
+    case TalkToPlayer => 3
+    case RequestBudget => 15
+    case NegotiateTransfer => 20
+    case _ => 0
+
+  def advancesTime: Boolean = minutes > 0 || this == AdvanceWorld || this == AdvanceMatch

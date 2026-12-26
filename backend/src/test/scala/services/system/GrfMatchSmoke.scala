@@ -46,6 +46,8 @@ private[system] final class GrfMatchSmoke(database: Database, routes: SmokeRoute
         "revision" -> opened.revision.asJson)
       _ <- IO(assert(initial.nonEmpty && initial.forall(_.teamId == home) && initial.forall(_.playedMs == 0)))
       closedEngineState <- hasEngineState
+      endAt <- send[ResolveRevisionMessage, ReadAt]("resolverevision", ResolveRevisionMessage(world))
+      _ <- IO(assert(endAt.instant == kickoff.plusSeconds(105 * 60), endAt))
       _ <- IO(assert(!closedEngineState, "A finished match needs no continuation state"))
     yield Played(finished, result, firstSnapshot)
 

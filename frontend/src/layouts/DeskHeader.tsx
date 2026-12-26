@@ -1,3 +1,4 @@
+import { ContinueMenu } from './ContinueMenu'
 import { dateTime } from '@/ui/career/date'
 
 export function DeskHeader({
@@ -29,6 +30,7 @@ export function DeskHeader({
         >
           {dateTime(at)}
         </time>
+        <ContinueMenu />
         <button type="button" className="secondary" disabled={busy} onClick={signOut}>
           退出登录
         </button>

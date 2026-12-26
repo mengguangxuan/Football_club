@@ -41,7 +41,7 @@ export function TrainingHistory({ at, games, sessions, team, roster, run, busy }
                     disabled={busy}
                     onClick={() =>
                       void run(
-                        (send) => advanceCalendar(at, team, session.endsAt, send),
+                        (send) => advanceCalendar(at, team, { until: session.endsAt }, send),
                         '已推进到训练结束。',
                       )
                     }
