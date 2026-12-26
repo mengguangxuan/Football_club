@@ -57,6 +57,12 @@ export function readReport(report: MatchReport, game: Match, revision: number) {
     const team = rows(data.teams).find((t) => t.side === side)
     if (!team || !Array.isArray(report.squads[side])) throw new Error('报告缺少球队或报名表。')
     const movement = group(team.movement)
+    if (movement.throughBallsRecorded === true) {
+      for (const pass of rows(movement.passes)) {
+        if (typeof pass.throughBall !== 'boolean') throw new Error('报告缺少直塞标记。')
+        if (pass.throughBall) identity(side, pass.throughTarget)
+      }
+    }
     for (const [key, fields] of Object.entries({
       passes: ['passer', 'receiver'],
       network: ['passer', 'receiver'],

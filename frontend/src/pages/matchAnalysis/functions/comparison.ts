@@ -1,3 +1,4 @@
+import { throughBalls } from './throughBalls'
 import { display, group, numberOf, type Review } from './readReport'
 import { crossRate, passRate, percentage, rate } from './metrics'
 
@@ -14,6 +15,7 @@ export function comparison({ sides }: Review) {
     return {
       team,
       movement,
+      through: throughBalls(movement),
       passing,
       shooting,
       defense,
@@ -55,6 +57,9 @@ export function comparison({ sides }: Review) {
       metric('未决传球', (t) => t.passing.unresolved),
       metric('传入进攻三区', (t) => t.passing.finalThirdEntries),
       metric('传入禁区', (t) => t.passing.boxEntries),
+      metric('直塞尝试', (t) => t.through?.attempts.length),
+      metric('直塞成功', (t) => t.through?.completed),
+      metric('直塞成功率', (t) => t.through?.success, true),
       metric('传中', (t) => t.crosses.attempts),
       metric('传中成功率', (t) => crossRate(t.team), true),
       metric('反击', (t) => t.movement.counterAttacks),

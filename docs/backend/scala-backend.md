@@ -119,6 +119,10 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 球员 `spatial` 和球队 `shape` 按 `firstHalf`、`secondHalf` 分组，分别报告跑动、热图、带球及疲劳和球队宽度、纵深及防线高度。无样本时均值和峰速为空。球队和球员的 `passContext` 按出脚三区及两米内有对手分别统计全场尝试、成功和未决数。近身组与三区重叠，明细见 `movement.passes[].nearbyOpponent`。详见[统计口径](../grf/grf-manager-status.md#2026-12-22-跑动站位带球与传球环境)。
 
+当球队 `movement.throughBallsRecorded` 为真时，`passes[].throughBall` 标识直塞尝试。出脚时按最终目标队友和实时越位线重算引擎的直塞分类。排除传中和转移，要求引擎选择提前量传球、目标队友未越位、预计落点越过越位线，且比队友至少靠前 2 米、比出球人至少靠前 5 米。预计落点使用队友半秒后的预估位置加上传球距离的 20% 作为纵向提前量。这个判定不依赖教练指令是否开启。
+
+直塞的 `throughTarget` 为意图接球人的本队报名下标，失败时仍保留。`receiver` 记录实际成功接球人。成功率为 `Completed` 次数除以已判定尝试数，排除 `Unresolved`。目标球员栏只统计本人实际接到的次数。`keyPass` 和 `assist` 沿用引擎对直接创造射门和助攻的归属。旧报告缺少采集标记时显示未采集。传球地图连接出球和下一次控制的位置，缺少终点时只标起点。
+
 球队和球员的 `passContext.crosses` 提供传中尝试、成功和未决数，传球明细 `cross` 标识单次传中。球队 `movement.shotAttempts` 含射手报名下标、出脚采样、结果、中框及多人干预。结果 `Goal`、`Held`、`Parried` 计射正，另有 `Blocked`、`OffTarget` 和 `Unresolved`。可选 `phaseIndex` 指向本队 `movement.phases`，数组下标从零起，只在该场该队报告中有效。
 
 每个回合有 `start`、`finish`、`fromTurnover`、`shots`、`goal`、`counterAttack`。全队反击次数见 `movement.counterAttacks`。失权记录的 `opponentPhase` 指向对手回合，`shotsAgainst`、`goalAgainst`、`counterAttack` 直接给出该回合后果。详见[统计口径与样例](../grf/grf-manager-status.md#2026-12-22-射门明细传中球权回合与反击)。

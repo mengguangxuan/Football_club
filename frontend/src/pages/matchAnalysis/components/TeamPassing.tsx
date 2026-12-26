@@ -1,3 +1,4 @@
+import { ThroughBalls } from './ThroughBalls'
 import { ReportPitch } from './ReportPitch'
 import { display, group, rows, type Review } from '../functions/readReport'
 import { percentage, crossRate } from '../functions/metrics'
@@ -15,6 +16,7 @@ export function TeamPassing({
   const p = group(team.passing)
   return (
     <section className="panel space-y-3 p-5 text-sm">
+      <ThroughBalls movement={movement} name={name} />
       <h3 className="font-bold">传球网络 · 成功次数</h3>
       <p>
         向前 {display(p.forward)} · 渐进 {display(p.progressive)} · 进入进攻三区{' '}

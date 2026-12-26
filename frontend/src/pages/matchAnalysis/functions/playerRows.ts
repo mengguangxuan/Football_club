@@ -1,5 +1,6 @@
 import type { DetailedMatch } from '@/objects/matches/matchplay/DetailedMatch'
 import { group, numberOf, rows, type Review } from '../functions/readReport'
+import { throughBalls } from './throughBalls'
 import { passRate } from '../functions/metrics'
 
 export function playerRows(
@@ -21,6 +22,7 @@ export function playerRows(
             ? ' · 下场'
             : '')
       const minutes = numberOf(stats?.playedMs)
+      const through = throughBalls(movement, index)
       const values = [
         minutes === undefined ? undefined : minutes / 60000,
         stats?.goals,
@@ -28,6 +30,8 @@ export function playerRows(
         stats?.shots,
         p.keyPasses,
         stats && passRate(stats),
+        stats && through?.attempts.length,
+        stats && through?.completed,
         p.touches,
         d.won,
         stats && rows(movement.turnovers).filter((t) => t.lostBy === index).length,

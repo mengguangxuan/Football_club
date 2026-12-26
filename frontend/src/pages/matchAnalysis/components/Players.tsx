@@ -10,7 +10,7 @@ export function Players({ review, detail, side }: { review: Review; detail: Deta
   const { entries, movement } = review.sides[side]
   const [selected, set] = useState(entries.find((e) => e.stats)?.index)
   const [order, sort] = useState({ column: 0, direction: -1 })
-  const labels = ['分钟', '进球', '助攻', '射门', '关键传球', '传球成功率', '触球', '对抗胜', '失权']
+  const labels = ['分钟', '进球', '助攻', '射门', '关键传球', '传球成功率', '直塞尝试', '直塞成功', '触球', '对抗胜', '失权']
   const name = (index: number) => playerName(detail.participants, entries[index].id)
   const lines = playerRows(review.sides[side], detail, order)
   const stats = selected === undefined ? undefined : entries[selected].stats
@@ -57,7 +57,7 @@ export function Players({ review, detail, side }: { review: Review; detail: Deta
         </table>
       </section>
       {stats && selected !== undefined && (
-        <PlayerDetail stats={stats} selected={selected} movement={movement} name={name} />
+        <PlayerDetail key={side + "-" + selected} side={side} stats={stats} selected={selected} movement={movement} name={name} />
       )}
     </div>
   )

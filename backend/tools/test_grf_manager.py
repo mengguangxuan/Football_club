@@ -472,6 +472,7 @@ class ManagerTest(unittest.TestCase):
     def check_movement(self, team, players):
         movement = team["movement"]
         direction = 1 if team["side"] == 0 else -1
+        self.assertTrue(movement["throughBallsRecorded"])
         passes, turnovers = movement["passes"], movement["turnovers"]
         self.assertEqual(len(passes), team["passing"]["attempts"])
         self.assertEqual(len(turnovers), team["openPlayTurnovers"])
@@ -488,6 +489,13 @@ class ManagerTest(unittest.TestCase):
         for player in players:
             attempts = [p for p in passes if p["passer"] == player["squadIndex"]]
             self.assertEqual(len(attempts), player["passing"]["attempts"])
+            self.assertEqual(sum(p["keyPass"] for p in attempts), player["passing"]["keyPasses"])
+            self.assertEqual(sum(p["assist"] for p in attempts), player["passing"]["assists"])
+            for attempt in attempts:
+                self.assertEqual(attempt["throughBall"], "throughTarget" in attempt)
+                if attempt["throughBall"]:
+                    self.assertFalse(attempt["cross"])
+                    self.assertNotEqual(attempt["throughTarget"], attempt["passer"])
             counts = Counter()
             for p in attempts:
                 a, b = p["start"], p["finish"]
@@ -601,6 +609,9 @@ class ManagerTest(unittest.TestCase):
                 if seed == 28:
                     home, away = report["teams"]
                     self.assertEqual(home["passContext"]["nearby"]["attempts"], 11)
+                    through = [(p["passer"], p["throughTarget"], p["receiver"])
+                               for p in away["movement"]["passes"] if p["throughBall"]]
+                    self.assertEqual(through, [(6, 8, 8)])
                     self.assertEqual(home["passContext"]["middle"]["attempts"], 9)
                     self.assertEqual(away["shooting"]["onTarget"], 1)
                     self.assertGreater(away["passing"]["assists"], 0)
