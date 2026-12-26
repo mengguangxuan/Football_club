@@ -3,7 +3,7 @@ import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { Board } from '@/objects/tactics/apiTypes/Board'
 import type { SituationPreview } from '@/objects/tactics/apiTypes/SituationPreview'
 import { PanelHeader } from '@/ui/career/PanelHeader'
-import { playerName, positionLabels } from '@/ui/career/players'
+import { shirtName, positionLabels } from '@/ui/career/players'
 import { FormationBoard } from './FormationBoard'
 import { SceneControls, DistanceControls } from './SceneControls'
 import { fromScene, initialConditions, toScene, type Conditions } from '../functions/scene'
@@ -81,7 +81,7 @@ export function Situation({ view, setView, query, board: opening, roster, valid 
   )
   const { slots } = draft.formation
   const assigned = new Map(assignments.map((s) => [s.slotId, s.athleteId]))
-  const names = new Map(assignments.map((s) => [s.slotId, playerName(roster, s.athleteId)]))
+  const names = new Map(assignments.map((s) => [s.slotId, shirtName(roster, s.athleteId)]))
   const players = new Map<string, string>()
   for (const s of slots) {
     const id = assigned.get(s.id)

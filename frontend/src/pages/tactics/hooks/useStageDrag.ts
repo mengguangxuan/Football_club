@@ -13,7 +13,10 @@ type Grab = {
   height: number
 }
 
-export function useStageDrag(edit: (action: StageEdit) => void, enabled: boolean) {
+type Target = { marker: Marker; point: FormationPoint }
+
+export function useStageDrag(edit: (action: StageEdit) => void, enabled: boolean,
+  nearest: (x: number, y: number) => Target) {
   const drag = useRef<Grab | null>(null)
   const [live, setLive] = useState<{ marker: Marker; point: FormationPoint } | null>(null)
   function move(marker: Marker, point: FormationPoint) {
@@ -44,7 +47,10 @@ export function useStageDrag(edit: (action: StageEdit) => void, enabled: boolean
         const matrix = e.currentTarget.ownerSVGElement?.getScreenCTM()
         if (e.button !== 0 || !e.isPrimary || drag.current || !matrix) return
         e.currentTarget.setPointerCapture(e.pointerId)
-        drag.current = { pointer: e.pointerId, marker, start: pos, left: e.clientX, top: e.clientY,
+        // Transparent hit areas may overlap. Grab the nearest centre, independent of SVG paint order.
+        const cursor = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
+        const target = nearest(cursor.x, cursor.y)
+        drag.current = { pointer: e.pointerId, marker: target.marker, start: target.point, left: e.clientX, top: e.clientY,
           width: matrix.a * 640, height: matrix.d * 546 }
       },
       onPointerMove(e: PointerEvent<SVGGElement>) {

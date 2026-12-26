@@ -197,6 +197,14 @@ sbt "runMain services.system.ImportPremierLeague data/import/individual-opening.
 
 `StartImportedCareerMessage` 验证所选球队后，从数据库为新账号建立独立生涯。积分榜以前置积分为基数，只累加存档里的新赛果。导入器校验 20 支球队及全季 380 场的区间总量。本次使用 API-Football 的当前阵容、截至 2026 年 12 月 3 日的积分表和 openfootball 后续赛程。未来开球时间以数据源公布的时间为准，可能随现实改期。游戏能力值、球队目标和未提供的身体状态由游戏模型初始化。[阵容接口](https://www.api-football.com/news/post/how-to-get-all-data-from-a-league-with-api-football) · [积分表，维基百科，CC BY-SA 4.0](https://en.wikipedia.org/wiki/2026%E2%80%9327_Premier_League#League_table) · [赛程，openfootball](https://github.com/openfootball/football.json/blob/master/2026-27/en.1.json)
 
+### 一线队球衣号码
+
+2026/27 英超开局使用[俱乐部号码表](../../backend/src/main/resources/shirt-numbers-2026.json)。数据来自本地 API-Football 名单和 2026 年 11 月身价快照，按球队与球员 ID 匹配。部分青年队重号按[英超赛季号码公告](https://www.premierleague.com/en/news/4725682/all-20-premier-league-clubs-squad-numbers-for-202627-season)、[曼联名单](https://www.premierleague.com/en/clubs/1/manchester-united/squad)等球队资料核对。备齐开局、球队名单和身价压缩包后，在 backend 目录执行 `python3 tools/build_shirt_numbers.py` 可重建这份参考表。
+
+`GetRegisteredSquadMessage` 在 `SquadAt.shirtNumbers` 返回球员 ID、球衣号和是否由游戏分配。未核实的重号和缺号由游戏从空号中分配，先用 40–99，再用 1–39。转入英超时优先选择该球员在目标队的参考号码，其次尝试保留原队可用的号码。新号码随这次登记保存。已有生涯无需重新导入。只有 20 支可执教球队配置了号码表。
+
+比赛报名时将号码保存在 `MatchPlan.shirtNumbers`，赛后回放读取本场开场名单。老比赛缺少该字段时保留未知。GRF 的报名下标、阵型槽位和战术引用均保持原义。
+
 ## 导入引援资料
 
 `squad` 服务的 `recruitment_clubs` 和 `recruitment_roster_players` 保存西甲、意甲、德甲和法甲的球队与名单。球队记录包含联赛、赛季、球队编号和阵容采集日期。名单记录包含球员编号、姓名，以及来源有提供的年龄、位置大类和球衣号码。球员沿用英超开局所用的 `api-football-<编号>` 身份格式。后续引援查询可按赛季、联赛和球队编号关联两张表。新生涯的可选范围仍由完整开局数据决定。

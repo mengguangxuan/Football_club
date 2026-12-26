@@ -10,6 +10,7 @@ object FootballBackendSmoke extends IOApp.Simple:
       _ <- IO(services.finance.BoardPolicyTest.main(Array.empty))
       _ <- IO(services.finance.SellerBriefTest.verify())
       _ <- IO(services.squad.RegistrationRulesTest.main(Array.empty))
+      _ <- IO(services.squad.SquadNumbersTest.main(Array.empty))
       _ <- FootballUnitTests.run
       _ <- services.ai.AIRegression.run
       _ <- IO.println("Integration tests")

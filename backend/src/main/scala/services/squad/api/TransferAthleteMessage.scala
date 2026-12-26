@@ -17,7 +17,7 @@ import services.athlete.objects.AthleteId
 import services.squad.objects.{SquadMembership, TeamId}
 import services.squad.tables.SquadMembershipTable.SquadMembershipTable
 import services.squad.tables.TeamVersionTable.TeamVersionTable
-import services.squad.utils.SquadRules
+import services.squad.utils.{SquadNumbers, SquadRules}
 import services.timeline.api.TimelineWrite
 import services.timeline.objects.{TimelineCommand, WriteStep}
 
@@ -37,7 +37,8 @@ final case class TransferAthleteMessage(write: WorldWrite, actor: String, athlet
       _ <- EitherT.fromEither[IO](SquadRules.checkTransfer(periods.map(_._2), teamId, at.instant))
       seller <- EitherT.fromOption[IO](current.headOption.map(_._2.teamId), CareerError.InvalidInput("球员未登记在队"))
       source <- EitherT(GetRegisteredSquadMessage(at, seller, at.instant).plan(c))
-      buyerCoach <- EitherT(GetRegisteredCoachMessage(at, teamId, at.instant).plan(c))
+      buyer <- EitherT(GetRegisteredSquadMessage(at, teamId, at.instant).plan(c))
+      buyerCoach = buyer.coach
       _ <- EitherT.cond[IO](source.coach.exists(_.control == CoachControl.Player) ||
         buyerCoach.exists(_.control == CoachControl.Player), (), CareerError.InvalidState("只能办理涉及执教球队的转会"))
       _ <- EitherT.cond[IO](source.members.size > 11, (), CareerError.InvalidState("原队需保留至少 11 名球员"))
@@ -47,7 +48,9 @@ final case class TransferAthleteMessage(write: WorldWrite, actor: String, athlet
         if m.startsAt == at.instant then (key, m, true)
         else (key, m.copy(endsAt = Some(at.instant)), false)
       }
-      incoming = SquadMembership(athleteId, teamId, at.instant, None)
+      previous = source.shirtNumbers.find(_.athleteId == athleteId).map(_.number)
+      number = SquadNumbers.incoming(teamId, athleteId, previous, buyer.shirtNumbers)
+      incoming = SquadMembership(athleteId, teamId, at.instant, None, number)
       _ <- EitherT.liftF(SquadMembershipTable.append(c, step, closed :+ ((s"${step.at.revision}:0", incoming, false))))
     yield Vector(CareerEvent.AthleteTransferred(athleteId, teamId))
 

@@ -20,7 +20,8 @@ private[matches] object LineupRules:
       _ <- requireThat(slots.size == 11 - locked.size && slots.toSet == tactic.formation.slots.zipWithIndex.collect { case (s, i) if !locked(i) => s.id }.toSet, "Assign every formation slot exactly once")
       _ <- requireThat(ids.distinct.size == ids.size && lineup.substitutes.size <= 12, "Invalid or duplicate lineup entries")
       _ <- requireThat(ids.forall(roster.available.contains), "Lineup contains an unavailable athlete")
-      plan = MatchPlan(team, roster.coach, tactic, lineup)
+      shirts = roster.shirtNumbers.filter(s => ids.contains(s.athleteId))
+      plan = MatchPlan(team, roster.coach, tactic, lineup, Option.when(shirts.nonEmpty)(shirts))
       _ <- managerFormation(plan)
     yield plan
 
@@ -77,7 +78,7 @@ private[matches] object LineupRules:
   private def correct(detail: DetailedMatch, previous: MatchPlan, next: MatchPlan): DetailedMatch =
     val selected = next.lineup.athleteIds.toSet
     val bench = next.lineup.substitutes ++ previous.lineup.athleteIds.filterNot(selected)
-    val corrected = next.copy(lineup = next.lineup.copy(substitutes = bench))
+    val corrected = next.copy(lineup = next.lineup.copy(substitutes = bench), shirtNumbers = previous.shirtNumbers)
     val plans = detail.openingPlans.updated(detail.openingPlans.indexWhere(_.teamId == next.teamId), corrected)
     detail.copy(openingPlans = plans)
 

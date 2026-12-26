@@ -2,6 +2,21 @@ import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { Lineup } from '@/objects/matches/matchplay/lineup/Lineup'
 import type { Position } from '@/objects/athlete/athlete/Position'
 import type { Tactic } from '@/objects/tactics/Tactic'
+import type { ShirtNumber } from '@/objects/squad/team/ShirtNumber'
+
+export type SquadPlayer = Athlete & { shirt?: ShirtNumber }
+
+export function numberedRoster(players: Athlete[], shirts: ShirtNumber[]): SquadPlayer[] {
+  const byId = new Map(shirts.map((s) => [s.athleteId, s]))
+  return players.map((player) => ({ ...player, shirt: byId.get(player.id) }))
+}
+
+export function shirtName(roster: SquadPlayer[], id: string) {
+  const player = roster.find((p) => p.id === id)
+  if (!player) return id
+  return (player.shirt ? player.shirt.number + ' · ' : '') + player.profile.name
+}
+
 export const playerName = (athletes: Athlete[], id: string) =>
   athletes.find((player) => player.id === id)?.profile.name ?? id
 

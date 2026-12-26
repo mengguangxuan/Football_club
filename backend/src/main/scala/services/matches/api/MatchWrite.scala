@@ -47,8 +47,10 @@ private[matches] object MatchWrite:
   type Check[A] = EitherT[IO, CareerError, A]
 
   private[matches] def matchSquad(c: Connection, at: ReadAt, team: TeamId, detail: DetailedMatch): MatchWrite.Check[SquadAt] =
-    val registered = detail.openingPlans.find(_.teamId == team).toVector.flatMap(_.lineup.athleteIds).toSet
-    EitherT(GetRegisteredCoachMessage(at, team, at.instant).plan(c)).map(SquadAt(_, registered, registered))
+    val opening = detail.openingPlans.find(_.teamId == team)
+    val registered = opening.toVector.flatMap(_.lineup.athleteIds).toSet
+    val shirts = opening.flatMap(_.shirtNumbers).getOrElse(Vector.empty)
+    EitherT(GetRegisteredCoachMessage(at, team, at.instant).plan(c)).map(SquadAt(_, registered, registered, shirts))
 
   final case class Context(c: Connection, step: WriteStep, seed: Long, fixture: Match):
     private val at = step.base

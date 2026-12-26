@@ -8,7 +8,8 @@ final case class SquadMembership(
   athleteId: AthleteId,
   teamId: TeamId,
   startsAt: java.time.Instant,
-  endsAt: Option[java.time.Instant]
+  endsAt: Option[java.time.Instant],
+  assignedNumber: Option[Int] = None
 )
 
 object SquadMembership:

@@ -7,13 +7,14 @@ import type { ReadAt } from '@/objects/timeline/ReadAt'
 import type { TeamId } from '@/objects/squad/team/TeamId'
 import { read } from './career'
 import { live, played } from '@/ui/career/matches'
+import { numberedRoster } from '@/ui/career/players'
 
 export async function squadAt(at: ReadAt, teamId: TeamId) {
   const squad = await new GetRegisteredSquadApi({ ...read(at), teamId }).send()
   const roster = squad.members.length
     ? await new GetAthletesApi({ ...read(at), ids: squad.members }).send()
     : []
-  return { squad, roster }
+  return { squad, roster: numberedRoster(roster, squad.shirtNumbers) }
 }
 
 export async function selectionAt(at: ReadAt, teamId: TeamId) {

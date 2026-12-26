@@ -1,7 +1,6 @@
-import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { Lineup } from '@/objects/matches/matchplay/lineup/Lineup'
 import type { Tactic } from '@/objects/tactics/Tactic'
-import { positionLabels } from '@/ui/career/players'
+import { positionLabels, type SquadPlayer } from '@/ui/career/players'
 import { formationMarkers } from '@/ui/pitch/formationMarkers'
 import { Pitch } from '@/ui/pitch/Pitch'
 import { PanelHeader } from '@/ui/career/PanelHeader'
@@ -17,7 +16,7 @@ export function Selection({
   change,
 }: {
   available: string[]
-  roster: Athlete[]
+  roster: SquadPlayer[]
   tactic?: Tactic
   lineup?: Lineup
   change: (lineup: Lineup) => void
@@ -44,7 +43,7 @@ export function Selection({
                 {tactic.formation.slots.map((slot) => (
                   <label key={slot.id} className="space-y-1">
                     <span className="block text-xs text-muted">
-                      {slot.id} · {positionLabels[slot.position]}
+                      {positionLabels[slot.position]}
                     </span>
                     <select
                       className="field"
@@ -54,7 +53,7 @@ export function Selection({
                       <option value="">未分配</option>
                       {roster.map((player) => (
                         <option key={player.id} value={player.id} disabled={!available.includes(player.id)}>
-                          {player.profile.name}
+                          {player.shirt && player.shirt.number + ' · '}{player.profile.name}
                         </option>
                       ))}
                     </select>

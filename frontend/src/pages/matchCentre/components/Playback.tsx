@@ -1,8 +1,8 @@
 import type { DetailedMatch } from '@/objects/matches/matchplay/DetailedMatch'
 import type { MatchFrame } from '@/objects/matches/matchplay/field/MatchFrame'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Pitch } from '@/ui/pitch/Pitch'
-import { playerName } from '@/ui/career/players'
+import { matchMarkers } from '@/ui/pitch/matchMarkers'
 
 export function Playback({
   frames,
@@ -25,21 +25,14 @@ export function Playback({
     const timer = setTimeout(() => set((i) => i + 1), 100)
     return () => clearTimeout(timer)
   }, [index, playing, frames.length])
+  const people = useMemo(() => matchMarkers(detail, home), [detail, home])
   if (!frame) return <p>暂无回放。只有开启记录后推进的片段可播放。</p>
-  const lineup = detail.openingPlans.find((p) => p.teamId === home)!.lineup
-  const ids = new Set([...lineup.starters.map((s) => s.athleteId), ...lineup.substitutes])
   return (
     <section className="space-y-3">
       <Pitch
         labels={false}
         ball={frame.ball}
-        markers={frame.players.map(({ athleteId: id, point }) => ({
-          id,
-          point,
-          side: ids.has(id) ? 'home' : 'away',
-          number: detail.participants.findIndex((p) => p.id === id) + 1,
-          label: playerName(detail.participants, id),
-        }))}
+        markers={frame.players.map((p) => ({ ...people.get(p.athleteId)!, point: p.point }))}
       />
       <div className="flex items-center gap-3">
         <button

@@ -11,7 +11,7 @@ import services.career.objects.CareerError
 import services.squad.objects.TeamId
 import services.squad.objects.apiTypes.SquadAt
 import services.squad.tables.SquadMembershipTable.SquadMembershipTable
-import services.squad.utils.SquadRules
+import services.squad.utils.{SquadNumbers, SquadRules}
 import services.system.api.APIMessage
 import services.timeline.objects.ReadAt
 
@@ -21,9 +21,10 @@ final case class GetRegisteredSquadMessage(at: ReadAt, teamId: TeamId, effective
     (for
       coach <- EitherT(GetRegisteredCoachMessage(at, teamId, effectiveAt).plan(connection))
       periods <- EitherT.liftF(SquadMembershipTable.periods(connection, at, Left(teamId)))
-      members = periods.map(_._2).filter(m => SquadRules.active(m.startsAt, m.endsAt, effectiveAt)).map(_.athleteId).toSet
+      active = periods.map(_._2).filter(m => SquadRules.active(m.startsAt, m.endsAt, effectiveAt))
+      members = active.map(_.athleteId).toSet
       available <- EitherT(GetAvailableAthletesMessage(at, members, effectiveAt).plan(connection))
-    yield SquadAt(coach, members, available)).value
+    yield SquadAt(coach, members, available, SquadNumbers.current(teamId, active))).value
 
 object GetRegisteredSquadMessage:
   given Encoder[GetRegisteredSquadMessage] = deriveEncoder

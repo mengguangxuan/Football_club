@@ -1,9 +1,8 @@
 import type { PracticeFrame } from '@/objects/matches/apiTypes/PracticeFrame'
-import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { Position } from '@/objects/athlete/athlete/Position'
 import type { FormationPoint } from '@/objects/tactics/FormationPoint'
 import type { Board } from '@/objects/tactics/apiTypes/Board'
-import { playerName, positionLabels } from '@/ui/career/players'
+import { shirtName, positionLabels, type SquadPlayer } from '@/ui/career/players'
 import { playerIds, type StageEdit } from '../functions/staging'
 import { useStageDrag } from '../hooks/useStageDrag'
 
@@ -44,19 +43,28 @@ function Field() {
 }
 
 export function RehearsalPitch({ board, roster, frames, frame, highlight, locked, edit }: {
-  board: Board; roster: Athlete[]; frames: PracticeFrame[]; frame: PracticeFrame
+  board: Board; roster: SquadPlayer[]; frames: PracticeFrame[]; frame: PracticeFrame
   highlight: number | null; locked: boolean; edit: (action: StageEdit) => void
 }) {
-  const { live, bind } = useStageDrag(edit, !locked)
+  const { live, bind } = useStageDrag(edit, !locked, (x, y) => {
+    const distance = (p: FormationPoint) => {
+      const [cx, cy] = xy(p)
+      return Math.hypot(cx - x, cy - y)
+    }
+    const { side, index, point } = markers.reduce((a, b) => distance(a.point) <= distance(b.point) ? a : b)
+    return { marker: { side, index }, point }
+  })
   const ids = playerIds(board)
-  const markers = ([0, 1] as const).flatMap((side) =>
+  // Draw the numbered team last so a challenge doesn't hide the shirt number.
+  const markers = ([1, 0] as const).flatMap((side) =>
     (side ? frame.opponents : frame.players).map((p, index) => {
       const picked = live?.marker.side === side && live.marker.index === index
       const point = picked ? live.point : p
       const holder = frame.owner === side && frame.holder === index
       const role = board.draft.formation.slots[index].position
-      const name = side ? '陪练 ' + (index + 1) : playerName(roster, ids[index])
-      return { side, index, role, name, holder, picked, point }
+      const name = side ? '陪练 ' + (index + 1) : shirtName(roster, ids[index])
+      const number = side ? undefined : roster.find((p) => p.id === ids[index])?.shirt?.number
+      return { side, index, role, name, number, holder, picked, point }
     }))
   const carrier = markers.find((m) => m.holder)
   const [bx, by] = xy(carrier?.picked ? carrier.point : frame.ball)
@@ -68,11 +76,11 @@ export function RehearsalPitch({ board, roster, frames, frame, highlight, locked
       {markers.map(({ side, index }) => {
         const line = [...trail,frame].map((f) => xy((side ? f.opponents : f.players)[index]).join(','))
         return <polyline key={side + '-' + index} stroke={side ? '#ff9b8d' : lime}
-          strokeWidth={side === 0 && highlight === index ? 5 : 3} opacity={side ? .32 : .68} points={line.join(' ')} />
+          strokeWidth={side === 0 && highlight === index ? 4 : 2.5} opacity={side ? .32 : .68} points={line.join(' ')} />
       })}
       <polyline stroke={sky} strokeWidth="3" strokeDasharray="4 6" points={[...trail,frame].map((f) => xy(f.ball).join(',')).join(' ')} />
     </g>}
-    {markers.map(({ side, index, point, role, name, holder, picked }) => {
+    {markers.map(({ side, index, point, role, name, number, holder, picked }) => {
       const [x,y] = xy(point)
       const active = picked || holder || (!side && index === highlight)
       const color = side ? '#ff9b8d' : lime
@@ -80,9 +88,10 @@ export function RehearsalPitch({ board, roster, frames, frame, highlight, locked
         textAnchor="middle" aria-label={name + ' · ' + positionLabels[role] + (holder ? ' · 持球' : '')}>
         <title>{name} · {positionLabels[role]}</title>
         <circle r="22" fill="transparent" />
-        {active && <circle r="23" fill={color} fillOpacity=".12" stroke={holder ? sky : color} strokeWidth="2.5" />}
-        <circle r={active ? 18 : side ? 13 : 16} fill={color} stroke={ink} strokeWidth="2" />
-        {!holder && <text y="4.7" fill={ink} fontSize={side ? 11 : 13} fontWeight="800">{roles[role]}</text>}
+        {active && <circle r="15" fill={color} fillOpacity=".12" stroke={holder ? sky : color} strokeWidth="1.8" />}
+        <circle r={active ? 11.5 : side ? 9.5 : 11} fill={color} stroke={ink} strokeWidth="1.5" />
+        {!holder && <text y={number ? 3.8 : 3} fill={ink} fontSize={number ? 11 : side ? 8 : 9}
+          fontWeight="800">{number ?? roles[role]}</text>}
       </g>
     })}
     {markers.map(({ side, index, point, name, holder, picked }) => {
@@ -91,15 +100,15 @@ export function RehearsalPitch({ board, roster, frames, frame, highlight, locked
       const label = name.length > 17 ? name.slice(0, 16) + '…' : name
       const width = Math.min(175, Math.max(68, label.length * 9 + 18))
       const cx = Math.max(width / 2 + 4, Math.min(716 - width / 2, x))
-      const cy = y + (point.x < 6 || (!holder && point.x < 93) ? -36 : 36)
+      const cy = y + (point.x < 6 || (!holder && point.x < 93) ? -30 : 30)
       return <g key={side + '-' + index} pointerEvents="none" transform={'translate(' + cx + ',' + cy + ')'}>
         <rect x={-width / 2} y="-12" width={width} height="24" rx="6" fill={ink} />
         <text y="5" textAnchor="middle" fill={side ? '#ff9b8d' : lime} fontWeight="700" fontSize="15">{label}</text>
       </g>
     })}
     {(carrier || frame.ms > 0) && <g pointerEvents="none" transform={'translate(' + bx + ',' + by + ')'}>
-      <ellipse rx="10" ry="5" fill="black" opacity=".4" />
-      <g transform={'translate(0,' + -Math.min(34, frame.height * 6) + ')'}>
+      <ellipse rx="7" ry="3.5" fill="black" opacity=".4" />
+      <g transform={'translate(0,' + -Math.min(34, frame.height * 6) + ') scale(.78)'}>
         <circle r="9" fill="white" stroke={ink} strokeWidth="2" />
         <path d="M0 -5L5 -1L3 5H-3L-5 -1Z" fill={ink} />
       </g>

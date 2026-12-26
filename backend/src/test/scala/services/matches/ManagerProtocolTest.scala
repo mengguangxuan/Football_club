@@ -12,6 +12,7 @@ import services.matches.utils.grf.GrfRequestBuilder.{change, roster}
 import services.matches.utils.grf.GrfStateValidator.*
 import services.matches.utils.grf.GrfPlaybackMapper.playback
 import services.matches.utils.LineupRules
+import services.squad.objects.ShirtNumber
 import services.system.SmokeData.*
 
 object ManagerProtocolTest:
@@ -62,6 +63,14 @@ object ManagerProtocolTest:
       assert(before.asJson.mapObject(_.add(legacy, Vector(plan).asJson)).as[DetailedMatch].isLeft)
     val registered = homeRoster.map(_.id).toSet
     val rosterAt = services.squad.objects.apiTypes.SquadAt(None, registered, registered)
+    val shirts = Vector(ShirtNumber(homeRoster.head.id, 8, false), ShirtNumber(substitute, 40, true))
+    val numbered = LineupRules.validatePlan(tactic, home, a.lineup, rosterAt.copy(shirtNumbers = shirts)).toOption.get
+    assert(numbered.shirtNumbers.contains(shirts) && roster(numbered) == roster(plan))
+    assert(numbered.asJson.as[MatchPlan].contains(numbered))
+    assert(plan.asJson.mapObject(_.remove("shirtNumbers")).as[MatchPlan].contains(plan))
+    val initial = before.copy(openingPlans = Vector(numbered))
+    val changeBeforePlay = LineupRules.change(fixtureData, initial, numbered, tactic, plan.lineup, rosterAt).toOption.get
+    assert(changeBeforePlay.state.asInstanceOf[MatchState.Playing].detail.openingPlans.head.shirtNumbers.contains(shirts))
     val reordered = LineupRules.change(fixtureData, playing, plan, tactic, a.lineup, rosterAt).toOption.get
     assert(reordered.state == MatchState.Playing(playing))
     val ten = a.lineup.copy(starters = a.lineup.starters.dropRight(1))

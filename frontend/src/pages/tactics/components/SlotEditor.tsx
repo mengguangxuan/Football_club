@@ -4,7 +4,7 @@ import type { Position } from '@/objects/athlete/athlete/Position'
 import type { Lineup } from '@/objects/matches/matchplay/lineup/Lineup'
 import type { Formation } from '@/objects/tactics/Formation'
 import type { FormationPoint } from '@/objects/tactics/FormationPoint'
-import { playerName, positionLabels } from '@/ui/career/players'
+import { shirtName, positionLabels } from '@/ui/career/players'
 import { PanelHeader } from '@/ui/career/PanelHeader'
 import { arrange, updateSlot, type Shape } from '../functions/formation'
 import { FormationBoard } from './FormationBoard'
@@ -25,7 +25,7 @@ export function SlotEditor({ formation, saved, roster, lineup, disabled, change 
   const [full, setFull] = useState(false)
   const needsFull = slots.some((s) => s.point.x > 50)
   const depth = full || needsFull ? 100 : 50
-  const names = new Map(lineup.starters.map((s) => [s.slotId, playerName(roster, s.athleteId)]))
+  const names = new Map(lineup.starters.map((s) => [s.slotId, shirtName(roster, s.athleteId)]))
   const keeper = current.position === 'Goalkeeper'
   const midfielder = slots.filter((s) => s.position === 'CentralMidfield').length
   const move = (id: string, point: FormationPoint) => change(updateSlot(formation, id, { point }))

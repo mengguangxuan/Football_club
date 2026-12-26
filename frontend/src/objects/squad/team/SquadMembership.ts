@@ -6,4 +6,5 @@ export interface SquadMembership {
   teamId: TeamId
   startsAt: string
   endsAt: string | null
+  assignedNumber: number | null
 }

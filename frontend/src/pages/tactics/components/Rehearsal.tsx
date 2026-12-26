@@ -7,7 +7,7 @@ import type { PracticeDecision } from '@/objects/matches/apiTypes/PracticeDecisi
 import { FindTriggerExampleApi } from '@/apis/tactics/FindTriggerExampleApi'
 import { PreviewTacticRehearsalApi } from '@/apis/tactics/PreviewTacticRehearsalApi'
 import { QueryView, useQuery } from '@/system/api/useQuery'
-import { playerName } from '@/ui/career/players'
+import { shirtName } from '@/ui/career/players'
 import { actions, describe } from '../functions/review'
 import { sceneLabels } from '../functions/rehearsal'
 import { advance, defaultScene, frameAt, initialFrame, initialStage, playerIds, setupFor,
@@ -123,7 +123,7 @@ function Playback({ opening, query, roster, place, stage, mode, setMode }: Props
   const phase = 'Ours' in p ? p.Ours.phase : 'Theirs' in p ? p.Theirs.phase : null
   const missing = frames[0].owner === -1 ? '请点选一名持球人' : !phase ? '请选择攻防阶段' :
     !scene.score ? '请在「调整条件」中指定比分' : ''
-  const name = (id: string) => playerName(roster, id)
+  const name = (id: string) => shirtName(roster, id)
   const possession = frame.owner === 0 ? name(ids[frame.holder]) + ' 持球' : frame.owner === 1
     ? '陪练 ' + (frame.holder + 1) + ' 持球' : '无人控球'
   const decisions = replay?.decisions.filter((d) => d.ms <= time).reverse() ?? []

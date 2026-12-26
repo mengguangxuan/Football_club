@@ -89,3 +89,14 @@ test('pitch includes all players and trails of both teams and ball', () => {
   assert.equal(pitch.match(/<polyline/g).length, 23)
   assert.match(pitch, /陪练 11/)
 })
+
+test('practice shirts use the selected player and preserve large pointer targets', () => {
+  const roster = [{ id: 'p9', profile: { name: 'Cunha' }, shirt: { athleteId: 'p9', number: 10, assigned: false } }]
+  const pitch = renderToStaticMarkup(createElement(RehearsalPitch, {
+    board, roster, frames, frame: first, highlight: null, locked: false,
+  }))
+  assert.match(pitch, /aria-label="10 · Cunha · 边锋"/)
+  assert.match(pitch, />10<\/text>/)
+  assert.equal(pitch.match(/r="22" fill="transparent"/g).length, 22)
+  assert.equal(pitch.match(/r="9.5" fill="#ff9b8d"/g).length, 11)
+})
