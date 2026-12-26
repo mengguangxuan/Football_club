@@ -222,3 +222,7 @@ T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应�
 - **从小到大测试。** 先用固定输入测纯规则和编码，再测组件、服务协作，最后做真实流程。前端从 `frontend/` 执行 `npm test`、`npm run build`，涉及交互时联调本机后端。后端从 `backend/` 执行 `sbt compile` 和 `sbt "Test / runMain services.system.FootballBackendSmoke"`。仅改文档时检查内容、链接和 `git diff --check`。
 - 早期前端重构时 18 项测试、生产构建和十页浏览器联调通过。新比赛验证了推进、提交及撤销换人，复盘使用已有完赛记录。前一轮另跑过完整详赛、中场换人和报告导出。不要把这些历史结果写成下一次修改后的验证结果。
 - 按 [AGENTS.md](../AGENTS.md) 检查差异和暂存范围，只提交本次改动。主仓库推送到 [origin/main](https://github.com/mengguangxuan/Football_club)，核对远端提交号。用户偏好直接完成授权范围内的工作。
+
+## 比赛射门反馈
+
+[GrfEventMapper](../backend/src/main/scala/services/matches/utils/grf/GrfEventMapper.scala) 将 GRF 的 Shot 写入比赛时间轴，记录球队与射手。Goal 单独计分。无需更换 GRF 构建，未改球员决策或数据库表。旧场次在前端按比赛时钟和报名身份合并报告中的射门。见[射门与进球](frontend/frontend.md#射门与进球)。

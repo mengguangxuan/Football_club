@@ -29,10 +29,11 @@ export function TeamReview({
     <div className="grid gap-4 lg:grid-cols-2">
       <section className="panel space-y-3 p-5 text-sm">
         <h3 className="font-bold">射门 · 向右进攻 →</h3>
-        <ReportPitch side={side} points={shots.map((a) => a.start)} />
+        <ReportPitch side={side} points={shots.map((a) => a.start)} goals={shots.map(a => a.result === 'Goal')} />
+        <p className="text-xs text-muted"><span className="text-accent">● 进球</span>　<span className="text-rose-action">● 其他射门</span></p>
         <ol className="max-h-44 overflow-auto">
           {shots.map((a, i) => (
-            <li key={i}>
+            <li key={i} className={a.result === 'Goal' ? 'bg-accent-soft font-bold text-accent' : ''}>
               {i + 1} · {matchClock(group(a.start).matchMs)} · {name(a.shooter)} · {label(a.result)}{' '}
               {a.woodwork ? '中框' : ''}
             </li>

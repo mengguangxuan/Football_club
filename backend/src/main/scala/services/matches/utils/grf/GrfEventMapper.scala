@@ -23,7 +23,7 @@ private[matches] object GrfEventMapper:
       val substitution = Option.when(in.nonEmpty)(Timed(detail.clock, Substitution(plan.teamId, out, in)))
       substitution.toVector :+ Timed(detail.clock, plan)
     }
-    // The private cursor counts all native events, including shots omitted from the public timeline.
+    // The private cursor counts all native events, including events omitted from the public timeline.
     val recorded = events.flatMap { event =>
       val GrfEvent(kind, side, actor, other, time, _, _) = event
       def player = squads(side)(actor)
@@ -31,12 +31,13 @@ private[matches] object GrfEventMapper:
       val fact: Option[TimelineFact] = kind match
         case EventKind.HalfTime => Some(HalfTime)
         case EventKind.FullTime => Some(FullTime)
+        case EventKind.Shot => Some(Shot(teams(side), player))
         case EventKind.Goal => Some(Goal(teams(side), Option.when(actor >= 0)(GoalCredit.ScoredBy(player))))
         case EventKind.OwnGoal => Some(Goal(teams(side), Option.when(actor >= 0)(GoalCredit.OwnGoalBy(opponent(actor)))))
         case EventKind.Foul => Some(Foul(teams(side), player, Option.when(other >= 0)(opponent(other))))
         case EventKind.Yellow => Some(CardShown(player, CardColor.Yellow))
         case EventKind.Red => Some(CardShown(player, CardColor.Red))
-        case EventKind.In | EventKind.Out | EventKind.Shot | EventKind.Offside | EventKind.CornerAwarded => None
+        case EventKind.In | EventKind.Out | EventKind.Offside | EventKind.CornerAwarded => None
       fact.map(Timed(MatchClock(time, 0), _))
     }
     (changes ++ recorded).zipWithIndex.map { (entry, index) =>

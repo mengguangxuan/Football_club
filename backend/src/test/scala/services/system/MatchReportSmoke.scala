@@ -63,6 +63,9 @@ private[system] object MatchReportSmoke:
         result.state match
           case MatchState.Finished(score, Some(detail)) =>
             assert(detail.clock.minute == 90)
+            val attempts = detail.events.collect { case Timed(_, Shot(_, id)) => id }
+            val counted = data.get[Vector[Json]]("teams").toOption.get.map(_.hcursor.get[Int]("shots").toOption.get).sum
+            assert(attempts.size == counted && attempts.forall(id => detail.participants.exists(_.id == id)))
             assert(score == report.score)
             assert(detail.currentPlan(home).exists(_.tactic == tactic))
             assert(detail.substitutions(home) == 1 && detail.substitutions(away) == 0)

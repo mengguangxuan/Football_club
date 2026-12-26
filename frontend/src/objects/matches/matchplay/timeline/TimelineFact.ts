@@ -1,3 +1,4 @@
+import type { Shot } from '@/objects/matches/matchplay/scoring/Shot'
 import type { CardShown } from '@/objects/matches/matchplay/officiating/CardShown'
 import type { Foul } from '@/objects/matches/matchplay/officiating/Foul'
 import type { FullTime } from '@/objects/matches/matchplay/timeline/FullTime'
@@ -9,6 +10,7 @@ import type { Substitution } from '@/objects/matches/matchplay/lineup/Substituti
 export type TimelineFact =
   | { Foul: Foul }
   | { CardShown: CardShown }
+  | { Shot: Shot }
   | { Goal: Goal }
   | { MatchPlan: MatchPlan }
   | { Substitution: Substitution }

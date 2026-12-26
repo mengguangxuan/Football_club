@@ -15,7 +15,7 @@ object TimelineRegression:
     assert(frame.asJson.as[MatchFrame] == Right(frame))
     assert(frame.asJson.asObject.get.keys.toSet == Set("clock", "ball", "ballHeight", "players"))
     val facts: Vector[TimelineFact] = Vector(
-      Foul(team, athlete, None), CardShown(athlete, CardColor.Yellow),
+      Foul(team, athlete, None), Shot(team, athlete), CardShown(athlete, CardColor.Yellow),
       Goal(team, Some(GoalCredit.OwnGoalBy(athlete))), MatchPlan(team, None, services.system.SmokeData.tactic, Lineup(Vector.empty, Vector.empty)),
       Substitution(team, Vector(athlete), Vector.empty), HalfTime, FullTime)
     facts.foreach { fact =>

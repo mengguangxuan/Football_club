@@ -19,7 +19,7 @@ export function Viewer({
 }: SegmentProps & { frames: MatchFrame[] }) {
   const end = detail.clock.matchTimeMs
   const finish = detail.windowId != null || !live(game) ? stop : () => watch(frames.at(-1))
-  const { ms, paused, toggle } = useSegmentClock(segment.from, end, speed, finish)
+  const { ms, paused, toggle } = useSegmentClock(segment.from, end, speed, finish, detail)
   const events = detail.events.filter((e) => e.clock.matchTimeMs <= ms)
   const goals = (id: string) => events.filter((e) => 'Goal' in e.fact && e.fact.Goal.teamId === id).length
   return (
@@ -31,7 +31,7 @@ export function Viewer({
           <span className="text-rose-action">{teamName(teams, game.away)}</span>
           <time className="rounded bg-inset px-3 py-1">{clockText(ms)}</time>
         </header>
-        <LivePitch frames={frames} ms={ms} detail={detail} home={game.home} />
+        <LivePitch frames={frames} from={segment.from} ms={ms} detail={detail} home={game.home} />
         <div className="flex flex-wrap items-center gap-2">
           <button className="primary" onClick={toggle}>
             {paused ? '继续播放' : '暂停画面'}

@@ -1,3 +1,4 @@
+import { GoalNet, type Impact } from './GoalNet'
 import type { PitchPoint } from '@/objects/matches/matchplay/field/PitchPoint'
 import type { ReactNode } from 'react'
 
@@ -15,12 +16,14 @@ export function Pitch({
   labels = true,
   animate = false,
   overlay,
+  impact,
 }: {
   markers: PitchMarker[]
   ball?: PitchPoint
   labels?: boolean
   animate?: boolean
   overlay?: ReactNode
+  impact?: Impact
 }) {
   const movement = animate ? 'motion-safe:transition-[left,top] duration-200 ease-linear' : ''
   return (
@@ -30,6 +33,9 @@ export function Pitch({
     >
       <div className="pointer-events-none absolute inset-[7%] border border-[#d4efce]/45">
         {overlay}
+        {ball && (['left', 'right'] as const).map(side => (
+          <GoalNet key={side} side={side} impact={impact?.side === side ? impact : undefined} />
+        ))}
         <div className="absolute inset-y-0 left-1/2 border-l border-[#d4efce]/45" />
         <div className="absolute top-1/2 left-1/2 aspect-square w-[17%] -translate-1/2 rounded-full border border-[#d4efce]/45" />
         <div className="absolute top-1/2 left-1/2 size-1 -translate-1/2 rounded-full bg-[#d4efce]/55" />

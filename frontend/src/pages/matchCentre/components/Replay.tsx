@@ -9,10 +9,12 @@ import { Playback } from './Playback'
 export function Replay({
   game,
   detail,
+  outcomes,
   cache,
 }: {
   game: Match
   detail: DetailedMatch
+  outcomes?: Map<string, string>
   cache: React.RefObject<{ id: string; revision: number; frames: MatchFrame[] } | null>
 }) {
   const {
@@ -35,7 +37,7 @@ export function Replay({
   return (
     <div className="panel p-4">
       <QueryView query={query}>
-        {(frames) => <Playback frames={frames} home={game.home} detail={detail} />}
+        {(frames) => <Playback outcomes={outcomes} frames={frames} home={game.home} detail={detail} />}
       </QueryView>
     </div>
   )

@@ -7,6 +7,7 @@ import { teamName } from './matches'
 export function Timeline({ detail, teams }: { detail: DetailedMatch; teams: Team[] }) {
   const name = (id: string) => playerName(detail.participants, id)
   function label(f: TimelineFact) {
+    if ('Shot' in f) return name(f.Shot.shooter) + ' 射门'
     if ('Goal' in f) {
       const { teamId, credit } = f.Goal
       return (
@@ -39,7 +40,7 @@ export function Timeline({ detail, teams }: { detail: DetailedMatch; teams: Team
       <ol className="mt-3 max-h-96 overflow-auto text-sm">
         {!detail.events.length && <li>暂无事件</li>}
         {detail.events.map(({ clock, fact }) => (
-          <li className="border-t border-line py-2" key={clock.matchTimeMs + '-' + clock.sequence}>
+          <li className={'border-t border-line py-2 ' + ('Goal' in fact ? 'bg-accent-soft px-2 font-bold text-accent' : '')} key={clock.matchTimeMs + '-' + clock.sequence}>
             <span className="mr-3 text-accent">{Math.floor(clock.matchTimeMs / 60000)}′</span>
             {label(fact)}
           </li>

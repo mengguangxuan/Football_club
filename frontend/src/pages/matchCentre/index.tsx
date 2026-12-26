@@ -1,6 +1,6 @@
+import { MatchRecording } from './components/MatchRecording'
 import { LiveSegment } from './components/LiveSegment'
 import { useWatch } from './hooks/useWatch'
-import { FinalStats } from './components/FinalStats'
 import type { Match } from '@/objects/matches/matchplay/Match'
 import type { MatchFrame } from '@/objects/matches/matchplay/field/MatchFrame'
 import { useRef, useState } from 'react'
@@ -9,12 +9,10 @@ import { advanceCalendar } from '@/layouts/advanceCalendar'
 import { QueryView } from '@/system/api/useQuery'
 import { matchPath } from '@/navigation'
 import { detailsOf, teamName, live, played } from '@/ui/career/matches'
-import { Timeline } from '@/ui/career/Timeline'
 import { dateTime } from '@/ui/career/date'
 import { Kickoff } from './components/Kickoff'
 import { Touchline } from './components/Touchline'
 import { useFixtures } from '@/pages/matchCentre/hooks/useFixtures'
-import { Replay } from '@/pages/matchCentre/components/Replay'
 import { MatchHeader } from '@/pages/matchCentre/components/MatchHeader'
 
 export function MatchCentre({ id }: { id?: string }) {
@@ -83,13 +81,7 @@ export function MatchCentre({ id }: { id?: string }) {
                     toggle={() => set(!record)}
                   />
                 )}
-                {played(game) && detail && <FinalStats game={game} teams={teams} />}
-                {detail && (
-                  <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-                    <Replay game={game} detail={detail} cache={cache} />
-                    <Timeline detail={detail} teams={teams} />
-                  </div>
-                )}
+                {detail && <MatchRecording game={game} teams={teams} detail={detail} cache={cache} />}
               </>
             ) : (
               <p>暂无对应比赛</p>
