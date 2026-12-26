@@ -58,17 +58,22 @@ private[tactics] object BoardRules:
     ActionPreference(rows.head._1.player, rows.head._1.action, tendency,
       best.map(_._1.rule), lower.map(_._1.rule), uncertain.map(_._1.rule))
 
+  def matches(t: Target, slot: FormationSlot, player: AthleteId): Boolean = t match
+    case Target.Everyone => true
+    case Target.Players(ids) => ids.toSortedSet.contains(player)
+    case Target.Positions(kinds) => kinds.toSortedSet.contains(slot.position)
+    case Target.FormationPositions(ids) => ids.toSortedSet.contains(slot.id)
+
+  def laneOf(point: FormationPoint): BallLane =
+    val y = point.y * 3
+    if y < 100 then BallLane.Left else if y > 200 then BallLane.Right else BallLane.Centre
+
   def preview(at: ReadAt, board: Board, scene: Scene, athletes: Vector[Athlete],
       ready: TacticReview.Ready): SituationPreview =
     val attrs = athletes.map(a => a.id -> a.attributes).toMap
     val lineup = board.assignments.map(a => a.slotId -> a.athleteId).toMap
     val placed = board.draft.formation.slots.flatMap(s => lineup.get(s.id).map(id => (s, id)))
     val distances = scene.distances.map(d => d.player -> d.metres.value).toMap
-    def matches(t: Target, slot: FormationSlot, player: AthleteId): Boolean = t match
-      case Target.Everyone => true
-      case Target.Players(ids) => ids.toSortedSet.contains(player)
-      case Target.Positions(kinds) => kinds.toSortedSet.contains(slot.position)
-      case Target.FormationPositions(ids) => ids.toSortedSet.contains(slot.id)
     def candidates(t: Target) = placed.filter((s, id) => s.position != Position.Goalkeeper && matches(t,s,id))
     def accepts(filter: CarrierFilter, slot: FormationSlot, id: AthleteId) =
       matches(filter.who, slot, id) && filter.minimums.forall((a, min) => a.read(attrs(id)) >= min.value)
@@ -82,8 +87,7 @@ private[tactics] object BoardRules:
       def offBall(f: OffBallFilter): Unit =
         f.within.foreach(m => check("distance", distances.get(id).map(_ <= m.value)))
         f.side.foreach { side =>
-          val y = slot.point.y * 3
-          val lane = if y < 100 then BallLane.Left else if y > 200 then BallLane.Right else BallLane.Centre
+          val lane = laneOf(slot.point)
           if lane == BallLane.Centre then failed += "side"
           else check("side", scene.ballLane.map(b =>
             b != BallLane.Centre && ((side == RelativeSide.Strong) == (lane == b))))

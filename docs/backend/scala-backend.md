@@ -137,6 +137,8 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 ## 战术数据
 
+「战术演练」增加两条认证只读 POST。`/api/findtriggerexample` 接受完整战术板和可选优先规则，找出一个示例局面。`/api/previewtacticrehearsal` 接受同一战术板、优先规则及指定局面，返回规则判定、起球点和带时间的示意路线。两者沿用时间轴读版本，无需启动模型或比赛引擎。见[演练接口及调用示例](../tactics/tactics-api-design.md#战术演练接口)。
+
 [tactics](../../backend/src/main/scala/services/tactics) 独立注册[战术路由](../../backend/src/main/scala/services/tactics/routes/TacticRoutes.scala)，通过 [InitializeTacticsMessage](../../backend/src/main/scala/services/tactics/api/InitializeTacticsMessage.scala) 维护原有 `tactic_versions` 表。沿用同一 Scala 进程、数据库连接和时间轴事务。比赛和训练调用 [GetTacticMessage](../../backend/src/main/scala/services/tactics/api/GetTacticMessage.scala) 读取指定版本。战术服务的 `FormationPoint` 表示阵型基准点，比赛服务的 `PitchPoint` 表示场上坐标。两者仍以 x 和 y 传输。
 
 战术由 id、version、formation、instructions 和 entries 组成。entries 保留多条有 ID 的教练原话、规则和人数上限。保存和预览的 draft 必须显式包含 entries，传空数组表示清空条目。见[实际使用与诊断](../tactics/grf-directives.md)。阵型固定 11 个有序槽位。槽位示例为 `{"id":"RB","position":"FullBack","point":{"x":38,"y":86}}`，同一套战术后续版本保持槽 ID 和顺序。坐标范围 0–100。16 个 GRF 指令均为 0–1 的数值，包含两端。默认值如下。

@@ -12,8 +12,8 @@ object TacticServiceTest extends IOApp.Simple:
     val query = GetTeamTacticsMessage(ReadAt(SmokeData.world, 0L, SmokeData.start), SmokeData.home)
     for
       _ <- IO {
-        assert(names.sorted == Vector("gettactic", "gettacticcapabilities", "getteamtactics",
-          "previewboardsituation", "previewtactic", "savetactic", "translatecoachtactic"))
+        assert(names.sorted == Vector("findtriggerexample", "gettactic", "gettacticcapabilities", "getteamtactics",
+          "previewboardsituation", "previewtactic", "previewtacticrehearsal", "savetactic", "translatecoachtactic"))
         assert(MatchRoutes.apiMessages.count(_.name == "previewmatchplan") == 1)
         assert(!MatchRoutes.apiMessages.exists(route => names.contains(route.name)))
         names.foreach(name => assert(Main.careerMessages.count(_.name == name) == 1))

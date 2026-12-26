@@ -4,6 +4,10 @@
 
 [文档目录](README.md) · [课程版战术方案与验收](tactics/tactics-v1.md)
 
+## 战术演练已接入
+
+「战术设置 → 战术演练」支持当前版本和未保存草稿。先用 T43 按首发、规则找示例，或从「局面推演」带入手动条件。T71 根据 T42 的判定生成带规则来源的跑位与球路，前端负责播放。每人每次演示一个动作。录制曼联配合时可把库尼亚换到左边锋，避免与右边锋拉宽重叠。参见[操作和录制示例](frontend/frontend.md#战术演练)与[接口契约](tactics/tactics-api-design.md#战术演练接口)。演练不调用 AI 或 GRF，不生成比赛事实。
+
 ## 共享 AI 服务已就绪
 
 [调用示例、配置与事务边界](backend/ai-service.md)。后端 ai 模块提供 GenerateTextMessage 和 GenerateStructuredMessage，未注册通用 HTTP 路由。战术助教将玩家原话翻译成战术类型，翻译和复核默认使用 `gpt-6.3-astra`，可用 `FOOTBALL_AI_TACTICS_MODEL` 覆盖。董事会追加预算、卖方谈判等通用任务默认使用 `gpt-6-luna`，可用 `FOOTBALL_AI_MODEL` 覆盖。模型设置在服务首次调用时读取。以上请求通过 DeferredRoute 在两次短事务之间推理。
@@ -77,7 +81,7 @@ T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应�
 
 ## 当前进展　独立战术服务
 
-2026-12-25 新增[战术 API 总体设计](tactics/tactics-api-design.md)和[逐项消息目录](tactics/tactics-api-catalog.md)。首期四条战术查询与一条比赛查询已接入「战术设置 → 战术助教」。战术服务现有 7 条前端路由与 2 条内部消息。演示和报告参见[自然语言到赛场的数据通路](tactics/natural-language-to-match.md)。
+2026-12-25 新增[战术 API 总体设计](tactics/tactics-api-design.md)和[逐项消息目录](tactics/tactics-api-catalog.md)。首期四条战术查询与一条比赛查询已接入「战术设置 → 战术助教」。加入演练后，战术服务现有 9 条前端路由与 2 条内部消息。演示和报告参见[自然语言到赛场的数据通路](tactics/natural-language-to-match.md)。
 
 后续接口评审参考[战术方案的保存与预览](tactics/tactics-api.md)和[本场预览与应用](tactics/match-plan-api.md)。[教练战术工作流](tactics/coach-tactics.md)补充逐条翻译、多条共用、赛后收藏和评价。保存接口已改为传 proposal，完整草稿必须包含 16 项球队参数及 entries。版本由后端分配，旧存档读取格式不变。翻译通过共享 AI 服务生成只读候选，须教练确认后采纳。T30 的 engineVerified 当前为 false。逐条收藏和评价仍待实现。
 

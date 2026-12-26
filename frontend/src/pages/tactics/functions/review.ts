@@ -5,6 +5,7 @@ import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { MatchPlanPreview } from '@/objects/matches/apiTypes/MatchPlanPreview'
 import { abilityLabels } from '@/ui/career/abilityLabels'
 import { playerName, positionLabels } from '@/ui/career/players'
+import { actionOf } from './rehearsal'
 
 export const actions: Record<Action, string> = {
   Cross: '传中', SwitchPlay: '转移', Dribble: '盘带', ThroughBall: '直塞',
@@ -96,9 +97,7 @@ export function assignmentSummary(item: MatchPlanPreview['assignments'][number],
 
 export function describe(rule: Rule, roster: Athlete[]) {
   const i = rule.instruction
-  const movement = 'Support' in i ? i.Support.action : undefined
-  const action: Action = 'WithBall' in i ? i.WithBall.action : 'Defend' in i ? 'Press'
-    : movement && 'Run' in movement ? movement.Run.kind : 'StayWide'
+  const action = actionOf(i)
   const when = 'Support' in i ? i.Support.when : 'Defend' in i ? i.Defend.when : undefined
   const phase = 'WithBall' in i ? i.WithBall.phase : when?.phase
   const carrier = 'Support' in i && i.Support.when.carrier

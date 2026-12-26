@@ -19,6 +19,10 @@ flowchart TD
   F --> G["整套预览 · 冲突、重复、跑动上限"]
   G -->|修订| F
   G -->|假设局面| H["试换持球人，查看条件命中"]
+  G -->|自动匹配| O["T43 搜索可触发的局面"]
+  H -->|沿用条件| P["T71 演练跑位和球路"]
+  O --> P
+  P -->|调整条件| H
   H --> F
   G -->|教练确认保存| I["时间轴追加方案版本"]
   I --> J["本场预览 · 报名、位置、能力"]
@@ -61,6 +65,8 @@ flowchart TD
 | 把一句话交给助教 | T51 `/api/translatecoachtactic` | 只读，收到候选后点「加入草稿」也只改页面 |
 | 检查整套草稿 | T04 `/api/previewtactic` | 只读，指出冲突条目和合并后的限制 |
 | 切换比分、球权、阶段、持球人、球区及距离 | T42 `/api/previewboardsituation` | 只读，不推进比赛时钟 |
+| 在现有首发中寻找配合示例 | T43 `/api/findtriggerexample` | 只读，返回假设条件和规则引用 |
+| 把指定局面画成跑位与球路 | T71 `/api/previewtacticrehearsal` | 只读，复用 T42 判定，播放过程留在前端 |
 | 保存新版本 | T03 `/api/savetactic` | 写入，操作 ID 防止重试产生重复版本 |
 | 确认本场执行人 | M01 `/api/previewmatchplan` | 只读，按指定版本和本场名单核对 |
 | 报名或临场调整 | `/api/startmatch` 或 `/api/changematchplan` | 写入，临场调整需等 `/api/advancematch` 确认生效 |

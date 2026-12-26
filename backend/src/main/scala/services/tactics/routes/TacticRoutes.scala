@@ -14,6 +14,8 @@ object TacticRoutes:
     atRevision(APIRoute[GetTacticCapabilitiesMessage, TacticCapabilities]),
     atRevision(APIRoute[PreviewTacticMessage, TacticPreview]),
     atRevision(APIRoute[PreviewBoardSituationMessage, SituationPreview]),
+    atRevision(APIRoute[FindTriggerExampleMessage, TriggerExample]),
+    atRevision(APIRoute[PreviewTacticRehearsalMessage, TacticRehearsal]),
     DeferredRoute.read[TranslateCoachTacticMessage, TranslationResult],
     APIRoute[SaveTacticMessage, WorldUpdate]
   )

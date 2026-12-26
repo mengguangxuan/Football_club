@@ -10,7 +10,7 @@ import { live } from '@/ui/career/matches'
 import { PanelHeader } from '@/ui/career/PanelHeader'
 import { SlotEditor } from './SlotEditor'
 import { CoachingDesk } from './CoachingDesk'
-import { Situation } from './Situation'
+import { Situation, type TacticView } from './Situation'
 import { reviewProblems } from '../functions/review'
 
 interface Props {
@@ -26,7 +26,8 @@ interface Props {
 export function Editor({ tactic, instruction, setInstruction, lineup, change, roster, fixture }: Props) {
   const { at, team: teamId, busy, run } = useCareer()
   const [draft, setDraft] = useState(tactic)
-  const [rehearsing, setRehearsing] = useState(false)
+  const [view, setView] = useState<TacticView>('edit')
+  const tab = view === 'manual' ? 'rehearse' : view
   const active = fixture && live(fixture)
   const changed = JSON.stringify(draft) !== JSON.stringify(tactic)
   const { formation, instructions, entries } = draft
@@ -49,19 +50,21 @@ export function Editor({ tactic, instruction, setInstruction, lineup, change, ro
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="inline-flex rounded-xl border border-line bg-inset p-1">
-          {([['布置战术', false], ['局面推演', true]] as const).map(([label, preview]) => (
-            <button key={label} type="button" aria-pressed={rehearsing === preview}
-              onClick={() => setRehearsing(preview)}
-              className="rounded-lg px-4 py-2 text-sm font-bold text-muted hover:text-white aria-pressed:bg-accent aria-pressed:text-ink">
+          {([['布置战术', 'edit'], ['局面推演', 'scene'], ['战术演练', 'rehearse']] as const).map(([label, target]) => (
+            <button key={label} type="button" aria-pressed={tab === target}
+              onClick={() => setView(target)}
+              className="rounded-lg px-2 py-2 text-sm font-bold text-muted hover:text-white aria-pressed:bg-accent aria-pressed:text-ink sm:px-4">
               {label}
             </button>
           ))}
         </div>
-        <span className="text-xs text-muted">{rehearsing ? '随条件自动更新 · 仅检查草稿，不推进比赛' : '加入草稿后即可推演，无需先保存'}</span>
+        <span className="text-xs text-muted">{tab === 'rehearse'
+          ? (changed ? '未保存草稿' : 'V' + tactic.version) + ' · 路线示意，不计入比赛'
+          : tab === 'scene' ? '随条件自动更新 · 仅检查草稿，不推进比赛' : '加入草稿后即可推演，无需先保存'}</span>
       </div>
-      <Situation active={rehearsing} query={query} board={{ draft: proposal.Revise.draft, assignments: lineup.starters }}
+      <Situation view={view} setView={setView} query={query} board={{ draft: proposal.Revise.draft, assignments: lineup.starters }}
         roster={roster} valid={valid} />
-      <div className={rehearsing ? 'hidden' : 'grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]'}>
+      <div className={tab !== 'edit' ? 'hidden' : 'grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]'}>
         <SlotEditor formation={formation} saved={tactic.formation} roster={roster} lineup={lineup}
           disabled={busy} change={(next) => setDraft((d) => ({ ...d, formation: next }))} />
         <div className="grid min-w-0 gap-5">

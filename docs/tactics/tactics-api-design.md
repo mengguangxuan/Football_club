@@ -10,16 +10,16 @@
 
 以本地提交 `c53d3c3` 为基线。[领域目录](../../backend/src/main/scala/services/tactics/objects)有 16 个 case class、11 个 enum、4 个 opaque type，共 31 个顶层领域类型。`TacticDecoding` 是解码辅助对象。9 个行为是枚举取值，单个目标能选择多人，不能把行为个数、组合数、文件数直接算作接口数。
 
-| 统计范围 | 原有 | 首期已增加 | 后续扩展 | 研究候选 | 全部保留时 |
+| 统计范围 | 原有 | 已增加 | 后续扩展 | 研究候选 | 全部保留时 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tactics 前端操作 T01–T70 | 3 | 4 | 38 | 25 | 70 |
+| tactics 前端操作 T01–T71 | 3 | 6 | 37 | 25 | 71 |
 | tactics 内部初始化与开局 | 2 | 0 | 0 | 0 | 2 |
 | matches 新增部分 M01–M07 | 0 | 1 | 3 | 3 | 7 |
 | training 新增部分 L01–L03 | 0 | 0 | 1 | 2 | 3 |
 
-课堂上提出的 2–3 倍先按**同一服务的独立对外业务消息数 ÷ 领域类型数**做规划。课堂要求的统计范围尚未在本地课程规范中找到明文。按当前 31 个类型，参考区间为 62–93。目前 tactics 有 7 条对外、2 条内部，仍未达到这个区间。
+课堂上提出的 2–3 倍先按**同一服务的独立对外业务消息数 ÷ 领域类型数**做规划。课堂要求的统计范围尚未在本地课程规范中找到明文。按当前 31 个类型，参考区间为 62–93。目前 tactics 有 9 条对外、2 条内部，仍未达到这个区间。
 
-- 完整目录保留 70 个面向用户的候选操作，含已实现的 7 个。按现有 31 个类型约 2.26 倍。若再引入版本引用、条目引用、教练评价和评价结论四个领域类型，则 70 ÷ 35 = 2。实际应按实现后重新统计，跨服务的 10 项、路由、DTO、客户端封装和私有函数都不补进此分子。
+- 完整目录保留 71 个面向用户的候选操作，含已实现的 9 个。按现有 31 个类型约 2.29 倍。若再引入版本引用、条目引用、教练评价和评价结论四个领域类型，则 71 ÷ 35 ≈ 2.03。实际应按实现后重新统计，跨服务的 10 项、路由、DTO、客户端封装和私有函数都不补进此分子。
 - 若课程统计所有传输类型或整个项目，应另列分母和范围。后续新增事实也可能要求新类型。不能把规划数量当作验收结果。
 - 每个独立消息都要能说明调用方、单独问它的理由、数据权限和可观察结果。研究项可合并或撤销。合并前端一次请求里同时需要的结果，例如 T13 一次返回阵型宽度、纵深、线距和重心。
 
@@ -184,6 +184,27 @@ final case class DistanceToBall(player: AthleteId, metres: Metres)
 - 争抢不启动新指令。本队传球在途允许不要求持球人的接应；要求 B 费持球的接应不能在此时新启动。防守逼抢要求对方有确认的持球者。推演不判断已启动跑动会否继续。
 - 已命中规则按同一球员同一动作竞争。个人优先于具体位置，其次位置类别、全队；同级有附加条件且命中的优先，仍相同取较低倾向。同一优先级同一倾向保留来源。未知的高优先级条件可能改变结果时，不断言最终倾向。与 [GRF 求值](../../backend/football/third_party/gfootball_engine/src/coach/evaluate.hpp)使用同组固定局面做对照，只有引擎能作出正式比赛决策。
 - 成功值 `SituationPreview(at, evaluations, preferences, constraints, gaps)`。evaluations 按原 RuleRef 和球员列出 Matched、Missed 或 Unknown 及原因，preferences 按球员和动作列有效、被覆盖和待定引用，constraints 列相关 LimitRef、有效值及零名额禁令，gaps 标出缺人和空位。上限大于 0 不能推算剩余名额，真实分配还需当前任务、路线、越位线和空间。
+
+### 战术演练接口
+
+2026-12-26 新增两个认证 POST。沿用 T42 的 `board` 与只读版本，允许用未保存的完整草稿。可选的 `focus` 为 `{entryId, index}`，序号在条目内从 0 开始。传入不存在的规则返回 400。两个接口均不调用模型或 GRF，也不写生涯、训练和比赛数据。
+
+| 接口 | 输入 | 成功值 |
+| --- | --- | --- |
+| [T43](../../backend/src/main/scala/services/tactics/api/FindTriggerExampleMessage.scala) `/api/findtriggerexample` | 基础读字段、board、focus | `{at, scene, matched}`，matched 列出有效偏好的规则引用。找不到示例时返回 null 局面与空列表 |
+| [T71](../../backend/src/main/scala/services/tactics/api/PreviewTacticRehearsalMessage.scala) `/api/previewtacticrehearsal` | 同上，加 scene | `{situation, ball, paths}`，situation 为同条件的 T42 完整结果，ball 为可选起球点 |
+
+```ts
+const query = { worldId, revision, teamId, board, focus: null }
+const example = await post('/api/findtriggerexample', query)
+if (example.scene) {
+  const playback = await post('/api/previewtacticrehearsal', { ...query, scene: example.scene })
+}
+```
+
+1. **自动找局面。** T43 读取一次名单、首发能力和整套审查结果，至多比较 3 种比分状态 × 2 个阶段 × 3 个球区 ×（11 名本方持球候选 + 对方确认持球），共 216 个局面。球区优先取持球人所在侧，距离用该执行人适用的最小门槛作假设。指定规则必须生效，优先让它得到路线，再依次比较能画出的规则数、路线数和生效规则数。找不到仅表示候选中没有示例。
+2. **选动作。** T71 对传入局面重新执行 T42。只画有效的 Often，每人至多一个动作。先选重点规则，再按草稿顺序、阵型槽位顺序选择。每项同类跑动同时遵守其所属各组上限，演练起始假定没有进行中的任务。负向、正常、未知倾向和被覆盖的规则可在 situation 中查到。手动模式保留指定局面，即使重点指令未命中也不会修改条件。
+3. **播放。** [路线](../../backend/src/main/scala/services/tactics/objects/apiTypes/RehearsalPath.scala)含 player、原始 instruction、sources、start、via、end、startMs、endMs。坐标沿用 FormationPoint，纵深 x 朝对方球门递增，横向 y 从左到右。前端按毫秒在二次贝塞尔曲线上插值。传球只移球，盘带同时移动球与人。直塞可朝前插者前方空当示意，不指定接球人。路线与时间只为讲解，未模拟防线、越位、传球成败或实际离球米数。
 
 ### 曼联的一次完整调用
 

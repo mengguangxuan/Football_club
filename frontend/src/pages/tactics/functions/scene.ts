@@ -40,3 +40,13 @@ export function toScene(c: Conditions, starters: LineupAssignment[]): Scene | nu
     }
   }
 }
+
+export function fromScene(scene: Scene): Conditions {
+  const { possession, ballLane: lane, score } = scene
+  const distances = Object.fromEntries(scene.distances.map((d) => [d.player, String(d.metres)]))
+  const base = { ...initialConditions, score, lane, distances }
+  if ('Ours' in possession) return { ...base, side: 'Ours', ...possession.Ours }
+  if ('Theirs' in possession)
+    return { ...base, side: 'Theirs', phase: possession.Theirs.phase, confirmed: possession.Theirs.confirmedHolder }
+  return { ...base, side: 'Disputed' in possession ? 'Disputed' : 'Unknown' }
+}

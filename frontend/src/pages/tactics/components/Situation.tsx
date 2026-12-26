@@ -6,7 +6,8 @@ import { PanelHeader } from '@/ui/career/PanelHeader'
 import { playerName, positionLabels } from '@/ui/career/players'
 import { FormationBoard } from './FormationBoard'
 import { SceneControls, DistanceControls } from './SceneControls'
-import { initialConditions, toScene, type Conditions } from '../functions/scene'
+import { fromScene, initialConditions, toScene, type Conditions } from '../functions/scene'
+import { Rehearsal } from './Rehearsal'
 import { actions, playerAdvice, situationSummary, targetName } from '../functions/review'
 import { useSituation } from '../hooks/useSituation'
 
@@ -47,8 +48,11 @@ function Findings({ result, roster, board }: { result: SituationPreview; roster:
   )
 }
 
-export function Situation({ active, query, board, roster, valid }: {
-  active: boolean
+export type TacticView = 'edit' | 'scene' | 'rehearse' | 'manual'
+
+export function Situation({ view, setView, query, board, roster, valid }: {
+  view: TacticView
+  setView: (view: TacticView) => void
   query: { worldId: string; revision: number; teamId: string }
   board: Board
   roster: Athlete[]
@@ -59,8 +63,12 @@ export function Situation({ active, query, board, roster, valid }: {
   const { assignments, draft } = board
   const scene = toScene(conditions, assignments)
   const empty = !draft.entries.length
-  const { reply, retry } = useSituation(active && scene && valid && !empty ? { ...query, board, scene } : null)
-  if (!active) return null
+  const { reply, retry } = useSituation(view === 'scene' && scene && valid && !empty ? { ...query, board, scene } : null)
+  if (view === 'edit') return null
+  if (view !== 'scene') return (
+    <Rehearsal query={query} board={board} roster={roster} valid={valid} manual={view === 'manual'}
+      scene={scene} setView={setView} inspect={(s) => { setConditions(fromScene(s)); setView('scene') }} />
+  )
   const { slots } = draft.formation
   const assigned = new Map(assignments.map((s) => [s.slotId, s.athleteId]))
   const names = new Map(assignments.map((s) => [s.slotId, playerName(roster, s.athleteId)]))
@@ -101,6 +109,10 @@ export function Situation({ active, query, board, roster, valid }: {
         <PanelHeader title="假设局面" action={<button type="button" className="text-sm text-accent"
           onClick={() => { setConditions(initialConditions); selectDistancePlayer('') }}>重置条件</button>} />
         <SceneControls {...controls} />
+        <div className="px-5 pb-4">
+          <button type="button" className="primary w-full" disabled={!valid || !scene || empty}
+            onClick={() => setView('manual')}>演练此局面</button>
+        </div>
         <div className="space-y-2 border-t border-line px-5 py-4 text-sm" aria-live="polite">
           {!valid ? <p role="alert">请先将阵型坐标调整到 0 至 100 之间。</p>
             : !scene ? <p role="alert">距离须为非负数，可留空表示未知。</p>

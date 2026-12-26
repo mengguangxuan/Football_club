@@ -5,7 +5,7 @@ import io.circe.syntax.*
 import services.system.SmokeData.*
 import services.tactics.objects.*
 import services.tactics.objects.apiTypes.*
-import services.tactics.utils.{BoardRules, TacticRules}
+import services.tactics.utils.{BoardContext, BoardRules, Rehearsal, TacticRules}
 import services.timeline.objects.ReadAt
 
 object SituationTest:
@@ -63,3 +63,53 @@ object SituationTest:
     assert(BoardRules.checkScene(board, scene.copy(distances = metres(1) ++ metres(2))).isLeft)
     assert(BoardRules.validate(tactic.formation, a.lineup.starters :+ a.lineup.starters.head,
       homeRoster.map(_.id).toSet).isLeft)
+
+    def prepare(row: CoachTactic, focus: Option[RuleRef] = None) =
+      val draftBoard = board.copy(draft = draft.copy(entries = Vector(row)))
+      val review = TacticRules.review(candidate.copy(entries = Vector(row)), None, None).asInstanceOf[TacticReview.Ready]
+      val context = BoardContext(at, draftBoard, homeRoster, review)
+      val rehearsal = Rehearsal.prepare(draftBoard, focus).toOption.get
+      val found = rehearsal.example(context)
+      assert(found == rehearsal.example(context))
+      val example = found.scene.get
+      assert(BoardRules.checkScene(draftBoard, example).isRight)
+      val animation = rehearsal.project(example, context.evaluate(example))
+      assert(animation.paths.flatMap(p => Vector(p.start,p.via,p.end))
+        .forall(p => p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100))
+      assert(animation.paths.forall(p => p.startMs >= 0 && p.endMs > p.startMs))
+      (found, animation)
+
+    val blocked = Rehearsal.prepare(board,None).toOption.get
+    assert(blocked.project(scene, hits).paths.map(_.player) == Vector(passer))
+    assert(blocked.project(scene, hits).paths.head.sources.size == 2)
+    assert(blocked.project(scene.copy(possession = PossessionCase.Unknown),
+      test(scene.copy(possession = PossessionCase.Unknown))).paths.isEmpty)
+    val (pressureExample, rush) = prepare(defendEntries.head)
+    assert(pressureExample.scene.get.distances == metres(5) && rush.paths.map(_.player) == Vector(runner))
+
+    def support(n: Int, action: SupportAction) = sprint.copy(target = Target.Players(NonEmptySet.of(homeRoster(n).id)),
+      instruction = Instruction.Support(action, SupportWhen(carrier = Some(CarrierFilter(who)))))
+    val drop = support(10, SupportAction.Run(RunKind.DropDeep))
+    val wide = support(8, SupportAction.StayWide)
+    val pair = first.copy(rules = Vector(send, sprint, drop, wide))
+    val (trigger, animation) = prepare(pair)
+    assert(trigger.matched.size == 4 && trigger.scene.get.possession == scene.possession)
+    val paths = animation.paths.map(p => p.player -> p).toMap
+    assert(paths.size == 4 && animation.ball.contains(paths(passer).start))
+    assert(paths(runner).end.x > paths(runner).start.x && paths(homeRoster(10).id).end.x < paths(homeRoster(10).id).start.x)
+    assert(paths(passer).end.y == paths(runner).end.y && paths(passer).startMs > paths(runner).startMs)
+    val overlap = support(8, SupportAction.Run(RunKind.Overlap))
+    val competing = pair.copy(rules = Vector(overlap, wide))
+    assert(prepare(competing)._2.paths.map(_.instruction) == Vector(overlap.instruction))
+    assert(prepare(competing, Some(RuleRef(pair.id,1)))._2.paths.map(_.instruction) == Vector(wide.instruction))
+    val group = first.copy(rules = Vector(sprint.copy(target = Target.Everyone)),
+      runLimits = Vector(cap(1).copy(group = Target.Everyone)))
+    assert(prepare(group)._2.paths.size == 1)
+    assert(prepare(first.copy(rules = Vector(cover)))._2.paths.isEmpty)
+    BallAction.values.foreach { action =>
+      val i = Instruction.WithBall(action, Some(AttackPhase.Settled))
+      val (demo, playback) = prepare(first.copy(rules = Vector(send.copy(instruction = i, score = Some(ScoreState.Trailing)))))
+      assert(demo.scene.exists(s => s.score.contains(ScoreState.Trailing) &&
+        s.possession == PossessionCase.Ours(Some(AttackPhase.Settled), OwnHolder.Player(passer))))
+      assert(playback.paths.map(_.instruction) == Vector(i))
+    }
