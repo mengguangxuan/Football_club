@@ -26,17 +26,18 @@ private[tactics] object TranslationWire:
     record("kind" -> choices(options*), "values" -> array(text))
   private val target = scope(kinds)
   private val minima = record("attribute" -> choices(Attribute.values.map(_.productPrefix).toSeq*), "minimum" -> number)
-  private val actions = BallAction.values.map(_.productPrefix).toVector ++ RunKind.values.map(_.productPrefix) ++
-    Vector("StayWide") ++ DefenceAction.values.map(_.productPrefix)
+  private val caps = TacticCatalog.capabilities
+  private val phases = (caps.attackPhases.map(_.productPrefix) ++ caps.defencePhases.map(_.productPrefix)).distinct
   val schema: Json = record("items" -> array(record(
     "source" -> text,
     "status" -> choices("Proposed","NeedsClarification","Unsupported"),
     "name" -> text, "explanation" -> text, "question" -> text, "requirements" -> array(text),
-    "rules" -> array(record("target" -> target, "action" -> choices(actions*),
-      "tendency" -> choices("Often","Balanced","Rarely"), "score" -> choices("Any","Leading","Level","Trailing"),
-      "phase" -> choices("Any","Transition","Settled"), "side" -> choices("Any","Strong","Weak"),
+    "rules" -> array(record("target" -> target, "action" -> choices(TacticCatalog.names*),
+      "tendency" -> choices(caps.tendencies.map(_.productPrefix)*),
+      "score" -> choices(("Any" +: caps.scores.map(_.productPrefix))*),
+      "phase" -> choices(("Any" +: phases)*), "side" -> choices(("Any" +: caps.sides.map(_.productPrefix))*),
       "within" -> number, "carrier" -> scope(kinds :+ "None"), "minimums" -> array(minima))),
-    "limits" -> array(record("group" -> target, "kind" -> choices(RunKind.values.map(_.productPrefix).toSeq*),
+    "limits" -> array(record("group" -> target, "kind" -> choices(caps.runKinds.map(_.productPrefix)*),
       "maximum" -> scalar("integer"))))))
 
   private case class Scope(kind: String, values: Vector[String]):
@@ -63,22 +64,22 @@ private[tactics] object TranslationWire:
         _ <- Either.cond(minimums.distinctBy(_.attribute).size == minimums.size, (), "minimums 不得重复指定同一属性")
         holder <- Option.unless(carrier.kind == "None")(carrier).traverse(_.target)
         requested = Option.unless(phase == "Any")(phase)
-        instruction <- if action == "Press" then
-          for
-            _ <- Either.cond(holder.isEmpty, (), "Press 不能指定持球队友，carrier 必须为 None")
-            p <- requested.traverse(DefencePhase.fromString)
-          yield Instruction.Defend(DefenceAction.Press, DefenceWhen(p, filter))
-        else requested.traverse(AttackPhase.fromString).flatMap { p =>
-          BallAction.values.find(_.productPrefix == action) match
-            case Some(ball) => Either.cond(holder.isEmpty && filter == OffBallFilter(),
-              Instruction.WithBall(ball, p), s"$action 只支持 phase 和 score，不能指定接球人、距离或强弱侧")
-            case None =>
-              val support = if action == "StayWide" then Right(SupportAction.StayWide)
-                else RunKind.fromString(action).map(SupportAction.Run.apply)
-              val when = SupportWhen(p, filter, holder.map(t =>
-                CarrierFilter(t, minimums.map(m => m.attribute -> m.minimum).toMap)))
-              support.map(Instruction.Support(_, when))
-        }
+        instruction <- TacticCatalog.byName.get(action) match
+          case Some(defence: DefenceAction) =>
+            for
+              _ <- Either.cond(holder.isEmpty, (), s"$action 不能指定持球队友，carrier 必须为 None")
+              p <- requested.traverse(DefencePhase.fromString)
+            yield Instruction.Defend(defence, DefenceWhen(p, filter))
+          case Some(ball: BallAction) =>
+            for
+              _ <- Either.cond(holder.isEmpty && filter == OffBallFilter(), (),
+                s"$action 只支持 phase 和 score，不能指定接球人、距离或强弱侧")
+              p <- requested.traverse(AttackPhase.fromString)
+            yield Instruction.WithBall(ball, p)
+          case Some(support: SupportAction) =>
+            val teammate = holder.map(t => CarrierFilter(t, minimums.map(m => m.attribute -> m.minimum).toMap))
+            requested.traverse(AttackPhase.fromString).map(p => Instruction.Support(support, SupportWhen(p, filter, teammate)))
+          case None => Left("未知动作，请核对 capabilities")
       yield Rule(who, instruction, tendency, state)
 
   private case class Cap(group: Scope, kind: RunKind, maximum: PlayerCount)
@@ -121,8 +122,9 @@ private[tactics] object TranslationWire:
       TranslationItem(text, result.getOrElse(Translation.Unverified))
     def feedback: Option[Json] = result match
       case Left(error) => Some(Json.obj("source" -> source.asJson, "error" -> error.take(300).asJson))
-      case Right(Translation.Unsupported(reasons)) =>
-        Some(Json.obj("source" -> source.asJson, "recheck" -> reasons.toVector.mkString("；").take(300).asJson))
+      case Right(Translation.Unsupported(_)) =>
+        // Do not prime a fresh review with the model's own possibly false claim.
+        Some(Json.obj("source" -> source.asJson, "recheck" -> true.asJson))
       case _ => None
 
   // Only whitespace and punctuation between quotations may be absent. Do not accept

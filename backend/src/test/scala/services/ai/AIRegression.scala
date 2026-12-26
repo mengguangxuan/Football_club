@@ -4,7 +4,7 @@ import cats.effect.{Deferred, IO, IOApp, Ref}
 import io.circe.Json
 import scala.concurrent.duration.*
 import services.ai.api.{AIService, GenerateStructuredMessage}
-import services.ai.objects.{AIError, AIRequest, DialogueTurn}
+import services.ai.objects.{AIError, AIRequest, AITask, DialogueTurn}
 import services.ai.utils.AIConfig
 import CodexLiveSmoke.{Reply, schema, given}
 
@@ -14,7 +14,7 @@ object AIRegression extends IOApp.Simple:
   private val structured = GenerateStructuredMessage[Reply](req, schema)
 
   private def response(text: String) =
-    AIService.create(config, (_, _) => IO.pure(Right(text))).flatMap(structured.planWith)
+    AIService.create(config, (_, _, _) => IO.pure(Right(text))).flatMap(structured.planWith)
 
   private def validation = for
     _ <- IO {
@@ -22,17 +22,31 @@ object AIRegression extends IOApp.Simple:
       assert(AIConfig.load(Map("FOOTBALL_AI_MODEL" -> "  ")).model == "gpt-6-luna")
       assert(AIConfig.load(Map("FOOTBALL_AI_MODEL" -> "gpt-6.3-astra")).model == "gpt-6.3-astra")
     }
+    routed <- Ref.of[IO, Vector[String]](Vector.empty)
+    router <- AIService.create(config, (model, _, _) =>
+      routed.update(_ :+ model).as(Right("""{"action":"offer","fee":12}""")))
+    _ <- structured.planWith(router)
+    _ <- structured.copy(request = req.copy(task = AITask.TacticTranslation)).planWith(router)
+    _ <- structured.planWith(router)
+    models <- routed.get
+    _ <- IO {
+      assert(models == Vector("gpt-6-luna", "gpt-6.3-astra", "gpt-6-luna"))
+      val custom = AIConfig.load(Map("FOOTBALL_AI_MODEL" -> "general", "FOOTBALL_AI_TACTICS_MODEL" -> "tactics"))
+      assert(custom.modelFor(AITask.General) == "general" && custom.modelFor(AITask.TacticTranslation) == "tactics")
+      assert(AIConfig.load(Map("FOOTBALL_AI_MODEL" -> "general", "FOOTBALL_AI_TACTICS_MODEL" -> " "))
+        .modelFor(AITask.TacticTranslation) == "gpt-6.3-astra")
+    }
     valid <- response("""{"action":"offer","fee":12}""")
     _ <- IO(assert(valid.contains(Reply("offer", 12L))))
     _ <- List("not json", "{}", """{"action":"buy","fee":12}""",
       """{"action":"offer","fee":"12"}""", """{"action":"offer","fee":12,"extra":true}""")
       .foldLeft(IO.unit)((prev, text) => prev *> response(text).map(r => assert(r == Left(AIError.InvalidOutput))))
-    disabled <- AIService.create(config.copy(enabled = false), (_, _) => IO.never)
+    disabled <- AIService.create(config.copy(enabled = false), (_, _, _) => IO.never)
     off <- disabled.generate(req, None)
     invalid <- GenerateStructuredMessage[Json](req, Json.obj()).planWith(disabled)
     _ <- IO(assert(off == Left(AIError.Disabled) && invalid == Left(AIError.InvalidRequest)))
     seen <- Ref.of[IO, Vector[String]](Vector.empty)
-    client <- AIService.create(config, (prompt, _) => seen.update(_ :+ prompt).as(Right("ok")))
+    client <- AIService.create(config, (_, prompt, _) => seen.update(_ :+ prompt).as(Right("ok")))
     _ <- client.generate(req.copy(history = Vector(DialogueTurn("other-team", "previous"))), None)
     _ <- client.generate(req, None)
     blocked <- client.generate(req.copy(input = "a" * 65537), None)
@@ -43,7 +57,7 @@ object AIRegression extends IOApp.Simple:
 
   private def limits = for
     started <- Deferred[IO, Unit]
-    service <- AIService.create(config, (s, _) =>
+    service <- AIService.create(config, (_, s, _) =>
       if s.contains("suspend-turn") then started.complete(()) *> IO.never else IO.pure(Right("ok")))
     fiber <- service.generate(req.copy(input = "suspend-turn"), None).start
     _ <- started.get
@@ -51,11 +65,11 @@ object AIRegression extends IOApp.Simple:
     _ <- fiber.cancel
     freed <- service.generate(req, None)
     _ <- IO(assert(full == Left(AIError.Busy) && freed.contains("ok")))
-    slow <- AIService.create(config.copy(timeout = 80.millis), (_, _) => IO.never)
+    slow <- AIService.create(config.copy(timeout = 80.millis), (_, _, _) => IO.never)
     timed <- slow.generate(req, None)
     _ <- IO(assert(timed == Left(AIError.Timeout)))
     attempts <- Ref.of[IO, Int](0)
-    flaky <- AIService.create(config, (_, _) => attempts.getAndUpdate(_ + 1).map { i =>
+    flaky <- AIService.create(config, (_, _, _) => attempts.getAndUpdate(_ + 1).map { i =>
       if i == 0 then Left(AIError.Transient) else Right("ok")
     })
     result <- flaky.generate(req, None)
@@ -72,7 +86,7 @@ object AIRegression extends IOApp.Simple:
     started <- Deferred[IO, Unit]
     active <- Ref.of[IO, Int](0)
     peak <- Ref.of[IO, Int](0)
-    service <- AIService.create(config.copy(waiting = 2), (_, _) =>
+    service <- AIService.create(config.copy(waiting = 2), (_, _, _) =>
       active.updateAndGet(_ + 1).bracket { n =>
         peak.update(_.max(n)) *> started.complete(()) *> release.get.as(Right("ok"))
       }(_ => active.update(_ - 1)))

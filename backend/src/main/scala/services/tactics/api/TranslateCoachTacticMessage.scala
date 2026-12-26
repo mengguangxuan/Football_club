@@ -7,7 +7,7 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
 import services.ai.api.GenerateStructuredMessage
-import services.ai.objects.{AIError, AIRequest}
+import services.ai.objects.{AIError, AIRequest, AITask}
 import services.athlete.api.GetAthletesMessage
 import services.athlete.objects.Athlete
 import services.career.objects.CareerError
@@ -18,7 +18,7 @@ import services.squad.objects.{CoachControl, TeamId}
 import services.system.api.DeferredRead
 import services.tactics.objects.*
 import services.tactics.objects.apiTypes.TranslationResult
-import services.tactics.utils.{BoardRules, TranslationWire}
+import services.tactics.utils.{BoardRules, TacticCatalog, TranslationWire}
 import services.timeline.objects.ReadAt
 
 final case class TranslateCoachTacticMessage(at: ReadAt, teamId: TeamId, matchId: Option[MatchId],
@@ -54,8 +54,9 @@ final case class TranslateCoachTacticMessage(at: ReadAt, teamId: TeamId, matchId
     }
     val context = Json.obj("roster" -> roster.asJson, "formation" -> formation.asJson,
       "lineup" -> lineup.asJson, "selected" -> selected.asJson,
-      "capabilities" -> GetTacticCapabilitiesMessage.catalog.asJson)
-    val request = AIRequest(TranslateCoachTacticMessage.instructions, instruction, context)
+      "capabilities" -> TacticCatalog.forCoach)
+    val request = AIRequest(TranslateCoachTacticMessage.instructions, instruction, context,
+      task = AITask.TacticTranslation)
     val allowed = players.map(_.id).toSet
     def read(json: Json) = TranslationWire.read(json, formation, allowed, instruction)
     def finish(items: NonEmptyVector[TranslationWire.Checked]) = TranslationResult(at, items.map(_.item))
@@ -95,14 +96,14 @@ object TranslateCoachTacticMessage:
     |只能使用上下文真实 ID。Players.values 填 roster 的球员 ID，FormationPositions.values 填阵型槽位 ID，
     |Positions.values 填位置类别英文名，Everyone 和 None 的 values 为空。个人任务换人不继承，槽位任务继承。
     |Often 增加、Rarely 减少、Balanced 中性。未指定的 score、phase、side 填 Any，within 填 -1，carrier 填 None，minimums 为空。
-    |所有动作都能用比分及阶段。阵地进攻或防守是 Settled，攻防转换是 Transition。持球动作可用任一进攻阶段，只能附加比分与阶段。
-    |例：阵地战边锋多传中 → Positions [Winger]、Cross、Often、Settled；阵地战多传中未限定人时用 Everyone。转移是 SwitchPlay。
-    |Press 只用于防守，可加 side、within（米）。回撤保护中卫不是逼抢，也不是进攻回撤接应 DropDeep，目前不能表达。
-    |接应动作可加 side、within、carrier（当前持球队友）。minimums 是对该队友同时成立的能力下限 0.01 至 1，不能脱离 carrier。
+    |以 context.capabilities 为准。先看谁控球，再核对对应分支的 actions、phases 和 conditions。example 是支持的用法，counterexample 只指出超出该动作的具体要求。
+    |按足球含义理解未明说的球权。接应默认本方控球、执行人无球。回防保护属于对方控球时的防守落位。
+    |阵地阶段用 Settled，转换阶段用 Transition，未限定阶段用 Any。未点名且未限定位置的全队安排用 Everyone。
+    |side 指强弱侧，within 是执行人离球距离上限（米）。carrier 指当前持球队友，未限定时用 None，不能自加持球人条件。
+    |carrier 为 Everyone 要求确有队友持球。minimums 是对该队友同时成立的能力下限 0.01 至 1，不能脱离 carrier。
     |例：B 费多直塞，他持球时库尼亚打身后 → 同项两条，B 费 ThroughBall 和库尼亚 RunInBehind，后者 carrier 指定 B 费。
-    |例：边锋持球时强侧边后卫套上 → FullBack 的 Overlap，side Strong，carrier 为 Positions [Winger]。
-    |只能对三种跑动设 0 至 11 人无条件共享限额。指定或优先传给某人、跨事件记忆、附带条件的限额均不能表达。
+    |只能对 limitKinds 中的跑动设 0 至 maxPlayers 人无条件共享限额。指定或优先传给某人、跨事件记忆、附带条件的限额均不能表达。
     |若 context.retry 存在，按原因重新生成完整结果。若 context.review 存在，只按其顺序逐组处理，不能跨组或输出其他项。
-    |对 error 原样照录 source 并修正错误，不得删改原意来通过校验。对 recheck 根据 capabilities 独立复核。
+    |对 error 原样照录 source 并修正错误，不得删改原意来通过校验。对 recheck 重新对照动作含义与合法条件，有匹配就给 Proposed。
     |若 recheck 的 source 误合并了几项互不依赖的安排，可按上述摘录规则细分，完整覆盖该组原话。不得拆散协同配合、条件或限额。
     |确实缺少能力时坚持 Unsupported 并说明原因。""".stripMargin

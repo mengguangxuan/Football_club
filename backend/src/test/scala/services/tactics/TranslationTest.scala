@@ -1,15 +1,17 @@
 package services.tactics
 
+import cats.data.NonEmptySet
 import cats.effect.{IO, Ref}
 import io.circe.Json
 import io.circe.parser.parse
 import io.circe.syntax.*
-import services.ai.objects.{AIError, AIRequest}
+import services.ai.objects.{AIError, AIRequest, AITask}
+import services.athlete.objects.Position
 import services.system.SmokeData.*
 import services.tactics.api.TranslateCoachTacticMessage
 import services.tactics.objects.*
 import services.tactics.objects.apiTypes.{Translation, TranslationResult}
-import services.tactics.utils.TranslationWire
+import services.tactics.utils.{TacticCatalog, TranslationWire}
 import services.timeline.objects.ReadAt
 
 object TranslationTest:
@@ -19,6 +21,12 @@ object TranslationTest:
   private val receiver = "后场断球后优先交给 B 费"
   private val cover = "防守时两名中前卫回撤保护中卫"
   private val unknown = "让他前插"
+  private val receive = "中锋回撤接应"
+  private val drop = """{"target":{"kind":"Positions","values":["Striker"]},
+    "action":"DropDeep","score":"Any","phase":"Any","side":"Any","tendency":"Often",
+    "within":-1,"carrier":{"kind":"None","values":[]},"minimums":[]}"""
+  private val support = Rule(Target.Positions(NonEmptySet.of(Position.Striker)),
+    Instruction.Support(SupportAction.Run(RunKind.DropDeep)), Tendency.Often)
   private val ball = """{"target":{"kind":"Players","values":["home-5"]},
     "action":"ThroughBall","score":"Any","phase":"Any","side":"Any","tendency":"Often",
     "within":-1,"carrier":{"kind":"None","values":[]},"minimums":[]}"""
@@ -45,10 +53,45 @@ object TranslationTest:
     "limits" -> Json.arr(Json.obj("group" -> Json.obj("kind" -> "Everyone".asJson, "values" -> Json.arr()),
       "kind" -> "RunInBehind".asJson, "maximum" -> maximum.asJson))))
 
+  private def catalog(): Unit =
+    val guide = TacticCatalog.forCoach.hcursor
+    def check(branch: String, expected: Set[String], fields: Set[String]): Unit =
+      val group = guide.downField(branch)
+      assert(group.get[Set[String]]("conditions").contains(fields))
+      assert(group.get[Set[String]]("phases").contains(Set("Any", "Transition", "Settled")))
+      val actions = group.get[Map[String, Json]]("actions").toOption.get
+      assert(actions.keySet == expected)
+      actions.values.foreach { info =>
+        for field <- List("meaning", "example", "counterexample") do
+          assert(info.hcursor.get[String](field).exists(!_.isBlank))
+      }
+    val common = Set("phase", "score")
+    val offBall = common ++ Set("side", "within")
+    check("WithBall", Set("Cross", "SwitchPlay", "Dribble", "ThroughBall"), common)
+    check("Support", Set("Overlap", "DropDeep", "RunInBehind", "StayWide"), offBall ++ Set("carrier", "minimums"))
+    check("Defend", Set("Press"), offBall)
+    val names = TranslationWire.schema.hcursor.downField("properties").downField("items").downField("items")
+      .downField("properties").downField("rules").downField("items").downField("properties").downField("action")
+      .get[Vector[String]]("enum").toOption.get
+    assert(names.size == 9 && names.toSet == TacticCatalog.byName.keySet)
+    assert(guide.downField("Support").downField("actions").downField("DropDeep")
+      .get[String]("example").exists(_.contains(receive)))
+
   def verify(): Unit =
+    catalog()
     def read(source: String, rows: Json*) = TranslationWire.read(answer(rows*), tactic.formation,
       homeRoster.map(_.id).toSet, source)
     def single(item: Json) = read(pair, item).toOption.get.head.result
+    val basic = read(receive, row(receive, drop)).toOption.get.head.result.toOption.get
+    assert(basic.asInstanceOf[Translation.Proposed].rules == Vector(support))
+    val specific = "阵地进攻时，5 号持球时中锋回撤接应"
+    val filtered = parse(drop).toOption.get.deepMerge(Json.obj("phase" -> "Settled".asJson,
+      "carrier" -> Json.obj("kind" -> "Players".asJson, "values" -> Vector("home-5").asJson)))
+    val withHolder = read(specific, row(specific, filtered.noSpaces)).toOption.get.head.result.toOption.get
+    val holder = CarrierFilter(Target.Players(NonEmptySet.of(homeRoster(5).id)))
+    assert(withHolder.asInstanceOf[Translation.Proposed].rules.head.instruction ==
+      Instruction.Support(SupportAction.Run(RunKind.DropDeep), SupportWhen(Some(AttackPhase.Settled), carrier = Some(holder))))
+    assert(single(row(pair, filtered.noSpaces.replace("DropDeep","Press"))).isLeft)
     assert(single(good).exists(_.asInstanceOf[Translation.Proposed].rules.size == 2))
     assert(single(wrong).isLeft) // never accept half a coordinated play
     assert(single(row(pair, ball.replace("-1", "5"))).isLeft)
@@ -83,6 +126,8 @@ object TranslationTest:
       result <- message.translate(homeRoster, req => calls.getAndUpdate(_ :+ req).map(prior => answers(prior.size)))
       requests <- calls.get
       _ <- IO(assert(requests.size == answers.size && requests.size <= 2 && requests.forall(_.input == text)))
+      _ <- IO(assert(requests.forall(r => r.task == AITask.TacticTranslation &&
+        r.context.hcursor.get[Json]("capabilities").contains(TacticCatalog.forCoach))))
     yield (result, requests)
 
   def corrections: IO[Unit] =
@@ -93,6 +138,16 @@ object TranslationTest:
     val mixed = Vector(receiver, pair, cross, cover, unknown).mkString("，") + "。"
     val two = s"$pair；$cross"
     for
+      recovered <- scenario(s"$receive。$cover", Right(answer(unsupported(receive, "误判回撤接应"), b)),
+        Right(answer(row(receive, drop), b)))
+      _ <- IO {
+        val feedback = recovered._2.last.context.hcursor.get[Vector[Json]]("review").toOption.get
+        assert(feedback.head == Json.obj("source" -> receive.asJson, "recheck" -> true.asJson))
+        assert(!recovered._2.last.context.noSpaces.contains("误判回撤接应"))
+        val items = recovered._1.toOption.get.items
+        assert(items.head.translation.asInstanceOf[Translation.Proposed].rules == Vector(support))
+        assert(items.last.translation.isInstanceOf[Translation.Unsupported])
+      }
       _ <- scenario(two, Right(answer(good, validCross))).map((result, _) => assert(result.exists(_.items.length == 2)))
       fixed <- scenario(mixed, Right(answer(a, good, missed, b, ask)), Right(answer(a, validCross, b)))
       _ <- IO {

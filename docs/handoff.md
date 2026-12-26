@@ -6,9 +6,11 @@
 
 ## 共享 AI 服务已就绪
 
-[调用示例、配置与事务边界](backend/ai-service.md)。后端 ai 模块提供 GenerateTextMessage 和 GenerateStructuredMessage，未注册通用 HTTP 路由。Windows JVM 经 Ubuntu-24.04 的 Codex CLI 0.179.0 实测中文文本和结构化报价通过。游戏调用默认使用 gpt-6-luna，可用 FOOTBALL_AI_MODEL 覆盖，不改变开发用 Codex 的设置。服务首次调用时初始化。董事会追加预算、卖方谈判与战术助教已使用 DeferredRoute，在两次短事务之间推理。
+[调用示例、配置与事务边界](backend/ai-service.md)。后端 ai 模块提供 GenerateTextMessage 和 GenerateStructuredMessage，未注册通用 HTTP 路由。战术助教将玩家原话翻译成战术类型，翻译和复核默认使用 `gpt-6.3-astra`，可用 `FOOTBALL_AI_TACTICS_MODEL` 覆盖。董事会追加预算、卖方谈判等通用任务默认使用 `gpt-6-luna`，可用 `FOOTBALL_AI_MODEL` 覆盖。模型设置在服务首次调用时读取。以上请求通过 DeferredRoute 在两次短事务之间推理。
 
 ### 战术助教分项采纳
+
+T51 从 Scala 类型生成[九种动作的能力说明](tactics/coach-tactics.md#助教怎样判断一项要求能否表达)。可用「中锋回撤接应」验证无球跑位，再用「防守时回撤保护中卫」验证防守落位的边界。
 
 T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应为 `{at, items}`，每项含原话和对应结果，详见[翻译契约与自动复核](tactics/coach-tactics.md#codex-的职责)。错误和疑似误拒最多集中复核一次。教练可以只勾选部分提案，未采纳的原话留在输入框。对照[曼联多项指令示例](tactics/natural-language-to-match.md#为什么一条翻译请求能表达多条指令)演示。局面推演、检查草稿与采纳都不写入生涯，存档与引擎协议保持不变。
 

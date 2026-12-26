@@ -6,6 +6,8 @@
 
 业务模块用自己的固定指令构造 AIRequest。input 放玩家原话，context 放允许当前角色知道的事实，history 放同一生涯、同一角色、同一谈判或话题的历史。每次运行独立的临时 Codex 会话，不自动加载上一次对话。只传与当前任务有关的数据。传入的内容会送到模型服务，不要包含账号、令牌、完整存档或角色不应知道的事实。
 
+[任务类型](../../backend/src/main/scala/services/ai/objects/AITask.scala)由后端调用方指定。战术助教 T51 使用 `TacticTranslation`，首次翻译、格式修正与分项复核均默认使用 `gpt-6.3-astra`。董事会和卖方谈判等其余请求使用 `General`，默认是 `gpt-6-luna`。[共享服务](../../backend/src/main/scala/services/ai/api/AIService.scala)在每次请求中选择模型，两类任务共用并发和排队限制。前端和教练原话均无法指定模型。
+
 ```scala
 import io.circe.Json
 import services.ai.api.{GenerateTextMessage, GenerateStructuredMessage}
@@ -46,13 +48,14 @@ val reply = GenerateTextMessage(request).plan()
 | FOOTBALL_AI_WSL_DISTRO | Windows 上默认沿用 FOOTBALL_GRF_WSL_DISTRO |
 | FOOTBALL_AI_PYTHON | Linux 和 WSL 用 python3，原生 Windows 用 python |
 | FOOTBALL_AI_CODEX | 可指定运行环境中的 Codex 可执行文件路径 |
-| FOOTBALL_AI_MODEL | 游戏默认 gpt-6-luna，可显式覆盖。忽略开发用的用户 config.toml |
+| FOOTBALL_AI_MODEL | 通用任务默认 `gpt-6-luna`，仅影响 General |
+| FOOTBALL_AI_TACTICS_MODEL | 自然语言战术翻译和复核默认 `gpt-6.3-astra`，独立于通用模型设置 |
 | FOOTBALL_AI_PARALLELISM | 2 个并发，范围 1 到 8 |
 | FOOTBALL_AI_WAITING | 允许另有 6 个等待，范围 0 到 64，超限直接返回 Busy |
 | FOOTBALL_AI_TIMEOUT_SECONDS | 排队、生成和重试共 60 秒，范围 1 到 300。超时后另需清理进程 |
 | FOOTBALL_AI_RETRIES | 仅对识别出的瞬时故障重试一次，范围 0 到 2 |
 
-[Python 适配器](../../backend/tools/codex_bridge.py)通过标准输入接收请求，在临时目录运行 [Codex exec](https://learn.chatgpt.com/docs/non-interactive-mode)。使用只读沙箱、临时会话，禁用 shell、联网搜索、插件、应用、钩子及子代理。进程日志只返回分类错误。游戏请求显式传递 --model，失败时不会自动切换到其他模型。独立运行的开发用 Codex 继续使用自己的配置。Scala 日志记录请求模型、模式、状态和耗时，不记录请求正文和回复。CLI 故障分类按诊断文本识别，未知故障归 Failed。每次请求有进程启动成本。
+[Python 适配器](../../backend/tools/codex_bridge.py)通过标准输入接收请求，在临时目录运行 [Codex exec](https://learn.chatgpt.com/docs/non-interactive-mode)。使用只读沙箱、临时会话，禁用 shell、联网搜索、插件、应用、钩子及子代理。进程日志只返回分类错误。游戏请求显式传递 --model，失败时不会自动切换到其他模型。独立运行的开发用 Codex 继续使用自己的配置。Scala 日志记录任务、实际请求的模型、模式、状态和耗时，不记录请求正文和回复。CLI 故障分类按诊断文本识别，未知故障归 Failed。每次请求有进程启动成本。
 
 ## 验证
 

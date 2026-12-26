@@ -21,9 +21,9 @@ private[ai] object CodexClient:
       process.getInputStream.close()
     })
 
-  def run(config: AIConfig, prompt: String, schema: Option[Json]): IO[Either[AIError, String]] =
+  def run(config: AIConfig, model: String, prompt: String, schema: Option[Json]): IO[Either[AIError, String]] =
     val body = Json.obj("prompt" -> prompt.asJson, "schema" -> schema.asJson,
-      "model" -> config.model.asJson, "executable" -> config.executable.asJson)
+      "model" -> model.asJson, "executable" -> config.executable.asJson)
     worker(config).use { process =>
       val exchange = IO.blocking {
         process.getOutputStream.write((body.noSpaces + "\n").getBytes(UTF_8))
