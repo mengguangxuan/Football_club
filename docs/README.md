@@ -3,6 +3,7 @@
 | 我想做什么 | 从这里开始 |
 | --- | --- |
 | 接着上次工作 | [项目交接](handoff.md) |
+| 检查课程要求和 API 设计 | [课程代码审计 · 类型与操作、62 条规范和整改建议](course-code-audit.md) |
 | 运行比赛 | [后端与 API](backend/scala-backend.md) · [前端](frontend/frontend.md) · [GRF 构建](grf/grf-manager-status.md) |
 | 准备课程展示 | [三分钟演示分镜与旁白](overview/demo-3min.md) · [战术第一版](tactics/tactics-v1.md) · [类型设计审查](tactics/tactics-type-design.md) |
 
