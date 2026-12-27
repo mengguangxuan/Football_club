@@ -1,4 +1,3 @@
-import { ReportPitch } from './ReportPitch'
 import { label, matchClock, causes } from '../functions/labels'
 import { useState } from 'react'
 import { display, group, rows, type Row } from '../functions/readReport'
@@ -79,14 +78,13 @@ export function Turnovers({
               </button>
             ))}
           </div>
-          <div>
-            <ReportPitch side={side} points={[loss.loss, loss.recovery, ...linked.map((a) => a.start)]} />1
-            失权 {name(loss.lostBy)} · 2 夺回 {name(loss.recoveredBy, 1 - side)}{' '}
+          <div className="space-y-2 rounded-lg bg-inset p-4" aria-live="polite">
+            <p>{matchClock(group(loss.loss).matchMs)} · 失权 {name(loss.lostBy)} · {label(loss.cause)}</p>
+            <p>{matchClock(group(loss.recovery).matchMs)} · 夺回 {name(loss.recoveredBy, 1 - side)}</p>
             {linked.map((a, i) => (
-              <span key={i}>
-                {' '}
-                · {i + 3} 射门 {name(a.shooter, 1 - side)}
-              </span>
+              <p key={i}>
+                {matchClock(group(a.start).matchMs)} · 射门 {name(a.shooter, 1 - side)} · {label(a.result)}
+              </p>
             ))}
           </div>
         </div>

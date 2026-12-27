@@ -1,7 +1,7 @@
 import { project } from '../functions/pitch'
 import { group } from '../functions/readReport'
 import { Pitch } from '@/ui/pitch/Pitch'
-export function ReportPitch({ points, side, goals }: { points: unknown[]; side: number; goals?: boolean[] }) {
+export function ReportPitch({ points, side }: { points: unknown[]; side: number }) {
   return (
     <Pitch
       labels={false}
@@ -14,7 +14,7 @@ export function ReportPitch({ points, side, goals }: { points: unknown[]; side: 
                 id: String(i),
                 number: i + 1,
                 label: String(i + 1),
-                side: (goals ? goals[i] : i === 0) ? ('home' as const) : ('away' as const),
+                side: 'home' as const,
               },
             ]
           : []
