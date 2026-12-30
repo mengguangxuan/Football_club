@@ -46,7 +46,8 @@ final case class NegotiateTransferMessage(write: WorldWrite, actor: String, team
         "buyer" -> teams.find(_.id == teamId).map(_.name).asJson,
         "seller" -> teams.find(_.id == seller).map(_.name).asJson,
         "valueEur" -> value.asJson, "moreValuableTeammates" -> higher.asJson))
-    yield choose(SellerBrief.role, reason, facts, options).map[ClubDecision] { (choice, message, generated) =>
+      decision <- EitherT.liftF(choose(SellerBrief.role, reason, facts, options))
+    yield decision.map[ClubDecision] { (choice, message, generated) =>
       val rendered = message.replace("【价】", SellerBrief.price(choice.amount))
       val ai = generated && SellerBrief.usable(message) && !recent.contains(rendered)
       val reply = if ai then rendered else SellerBrief.local(players.head, choice, last.flatMap(_.offerEur), offerEur)

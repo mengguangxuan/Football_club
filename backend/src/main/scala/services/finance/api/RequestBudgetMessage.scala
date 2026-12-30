@@ -45,7 +45,8 @@ final case class RequestBudgetMessage(write: WorldWrite, actor: String, teamId: 
         else if amountEur > cap then Vector(partial, condition, reject)
         else if rank > 0 && rank > table.size - 3 || amountEur <= cap / 2 then Vector(immediate, partial, condition, reject)
         else Vector(condition, partial, immediate, reject)
-    yield choose("董事会", reason, facts, options).map[ClubDecision] { (choice, reply, ai) =>
+      decision <- EitherT.liftF(choose("董事会", reason, facts, options))
+    yield decision.map[ClubDecision] { (choice, reply, ai) =>
       ClubDecision.Budget(at.revision + 1, teamId, amountEur, choice.amount,
         choice.code == "conditional", reason, reply, ai)
     }

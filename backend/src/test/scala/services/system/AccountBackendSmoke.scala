@@ -127,7 +127,7 @@ private[system] object AccountBackendSmoke:
       wrongPassword <- open("login", credential.mapObject(_.add("password", "incorrect-password".asJson)))
       loggedIn <- open("login", credential).map(body[AccountSession])
       resumed <- career("resolverevision", Some(loggedIn.token), worldQuery).map(body[ReadAt])
-      _ <- account("logout", loggedIn.token, Json.obj())
+      _ <- DeferredReadRegression.check(database, loggedIn, resumed, account("logout", loggedIn.token, Json.obj()).void)
       expired <- career("resolverevision", Some(loggedIn.token), worldQuery)
       _ <- IO(assert(denied._1 == 403 && wrongPassword._1 == 401 && expired._1 == 401 &&
         loggedIn.account == selected && resumed.worldId == world && resumed.revision == result.revision))

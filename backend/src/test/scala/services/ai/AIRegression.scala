@@ -1,20 +1,50 @@
 package services.ai
 
 import cats.effect.{Deferred, IO, IOApp, Ref}
-import io.circe.Json
+import io.circe.{Json, JsonObject}
 import scala.concurrent.duration.*
-import services.ai.api.{AIService, GenerateStructuredMessage}
+import services.ai.api.{AIService, GenerateStructuredMessage, GenerateTextMessage}
 import services.ai.objects.{AIError, AIRequest, AITask, DialogueTurn}
 import services.ai.utils.AIConfig
-import CodexLiveSmoke.{Reply, schema, given}
+import CodexLiveSmoke.{Reply, connection, schema, given}
 
 object AIRegression extends IOApp.Simple:
   private val req = AIRequest("coach", "hello")
   private val config = AIConfig(parallelism = 1, waiting = 0)
   private val structured = GenerateStructuredMessage[Reply](req, schema)
 
+  private def first[A](message: GenerateStructuredMessage[A], service: AIService) =
+    message.planWith(IO.pure(service)).flatMap(_(JsonObject.empty))
+
   private def response(text: String) =
-    AIService.create(config, (_, _, _) => IO.pure(Right(text))).flatMap(structured.planWith)
+    AIService.create(config, (_, _, _) => IO.pure(Right(text))).flatMap(first(structured, _))
+
+  private def deferred = for
+    // Invalid inputs exercise both public plans without ever contacting a live model.
+    text <- connection.use(GenerateTextMessage(req.copy(instructions = "")).plan)
+    invalid <- connection.use(GenerateStructuredMessage[Json](req, Json.obj()).plan)
+    rejected <- text
+    badSchema <- invalid(JsonObject.empty)
+    _ <- IO(assert((rejected == Left(AIError.InvalidRequest) || rejected == Left(AIError.Disabled)) &&
+      badSchema == Left(AIError.InvalidRequest)))
+    calls <- Ref.of[IO, Vector[String]](Vector.empty)
+    fake <- AIService.create(config, (_, prompt, _) =>
+      calls.update(_ :+ prompt).as(Right("""{"action":"offer","fee":12}""")))
+    request = req.copy(context = Json.obj("club" -> Json.fromString("home")))
+    turn <- structured.copy(request = request).planWith(IO.pure(fake))
+    _ <- calls.get.map(log => assert(log.isEmpty))
+    initial <- turn(JsonObject.empty)
+    reviewed <- turn(JsonObject("review" -> Json.True, "club" -> Json.fromString("away")))
+    prompts <- calls.get
+    _ <- IO {
+      assert(initial.contains(Reply("offer", 12L)) && reviewed == initial)
+      assert(prompts.size == 2 && !prompts.head.contains("review") && prompts.last.contains("review"))
+      assert(prompts.forall(p => p.contains("home") && !p.contains("away")))
+    }
+    failed <- AIService.create(config, (_, _, _) => IO.raiseError(new IllegalStateException("offline")))
+    error <- first(structured, failed)
+    _ <- IO(assert(error == Left(AIError.Failed)))
+  yield ()
 
   private def validation = for
     _ <- IO {
@@ -25,9 +55,9 @@ object AIRegression extends IOApp.Simple:
     routed <- Ref.of[IO, Vector[String]](Vector.empty)
     router <- AIService.create(config, (model, _, _) =>
       routed.update(_ :+ model).as(Right("""{"action":"offer","fee":12}""")))
-    _ <- structured.planWith(router)
-    _ <- structured.copy(request = req.copy(task = AITask.TacticTranslation)).planWith(router)
-    _ <- structured.planWith(router)
+    _ <- first(structured, router)
+    _ <- first(structured.copy(request = req.copy(task = AITask.TacticTranslation)), router)
+    _ <- first(structured, router)
     models <- routed.get
     _ <- IO {
       assert(models == Vector("gpt-6-luna", "gpt-6.3-astra", "gpt-6-luna"))
@@ -43,7 +73,7 @@ object AIRegression extends IOApp.Simple:
       .foldLeft(IO.unit)((prev, text) => prev *> response(text).map(r => assert(r == Left(AIError.InvalidOutput))))
     disabled <- AIService.create(config.copy(enabled = false), (_, _, _) => IO.never)
     off <- disabled.generate(req, None)
-    invalid <- GenerateStructuredMessage[Json](req, Json.obj()).planWith(disabled)
+    invalid <- first(GenerateStructuredMessage[Json](req, Json.obj()), disabled)
     _ <- IO(assert(off == Left(AIError.Disabled) && invalid == Left(AIError.InvalidRequest)))
     seen <- Ref.of[IO, Vector[String]](Vector.empty)
     client <- AIService.create(config, (_, prompt, _) => seen.update(_ :+ prompt).as(Right("ok")))
@@ -66,7 +96,7 @@ object AIRegression extends IOApp.Simple:
     freed <- service.generate(req, None)
     _ <- IO(assert(full == Left(AIError.Busy) && freed.contains("ok")))
     slow <- AIService.create(config.copy(timeout = 80.millis), (_, _, _) => IO.never)
-    timed <- slow.generate(req, None)
+    timed <- first(structured, slow)
     _ <- IO(assert(timed == Left(AIError.Timeout)))
     attempts <- Ref.of[IO, Int](0)
     flaky <- AIService.create(config, (_, _, _) => attempts.getAndUpdate(_ + 1).map { i =>
@@ -76,7 +106,7 @@ object AIRegression extends IOApp.Simple:
     count <- attempts.get
     _ <- IO(assert(result.contains("ok") && count == 2))
     _ <- attempts.set(0)
-    single <- GenerateStructuredMessage[Reply](req, schema, retryTransient = false).planWith(flaky)
+    single <- first(structured.copy(retryTransient = false), flaky)
     used <- attempts.get
     _ <- IO(assert(single == Left(AIError.Transient) && used == 1))
   yield ()
@@ -102,4 +132,4 @@ object AIRegression extends IOApp.Simple:
     _ <- IO(assert(max == 1 && List(a,b,c).forall(_.contains("ok"))))
   yield ()
 
-  def run: IO[Unit] = (validation *> limits *> queued).timeout(10.seconds)
+  def run: IO[Unit] = (deferred *> validation *> limits *> queued).timeout(10.seconds)

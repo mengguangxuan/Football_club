@@ -1,6 +1,6 @@
 # 后端共享 AI 服务
 
-[Scala 模块](../../backend/src/main/scala/services/ai)提供两个内部消息，返回 Cats Effect IO。第一次调用才初始化进程内共享限流器。无需建表、启动常驻模型服务或向浏览器提供通用模型接口。董事会预算、卖方谈判与战术助教共用这个模块。
+[Scala 模块](../../backend/src/main/scala/services/ai)提供两个内部消息。球员私聊、董事会预算、卖方谈判与战术助教共用进程内限流器，首次调用模型时初始化。无需建表、启动常驻模型服务或向浏览器提供通用模型接口。
 
 ## 调用方式
 
@@ -9,9 +9,11 @@
 [任务类型](../../backend/src/main/scala/services/ai/objects/AITask.scala)由后端调用方指定。战术助教 T51 使用 `TacticTranslation`，首次翻译、格式修正与分项复核均默认使用 `gpt-6.3-astra`。董事会和卖方谈判等其余请求使用 `General`，默认是 `gpt-6-luna`。[共享服务](../../backend/src/main/scala/services/ai/api/AIService.scala)在每次请求中选择模型，两类任务共用并发和排队限制。前端和教练原话均无法指定模型。
 
 ```scala
+import cats.effect.IO
 import io.circe.Json
-import services.ai.api.{GenerateTextMessage, GenerateStructuredMessage}
-import services.ai.objects.{AIRequest, DialogueTurn}
+import java.sql.Connection
+import services.ai.api.GenerateTextMessage
+import services.ai.objects.{AIError, AIRequest, DialogueTurn}
 
 val request = AIRequest(
   instructions = "你是球队助理教练，用一句话解释当前预算。禁止承诺拨款。",
@@ -19,20 +21,23 @@ val request = AIRequest(
   context = Json.obj("availableEur" -> Json.fromLong(1200000L)),
   history = Vector(DialogueTurn("先不买门将。", "好的。"))
 )
-val reply = GenerateTextMessage(request).plan()
+def prepare(connection: Connection): IO[IO[Either[AIError, String]]] =
+  GenerateTextMessage(request).plan(connection)
 ```
 
-结构化输出使用 `GenerateStructuredMessage[A](request, schema).plan()`，业务模块提供 Circe Decoder[A]。见[可执行示例](../../backend/src/test/scala/services/ai/CodexLiveSmoke.scala)。返回值为 `IO[Either[AIError, A]]`。模型接收 JSON Schema，Scala 再检查结构和字段类型，最后执行解码。业务模块仍须复核金额、球员归属、合法动作及权限。
+文本消息的外层 IO 只准备任务，内层 IO 在连接释放后执行。结构化输出使用 `GenerateStructuredMessage[A](request, schema).plan(connection)`，业务模块提供 Circe `Decoder[A]`。外层 IO 校验 schema 并返回 `Turn[A]`。首轮使用 `turn(JsonObject.empty)` 得到 `IO[Either[AIError, A]]`。战术复核可在同一任务上追加 `retry` 或 `review`，不能覆盖原始上下文中的字段。两轮均无需 JDBC 连接。见[可执行示例](../../backend/src/test/scala/services/ai/CodexLiveSmoke.scala)。
+
+模型接收 JSON Schema，Scala 再检查结构和字段类型，最后执行解码。业务模块仍须复核金额、球员归属、合法动作及权限。
 
 支持根对象、嵌套对象、数组、字符串及字符串枚举、布尔、数字、Long 范围整数和 null。对象须列出所有必填字段并设 additionalProperties 为 false。最多 8 层，schema 最大 32 KiB，超出支持范围返回 InvalidRequest。提示词含历史最多 64 KiB、32 轮，回复最多 64 KiB。
 
 ## 事务边界
 
-通用消息的 plan() 无 JDBC 参数。现有 Main.dispatch 将普通路由包在 database.runRoute 中，董事会申请和卖方谈判通过 [DeferredRoute](../../backend/src/main/scala/services/system/api/DeferredRoute.scala) 和 RouteAccess.deferred 分三步执行。不要在普通写消息或现有路由事务中等待推理。
+两个内部消息都继承 `APIMessage`，只通过 `plan(connection)` 准备任务。四个业务入口通过 [DeferredRoute](../../backend/src/main/scala/services/system/api/DeferredRoute.scala) 和 [RouteAccess.deferred](../../backend/src/main/scala/services/system/RouteAccess.scala) 分三步执行。不要在路由事务内等待推理。
 
-1. 短事务鉴权并读取指定版本，构造只含必要数据的请求，释放连接。
+1. 短事务鉴权并读取指定版本，构造只含必要数据的请求，调用 AI 消息的 `plan(connection)`，把任务交给路由后释放连接。
 2. 执行模型调用。用户可取消 IO。Disabled、Busy、Timeout、Unavailable、Authentication、RateLimited、Transient、InvalidRequest、InvalidOutput 或 Failed 均不会自动写入生涯。保留手动操作入口。
-3. 需要提交时再鉴权，检查版本和草稿是否仍有效。通过所属服务的写消息校验及提交。操作 ID 和冲突处理沿用现有约定。模型没有修改游戏状态的权限。
+3. 重新鉴权。战术提案只在当前版本与读取版本一致时返回。写入由所属服务复核操作 ID 和版本，重放已提交的操作或提交新结果。注销后返回 401，过期的新操作或提案返回 409。
 
 [财务决策](../../backend/src/main/scala/services/finance/utils/DecisionOptions.scala)只允许模型从后端给出的选项中选择，并附上简短解释。董事会获得球队资料、排名、预算和申请，卖方获得两队名称、球员姓名、首次询价时的能力特点、身价、队内身价更高的人数、本轮报价及加价幅度、该球员最近四轮记录及两家俱乐部之间最近三条卖方回复（用于避免重复）。玩家填写的理由和留言也会发送。财务服务等待上限为 22 秒，模型不可用或没有合法选择时采用首个规则选项。卖方措辞不合适时保留合法的价格决定，由本地短句表达。回复中的【价】由后端替换为所选转会费。存档记录回复来源，页面以俱乐部或董事会署名。重放已提交的操作不会再次调用模型。
 
@@ -59,7 +64,7 @@ val reply = GenerateTextMessage(request).plan()
 
 ## 验证
 
-- 离线验证用 `sbt "Test / runMain services.ai.AIRegression"`，也已加入 FootballBackendSmoke。Python 适配层在 Linux 或 WSL 下运行 `python3 -m unittest discover -s tools -p test_codex_bridge.py`。
+- 离线单元验证用 `sbt "Test / runMain services.ai.AIRegression"`。Linux 或 WSL 下运行 `FOOTBALL_AI_ENABLED=0 sbt "Test / runMain services.system.FootballBackendSmoke"` 会一并执行 [OfflineAIRegression](../../backend/src/test/scala/services/system/OfflineAIRegression.scala)，检查四个业务入口及过期写入。Python 适配层运行 `python3 -m unittest discover -s tools -p test_codex_bridge.py`。
 - 实际调用用 `sbt "Test / runMain services.ai.CodexLiveSmoke"`。会用本机登录状态发送两条固定测试输入，消耗模型额度。日常回归不会执行此项。
 
 ## 更衣室私聊

@@ -2,7 +2,7 @@ package services.tactics.api
 
 import cats.data.{EitherT, NonEmptyVector}
 import cats.effect.IO
-import io.circe.{Decoder, Encoder, Json}
+import io.circe.{Decoder, Encoder, Json, JsonObject}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe.syntax.*
 import java.sql.Connection
@@ -43,11 +43,11 @@ final case class TranslateCoachTacticMessage(at: ReadAt, teamId: TeamId, matchId
           case _ => true
         }, (), CareerError.InvalidInput("Unknown selection or duplicate player"))
       players <- EitherT(GetAthletesMessage(at, squad.members).plan(c))
-    yield translate(players, request =>
-      GenerateStructuredMessage[Json](request, TranslationWire.schema, retryTransient = false).plan())).value
+      generate <- EitherT.liftF(GenerateStructuredMessage[Json](prompt(players), TranslationWire.schema,
+        retryTransient = false).plan(c))
+    yield translate(players, generate)).value
 
-  private[tactics] def translate(players: Vector[Athlete],
-      generate: AIRequest => IO[Either[AIError, Json]]): IO[Either[AIError, TranslationResult]] =
+  private[tactics] def prompt(players: Vector[Athlete]): AIRequest =
     val roster = players.sortBy(_.id.value).map { player =>
       Json.obj("id" -> player.id.asJson, "name" -> player.profile.name.asJson,
         "positions" -> player.profile.positions.map(_.position).asJson)
@@ -55,18 +55,21 @@ final case class TranslateCoachTacticMessage(at: ReadAt, teamId: TeamId, matchId
     val context = Json.obj("roster" -> roster.asJson, "formation" -> formation.asJson,
       "lineup" -> lineup.asJson, "selected" -> selected.asJson,
       "capabilities" -> TacticCatalog.forCoach)
-    val request = AIRequest(TranslateCoachTacticMessage.instructions, instruction, context,
+    AIRequest(TranslateCoachTacticMessage.instructions, instruction, context,
       task = AITask.TacticTranslation)
+
+  private[tactics] def translate(players: Vector[Athlete],
+      generate: GenerateStructuredMessage.Turn[Json]): IO[Either[AIError, TranslationResult]] =
     val allowed = players.map(_.id).toSet
     def read(json: Json) = TranslationWire.read(json, formation, allowed, instruction)
     def finish(items: NonEmptyVector[TranslationWire.Checked]) = TranslationResult(at, items.map(_.item))
     def retryAll(problem: String) =
-      generate(request.copy(context = context.mapObject(_.add("retry", problem.asJson)))).map(
+      generate(JsonObject("retry" -> problem.asJson)).map(
         _.flatMap(json => read(json).left.map(_ => AIError.InvalidOutput).map(finish)))
 
     // The two turns share the same immutable roster, version and capabilities.
     // A failed second turn can never invalidate an independent, verified proposal.
-    generate(request).flatMap {
+    generate(JsonObject.empty).flatMap {
       case Left(AIError.InvalidOutput) => retryAll("上次响应不符合格式，请按 schema 重新生成全部分项")
       case Left(error) => IO.pure(Left(error))
       case Right(json) => read(json) match
@@ -75,8 +78,7 @@ final case class TranslateCoachTacticMessage(at: ReadAt, teamId: TeamId, matchId
           val review = first.toVector.flatMap(_.feedback)
           if review.isEmpty then IO.pure(Right(finish(first)))
           else
-            val next = request.copy(context = context.mapObject(_.add("review", review.asJson)))
-            generate(next).map { response =>
+            generate(JsonObject("review" -> review.asJson)).map { response =>
               val checked = response.toOption.map(json =>
                 TranslationWire.merge(first, json, formation, allowed)).getOrElse(first)
               Right(finish(checked))

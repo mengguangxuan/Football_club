@@ -42,7 +42,8 @@ final case class TalkToPlayerMessage(write: WorldWrite, actor: String, teamId: T
               roster, teamId, athleteId, message, latest))
             player <- EitherT.fromOption[IO](athletes.find(_.id == athleteId), CareerError.Missing("未找到球员"))
             prompt = PlayerReply.request(player, roster.available.contains(athleteId), latest, history, message)
-          yield GenerateTextMessage(prompt).plan().map[TimelineWrite] { result =>
+            generate <- EitherT.liftF(GenerateTextMessage(prompt).plan(c))
+          yield generate.map[TimelineWrite] { result =>
             SaveTalk(this, Some(PlayerReply.resolve(fallback, result.toOption)))
           }
     yield job).value

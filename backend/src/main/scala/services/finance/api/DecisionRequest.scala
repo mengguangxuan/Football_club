@@ -28,7 +28,7 @@ private[finance] trait DecisionRequest extends DeferredRoute.Request:
     EitherT[IO, CareerError, IO[ClubDecision]]
 
   final def plan(c: Connection): IO[Either[CareerError, IO[TimelineWrite]]] =
-    planWith(c, DecisionOptions.choose)
+    planWith(c, DecisionOptions.prepare(c))
 
   private[finance] def planWith(c: Connection, choose: DecisionOptions.Chooser): IO[Either[CareerError, IO[TimelineWrite]]] =
     (for

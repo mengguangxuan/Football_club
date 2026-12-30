@@ -2,10 +2,10 @@ package services.tactics
 
 import cats.data.NonEmptySet
 import cats.effect.{IO, Ref}
-import io.circe.Json
+import io.circe.{Json, JsonObject}
 import io.circe.parser.parse
 import io.circe.syntax.*
-import services.ai.objects.{AIError, AIRequest, AITask}
+import services.ai.objects.{AIError, AITask}
 import services.athlete.objects.Position
 import services.system.SmokeData.*
 import services.tactics.api.TranslateCoachTacticMessage
@@ -122,13 +122,14 @@ object TranslationTest:
   private def scenario(text: String, answers: Either[AIError, Json]*) =
     val message = TranslateCoachTacticMessage(at, home, Some(fixture), tactic.formation, Some(a.lineup), None, text)
     for
-      calls <- Ref.of[IO, Vector[AIRequest]](Vector.empty)
-      result <- message.translate(homeRoster, req => calls.getAndUpdate(_ :+ req).map(prior => answers(prior.size)))
+      calls <- Ref.of[IO, Vector[JsonObject]](Vector.empty)
+      prompt = message.prompt(homeRoster)
+      result <- message.translate(homeRoster, feedback => calls.getAndUpdate(_ :+ feedback).map(prior => answers(prior.size)))
       requests <- calls.get
-      _ <- IO(assert(requests.size == answers.size && requests.size <= 2 && requests.forall(_.input == text)))
-      _ <- IO(assert(requests.forall(r => r.task == AITask.TacticTranslation &&
-        r.context.hcursor.get[Json]("capabilities").contains(TacticCatalog.forCoach))))
-    yield (result, requests)
+      _ <- IO(assert(requests.size == answers.size && requests.size <= 2 && requests.head.isEmpty))
+      _ <- IO(assert(prompt.input == text && prompt.task == AITask.TacticTranslation &&
+        prompt.context.hcursor.get[Json]("capabilities").contains(TacticCatalog.forCoach)))
+    yield (result, Json.fromJsonObject(requests.last))
 
   def corrections: IO[Unit] =
     val a = unsupported(receiver, "无法指定接球人")
@@ -141,9 +142,9 @@ object TranslationTest:
       recovered <- scenario(s"$receive。$cover", Right(answer(unsupported(receive, "误判回撤接应"), b)),
         Right(answer(row(receive, drop), b)))
       _ <- IO {
-        val feedback = recovered._2.last.context.hcursor.get[Vector[Json]]("review").toOption.get
+        val feedback = recovered._2.hcursor.get[Vector[Json]]("review").toOption.get
         assert(feedback.head == Json.obj("source" -> receive.asJson, "recheck" -> true.asJson))
-        assert(!recovered._2.last.context.noSpaces.contains("误判回撤接应"))
+        assert(!recovered._2.noSpaces.contains("误判回撤接应"))
         val items = recovered._1.toOption.get.items
         assert(items.head.translation.asInstanceOf[Translation.Proposed].rules == Vector(support))
         assert(items.last.translation.isInstanceOf[Translation.Unsupported])
@@ -152,7 +153,7 @@ object TranslationTest:
       fixed <- scenario(mixed, Right(answer(a, good, missed, b, ask)), Right(answer(a, validCross, b)))
       _ <- IO {
         val result = fixed._1.toOption.get
-        val review = fixed._2.last.context.hcursor.get[Vector[Json]]("review").toOption.get
+        val review = fixed._2.hcursor.get[Vector[Json]]("review").toOption.get
         assert(review.map(_.hcursor.get[String]("source").toOption.get) == Vector(receiver, cross, cover))
         val rows = result.items.toVector
         assert(rows.map(_.source) == Vector(receiver, pair, cross, cover, unknown))
@@ -161,7 +162,7 @@ object TranslationTest:
         assert(result.asJson.as[TranslationResult].contains(result))
       }
       corrected <- scenario(two, Right(answer(wrong, validCross)), Right(answer(good)))
-      _ <- IO(assert(corrected._2.last.context.noSpaces.contains("未知球员") &&
+      _ <- IO(assert(corrected._2.noSpaces.contains("未知球员") &&
         corrected._1.exists(_.items.head.translation.isInstanceOf[Translation.Proposed])))
       split <- scenario(s"$receiver，$cross；$pair；$cover", Right(answer(combined, good, b)), Right(answer(a, validCross, b)))
       _ <- IO {
@@ -181,8 +182,8 @@ object TranslationTest:
         }
       _ <- scenario(capped, Right(answer(cappedPlay(12))), Right(answer(good, unsupported("最多一人打身后", "无上限"))))
         .map((r, _) => assert(r.exists(_.items.toVector.map(_.translation) == Vector(Translation.Unverified))))
-      _ <- scenario(two, Right(answer(good)), Right(answer(good, validCross))).map((r, calls) =>
-        assert(r.exists(_.items.length == 2) && calls.last.context.hcursor.downField("retry").succeeded))
+      _ <- scenario(two, Right(answer(good)), Right(answer(good, validCross))).map((r, feedback) =>
+        assert(r.exists(_.items.length == 2) && feedback.hcursor.downField("retry").succeeded))
       _ <- scenario(pair, Left(AIError.InvalidOutput), Right(answer(good))).map((r, _) => assert(r.isRight))
       _ <- scenario(pair, Left(AIError.InvalidOutput), Left(AIError.InvalidOutput)).map((r, _) => assert(r.isLeft))
       _ <- scenario(pair, Left(AIError.Timeout)).map((r, _) => assert(r == Left(AIError.Timeout)))

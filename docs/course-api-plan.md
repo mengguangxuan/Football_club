@@ -9,7 +9,7 @@
 | 批次 | 完成标准 | 状态 |
 | --- | --- | --- |
 | P0.1　无请求消息 | 第 25、26 条。公开的 ListClubs 和 14 个内部消息统一用无参消息类。前端仍发 `{}`，启动、导入、选队与市场扩充保持原行为 | [已验证](#6-验证记录) |
-| P0.2　AI 调用 | 第 20、21 条。文本和结构化生成遵循统一消息入口，数据库事务内只准备任务，释放连接后才推理。返回时重新检查身份和版本，测试超时、失败和过期 | 待开发 |
+| P0.2　AI 调用 | 第 20、21 条。文本和结构化生成遵循统一消息入口，数据库事务内只准备任务，释放连接后才推理。返回时重新检查身份和版本，测试超时、失败和过期 | [已验证](#6-验证记录) |
 | P0.3　数据访问 | 第 36、38 条。按[六个表的清单](course-code-audit.md#52-表sql-和事务)处理 8 处内联 SQL，核对 SQL 与方法顺序、参数绑定、提交和回滚 | 待开发 |
 | P0.4　其余明确偏差 | 第 16、22、24 条。整理局部导入、显式读取时钟和财务资源、为按场分组的出场记录命名。按[审计第 5 节](course-code-audit.md#5-书面规范逐条核对)跟踪其余复核项 | 待开发 |
 | P1　首批业务操作 | 战术版本追溯、阵容深度和排阵建议。用同一套数据演示保存、选人、比赛生效和赛后核对 | 待开发 |
@@ -104,3 +104,14 @@
 | 本地导入 | 在临时库运行 ImportRatedOpening，核对 2,991 条初始能力和 76 家引援俱乐部。用 ImportPremierLeague 再读同一开局，仍只有一条记录。在另一临时库单独运行 ImportRecruitmentSquads，导入 76 家俱乐部 |
 | 后端回归 | `sbt compile` 和 [FootballBackendSmoke](../backend/src/test/scala/services/system/FootballBackendSmoke.scala) 通过，覆盖服务边界、临时库集成、GRF 演练和完整生涯。启动测试在空库执行市场扩充检查，未另行构造待扩充的旧存档 |
 | 前端 | [请求测试](../frontend/tests/requests.test.mjs) 按实际调用方式省略 ListClubsApi 构造参数，检查 POST 路径与 `{}` 请求体。67 项测试及生产构建通过 |
+
+### P0.2 · 2026-12-30
+
+[文本生成](../backend/src/main/scala/services/ai/api/GenerateTextMessage.scala)与[结构化生成](../backend/src/main/scala/services/ai/api/GenerateStructuredMessage.scala)都通过 `plan(connection)` 准备任务。私聊、预算、转会和战术助教沿用[分阶段执行](backend/ai-service.md#事务边界)。复算仍有 113 个业务消息、52 条公开路由和 52 个前端调用器。逐个检查编译后的类，113 个均为实现或继承 `APIMessage` 的 final 类，并提供返回 IO 的 `plan(Connection)`。
+
+| 验证层次 | 证据 |
+| --- | --- |
+| 生成和复核 | [AIRegression](../backend/src/test/scala/services/ai/AIRegression.scala) 和 [TranslationTest](../backend/src/test/scala/services/tactics/TranslationTest.scala) 检查准备时未发送请求、超时、异常、非法输出与分项复核。第二轮可追加校验反馈，原始上下文保持不变 |
+| 身份与版本 | [DeferredReadRegression](../backend/src/test/scala/services/system/DeferredReadRegression.scala) 在任务开始时检查准备连接已经关闭，核对成功、超时 504、版本过期 409 和返回前注销 401 |
+| 业务写入 | [OfflineAIRegression](../backend/src/test/scala/services/system/OfflineAIRegression.scala) 先准备私聊和询价，提交询价后再提交原私聊，确认旧回复未写入。战术翻译报告停用，财务按本地规则处理。重放预算申请沿用同一回执，询价与申请合计只推进 35 分钟 |
+| 后端回归 | `sbt compile`、AIRegression、OfflineAIRegression 和 [FootballBackendSmoke](../backend/src/test/scala/services/system/FootballBackendSmoke.scala) 均通过，包括 GRF 演练与完整生涯。Python 适配层 3 项测试通过。另用本地模拟程序验证文本和结构化输出的跨进程调用，未访问真实模型 |

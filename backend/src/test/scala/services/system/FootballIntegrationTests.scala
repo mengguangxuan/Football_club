@@ -12,6 +12,7 @@ object FootballIntegrationTests extends IOApp.Simple:
       _ <- services.matches.PlayingMatchTest.run
       _ <- VersionedCareerSmoke.run
       _ <- FinanceRegression.run
+      _ <- if sys.env.get("FOOTBALL_AI_ENABLED").contains("0") then OfflineAIRegression.run else IO.unit
       _ <- ActivityTimeRegression.run
       _ <- VersionedCoachTest.run
       _ <- TacticServiceTest.run
