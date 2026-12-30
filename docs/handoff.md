@@ -4,7 +4,7 @@
 
 ## 当前阶段与接手顺序
 
-**Demo 已完成，课程代码审计与复审已完成，审计建议尚未改入业务代码。** 课程评审以阅读代码为主，要让老师能从源码看清领域类型、可执行操作和服务边界。以下工作按复审建议排序，用户尚未指定下一批实现范围。
+**Demo、课程代码审计与复审已完成，当前优先通过课程代码验收。** 进度统一看[课程验收 API 开发计划](course-api-plan.md)。沿用已有审计，先整改书面规范，再补战术追溯和排阵。复杂战术和 GRF 改造留到假期。
 
 1. **先处理书面规范中可定位的偏差。** 课程原文在项目根目录的 `../samples/samples/rules.txt`。按[审计报告](course-code-audit.md)第 5 节逐项核对。建议先从第 26 条入手，用 [ListClubsMessage](../backend/src/main/scala/services/accounts/api/ListClubsMessage.scala) 验证 `NoRequestMessage[A]`、空参解码、原有路由和前端调用，再检查 14 个无参单例。第 20、21 条涉及两个 AI 消息的 `plan()` 签名，调整时保留推理期间释放数据库连接的设计。第 36、38 条有 6 个表文件、8 处内联 SQL，位置已列在报告中。
 2. **再评审独立业务操作。** 先回答“赛前改了什么，比赛真正用的是哪一版？”`GetTeamTactics` 返回各方案最新版，`GetTactic` 可读已知版本。候选 T05 `GetTacticHistory` 负责列出可见历史，T06 `CompareTactics` 区分改名、重排、规则和人数上限变化。先用两份方案验证差异计算，按调用者决定是否需要独立消息。跨场反查可参考目录中的 M03 `FindMatchPlanUses`（审计稿中暂称 `GetTacticUses`），区分已保存、待确认、实际生效。见[设计与验收](tactics/tactics-api-design.md)和[正式比赛记录](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala)。
