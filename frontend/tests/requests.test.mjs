@@ -24,7 +24,8 @@ test('each API posts to its public message route and sends the payload without a
             recordPlayback: false,
           }
         : {}
-    assert.equal(await new api(payload).send(), false)
+    const message = name === 'ListClubsApi' ? new api() : new api(payload)
+    assert.equal(await message.send(), false)
     const [url, init] = request.mock.calls.at(-1).arguments
     assert.equal(url, '/api/' + name.slice(0, -3).toLowerCase())
     assert.equal(init.method, 'POST')

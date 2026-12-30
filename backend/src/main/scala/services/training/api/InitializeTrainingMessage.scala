@@ -2,9 +2,9 @@ package services.training.api
 
 import cats.effect.IO
 import java.sql.Connection
-import services.system.api.APIMessage
+import services.system.api.NoRequestMessage
 import services.training.tables.TrainingTable.TrainingTableInitializer
 
-case object InitializeTrainingMessage extends APIMessage[Unit]:
+final case class InitializeTrainingMessage() extends NoRequestMessage[Unit]:
   def plan(c: Connection): IO[Unit] =
     TrainingTableInitializer.initialize(c)

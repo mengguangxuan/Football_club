@@ -8,7 +8,7 @@
 
 | 批次 | 完成标准 | 状态 |
 | --- | --- | --- |
-| P0.1　无请求消息 | 第 25、26 条。公开的 ListClubs 和 14 个内部消息统一用无参消息类。前端仍发 `{}`，启动、导入、选队与市场扩充保持原行为 | 待开发 |
+| P0.1　无请求消息 | 第 25、26 条。公开的 ListClubs 和 14 个内部消息统一用无参消息类。前端仍发 `{}`，启动、导入、选队与市场扩充保持原行为 | [已验证](#6-验证记录) |
 | P0.2　AI 调用 | 第 20、21 条。文本和结构化生成遵循统一消息入口，数据库事务内只准备任务，释放连接后才推理。返回时重新检查身份和版本，测试超时、失败和过期 | 待开发 |
 | P0.3　数据访问 | 第 36、38 条。按[六个表的清单](course-code-audit.md#52-表sql-和事务)处理 8 处内联 SQL，核对 SQL 与方法顺序、参数绑定、提交和回滚 | 待开发 |
 | P0.4　其余明确偏差 | 第 16、22、24 条。整理局部导入、显式读取时钟和财务资源、为按场分组的出场记录命名。按[审计第 5 节](course-code-audit.md#5-书面规范逐条核对)跟踪其余复核项 | 待开发 |
@@ -91,3 +91,16 @@
 1. 用两个应有不同结果的固定局面和一个缺失证据或边界局面测试规则，再验证跨服务组合。新消息只调用所属服务允许的接口，内部消息不注册 HTTP。
 2. 公开消息同步注册路由和同名调用器，标明实际使用页面。校验读取版本、权限和空结果。写操作还须验证失败回滚及同一操作 ID 重试。
 3. 按[项目验证约定](../AGENTS.md#五验证提交与推送)运行相关测试，记录通过的层次和阻碍。更新本表的状态与证据，按[复算脚本](course-code-audit.md#6-验证记录与复算)更新实绩，保留原审计基线。
+
+## 6. 验证记录
+
+### P0.1 · 2026-12-30
+
+15 个无输入操作均为 `final case class XxxMessage() extends NoRequestMessage[Response]`。12 个初始化消息、GetOpeningTeamIds 和 ExpandMarkets 只供后端调用。复算得到 113 个业务服务消息文件、52 条公开路由、52 个前端调用器，与基线一致。
+
+| 验证层次 | 证据 |
+| --- | --- |
+| 单元与 HTTP | [ListClubsTest](../backend/src/test/scala/services/accounts/ListClubsTest.scala) 检查空对象往返与唯一公开路由。[账号集成测试](../backend/src/test/scala/services/system/AccountBackendSmoke.scala) 连续执行两次正式初始化，核对 20 家俱乐部、无开局时全部不可选、导入测试开局后仅对应两队可选 |
+| 本地导入 | 在临时库运行 ImportRatedOpening，核对 2,991 条初始能力和 76 家引援俱乐部。用 ImportPremierLeague 再读同一开局，仍只有一条记录。在另一临时库单独运行 ImportRecruitmentSquads，导入 76 家俱乐部 |
+| 后端回归 | `sbt compile` 和 [FootballBackendSmoke](../backend/src/test/scala/services/system/FootballBackendSmoke.scala) 通过，覆盖服务边界、临时库集成、GRF 演练和完整生涯。启动测试在空库执行市场扩充检查，未另行构造待扩充的旧存档 |
+| 前端 | [请求测试](../frontend/tests/requests.test.mjs) 按实际调用方式省略 ListClubsApi 构造参数，检查 POST 路径与 `{}` 请求体。67 项测试及生产构建通过 |

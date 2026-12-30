@@ -13,6 +13,7 @@ import services.athlete.routes.AthleteRoutes
 import services.competition.routes.CompetitionRoutes
 import services.timeline.routes.TimelineRoutes
 import services.accounts.api.InitializeAccountsMessage
+import services.career.api.ExpandMarketsMessage
 import services.squad.api.InitializeRecruitmentMessage
 import services.career.routes.CareerRoutes
 import services.dressingroom.routes.DressingRoomRoutes
@@ -32,15 +33,19 @@ object Main extends IOApp:
     val port = args.headOption.fold(8080)(_.toInt)
     val database = new Database(Path.of(sys.env.getOrElse("FOOTBALL_DB_PATH", "data/football.sqlite3")))
     for
-      _ <- database.initialize(connection =>
-        VersionedStore.initialize(connection) *>
-          InitializeAccountsMessage.plan(connection) *> InitializeRecruitmentMessage.plan(connection))
-      _ <- database.runTransaction(services.career.api.ExpandMarketsMessage.plan).flatMap(
-        _.fold(error => IO.raiseError(new IllegalStateException(error.toString)), _ => IO.unit))
+      _ <- initialize(database)
       _ <- server(port, database).use { http =>
         IO.println(s"Football backend listening on http://127.0.0.1:${http.getAddress.getPort}") *> IO.never[Unit]
       }
     yield ExitCode.Success
+
+  private[system] def initialize(database: Database): IO[Unit] =
+    database.initialize(connection =>
+      VersionedStore.initialize(connection) *>
+        InitializeAccountsMessage().plan(connection) *>
+        InitializeRecruitmentMessage().plan(connection)
+    ) *> database.runTransaction(ExpandMarketsMessage().plan).flatMap(
+      _.fold(error => IO.raiseError(new IllegalStateException(error.toString)), _ => IO.unit))
 
   private[system] val careerMessages: Vector[APIRoute] =
     CareerRoutes.apiMessages ++ TimelineRoutes.apiMessages ++ CompetitionRoutes.apiMessages ++

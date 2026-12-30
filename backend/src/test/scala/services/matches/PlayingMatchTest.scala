@@ -81,8 +81,8 @@ object PlayingMatchTest extends IOApp.Simple:
       yield ()
 
       for
-        _ <- InitializeMatchesMessage.plan(c)
-        _ <- InitializeMatchesMessage.plan(c)
+        _ <- InitializeMatchesMessage().plan(c)
+        _ <- InitializeMatchesMessage().plan(c)
         _ <- MatchVersionTable.append(c, world, 1, Vector(scheduled))
         _ <- MatchVersionTable.append(c, world, 2, Vector(active))
         _ <- MatchVersionTable.append(c, world, 3, Vector(finished))

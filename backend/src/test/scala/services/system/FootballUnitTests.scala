@@ -10,6 +10,7 @@ object FootballUnitTests extends IOApp.Simple:
   private val home = TeamId("home")
 
   def run: IO[Unit] = IO {
+    services.accounts.ListClubsTest.verify()
     services.athlete.AttributeRegression.verify()
     services.dressingroom.PlayerReplyTest.verify()
     val player = AthleteId("passer")

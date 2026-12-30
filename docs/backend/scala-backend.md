@@ -80,6 +80,8 @@ sbt "Test / runMain services.system.PracticeSmoke"
 
 `GET /health` 用于检查服务。业务请求使用 `POST /api/<name>` 和 `application/json`。路由名从消息类型去掉末尾的 `Message` 再转小写，例如 `GetMatchMessage` 对应 `/api/getmatch`。时间使用 ISO 8601，ID 在 JSON 中用字符串表示。
 
+无业务输入的操作继承 [NoRequestMessage](../../backend/src/main/scala/services/system/api/NoRequestMessage.scala)，仍由调用方提供连接。前端调用 `new ListClubsApi().send()` 时向 `/api/listclubs` 发送 `{}`，后端调用 `ListClubsMessage().plan(connection)`。初始化、查询开局球队 ID、扩充市场只供后端调用。可在 backend 运行 `sbt "Test / runMain services.accounts.ListClubsTest"` 单独检查编解码和路由。
+
 注册与登录调用 `RegisterMessage` 或 `LoginMessage`，传入 `username`、`password`，取得账号资料与会话令牌。公开的 `ListClubsMessage` 返回俱乐部目录，并用 `available` 标明是否有开局数据。已登录的请求带 `Authorization: Bearer <token>`。新账号通过 `ChooseClubMessage` 选择已开放的球队，再用 `StartImportedCareerMessage` 建立生涯。先前选择了未开放球队且尚未建立存档的账号可以重新选队。路由校验存档归属和初始执教球队。用 `GetAccountMessage` 读取账号资料，用 `LogoutMessage` 撤销当前会话。
 
 | 操作 | API 消息 |

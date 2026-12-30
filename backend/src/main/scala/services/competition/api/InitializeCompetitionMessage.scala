@@ -3,7 +3,7 @@ package services.competition.api
 import cats.effect.IO
 import java.sql.Connection
 import services.competition.tables.SeasonTable.SeasonTableInitializer
-import services.system.api.APIMessage
+import services.system.api.NoRequestMessage
 
-case object InitializeCompetitionMessage extends APIMessage[Unit]:
+final case class InitializeCompetitionMessage() extends NoRequestMessage[Unit]:
   def plan(connection: Connection): IO[Unit] = SeasonTableInitializer.initialize(connection)

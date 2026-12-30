@@ -2,13 +2,13 @@ package services.matches.api
 
 import cats.effect.IO
 import java.sql.Connection
-import services.system.api.APIMessage
+import services.system.api.NoRequestMessage
 import services.matches.tables.MatchVersionTable.MatchVersionTableInitializer
 import services.matches.tables.MatchEngineStateTable.MatchEngineStateTableInitializer
 import services.matches.tables.MatchReportTable.MatchReportTableInitializer
 import services.matches.tables.MatchPlaybackTable.MatchPlaybackTableInitializer
 
-case object InitializeMatchesMessage extends APIMessage[Unit]:
+final case class InitializeMatchesMessage() extends NoRequestMessage[Unit]:
   def plan(connection: Connection): IO[Unit] =
     MatchPlaybackTableInitializer.initialize(connection) *>
       MatchVersionTableInitializer.initialize(connection) *>

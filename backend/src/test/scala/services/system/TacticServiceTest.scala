@@ -18,8 +18,8 @@ object TacticServiceTest extends IOApp.Simple:
         assert(!MatchRoutes.apiMessages.exists(route => names.contains(route.name)))
         names.foreach(name => assert(Main.careerMessages.count(_.name == name) == 1))
       }
-      _ <- db.initialize(InitializeTacticsMessage.plan)
-      _ <- db.initialize(InitializeTacticsMessage.plan)
+      _ <- db.initialize(InitializeTacticsMessage().plan)
+      _ <- db.initialize(InitializeTacticsMessage().plan)
       result <- db.runTransaction(query.plan)
       _ <- IO(assert(result.contains(Vector.empty)))
     yield ()

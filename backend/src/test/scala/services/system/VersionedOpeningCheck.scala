@@ -63,7 +63,7 @@ object VersionedOpeningCheck extends IOApp:
         }
         _ <- SmokeDatabase.use { db =>
           for
-            _ <- db.initialize(InitializeAccountsMessage.plan)
+            _ <- db.initialize(InitializeAccountsMessage().plan)
             imported <- db.runTransaction(ImportOpeningMessage(opening).plan)
             _ <- IO(assert(imported.contains(true), imported))
             session <- db.runTransaction(RegisterMessage("opening_check", "fake-test-password").plan)

@@ -2,10 +2,10 @@ package services.dressingroom.api
 
 import cats.effect.IO
 import java.sql.Connection
-import services.system.api.APIMessage
+import services.system.api.NoRequestMessage
 import services.dressingroom.tables.ConversationTable.ConversationTableInitializer
 import services.dressingroom.tables.RelationshipTable.RelationshipTableInitializer
 
-case object InitializeDressingRoomMessage extends APIMessage[Unit]:
+final case class InitializeDressingRoomMessage() extends NoRequestMessage[Unit]:
   def plan(c: Connection): IO[Unit] =
     ConversationTableInitializer.initialize(c) *> RelationshipTableInitializer.initialize(c)

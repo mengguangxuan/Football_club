@@ -15,7 +15,6 @@ import java.net.URI
 import java.net.http.{HttpClient, HttpRequest, HttpResponse}
 import java.time.Duration
 import services.accounts.tables.AccountTable.AccountTable
-import services.accounts.api.InitializeAccountsMessage
 import services.career.api.CreateWorldMessage
 import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.timeline.api.ResolveRevisionMessage
@@ -31,8 +30,6 @@ private[system] object AccountBackendSmoke:
     }
 
   private def check(database: Database, port: Int, client: HttpClient): IO[Unit] =
-    def initialize = database.initialize(InitializeAccountsMessage.plan)
-
     def body[A: Decoder](response: (Int, Json)): A =
       assert(response._1 == 200, response.toString)
       response._2.as[A].fold(error => throw error, identity)
@@ -64,7 +61,7 @@ private[system] object AccountBackendSmoke:
     val closedClub = Json.obj("clubId" -> "barcelona".asJson)
 
     for
-      _ <- initialize *> initialize
+      _ <- Main.initialize(database) *> Main.initialize(database)
       catalogResponse <- open("listclubs", Json.obj())
       _ <- IO {
         val catalog = body[Vector[ClubOption]](catalogResponse)

@@ -14,7 +14,7 @@ object ImportRecruitmentSquads extends IOApp:
       for
         json <- IO.blocking(Files.readString(Path.of(input)))
         snapshot <- IO.fromEither(decode[SquadImport](json))
-        _ <- database.initialize(InitializeRecruitmentMessage.plan)
+        _ <- database.initialize(InitializeRecruitmentMessage().plan)
         result <- database.runTransaction(connection => ImportSquadsMessage(snapshot).plan(connection))
         status <- result match
           case Left(error) => IO.println(error).as(ExitCode.Error)

@@ -30,8 +30,8 @@ object ImportRatedOpening extends IOApp:
           squads.seasonStart == ratings.seasonStart &&
           opening.setup.athletes.forall(a => people(a.id).attributes == a.attributes))(
           new IllegalArgumentException("Rating snapshot does not match opening and recruitment rosters"))
-        _ <- db.initialize(c => InitializeCareerMessage.plan(c) *> InitializeAthleteMessage.plan(c) *>
-          InitializeRecruitmentMessage.plan(c))
+        _ <- db.initialize(c => InitializeCareerMessage().plan(c) *> InitializeAthleteMessage().plan(c) *>
+          InitializeRecruitmentMessage().plan(c))
         result <- db.runTransaction { c =>
           (for
             inserted <- EitherT(ImportOpeningMessage(opening).plan(c)).leftMap(_.toString)

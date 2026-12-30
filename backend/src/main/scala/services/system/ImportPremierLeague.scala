@@ -14,7 +14,7 @@ object ImportPremierLeague extends IOApp:
       for
         json <- IO.blocking(Files.readString(Path.of(input)))
         opening <- IO.fromEither(decode[ImportedOpening](json))
-        _ <- database.initialize(InitializeCareerMessage.plan)
+        _ <- database.initialize(InitializeCareerMessage().plan)
         result <- database.runTransaction(connection => ImportOpeningMessage(opening).plan(connection))
         status <- result match
           case Left(error) => IO.println(error.toString).as(ExitCode.Error)

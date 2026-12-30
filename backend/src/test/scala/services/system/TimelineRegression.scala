@@ -42,7 +42,7 @@ object TimelineRegression extends IOApp.Simple:
     val clock = start.plusSeconds(1)
     val action = advance(0, "two")
     for
-      _ <- db.initialize(InitializeTimelineMessage.plan)
+      _ <- db.initialize(InitializeTimelineMessage().plan)
       opened <- execute(create, Vector(start))
       _ <- IO(assert(opened.exists(_.revision == 0)))
       moved <- execute(action, Vector(clock, clock))

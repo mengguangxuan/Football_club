@@ -26,7 +26,7 @@ object TimelineTableTest extends IOApp.Simple:
     val events = Vector(CareerEvent.Created, CareerEvent.CalendarAdvanced)
     val receipt = WorldUpdate(world, 0, events)
     for
-      _ <- InitializeTimelineMessage.plan(c) *> InitializeTimelineMessage.plan(c)
+      _ <- InitializeTimelineMessage().plan(c) *> InitializeTimelineMessage().plan(c)
       _ <- TimelineHeadTable.create(c, world, start)
       before <- TimelineHeadTable.current(c, world)
       reverse <- TimelineHeadTable.advance(c, initial, start.minusNanos(1))

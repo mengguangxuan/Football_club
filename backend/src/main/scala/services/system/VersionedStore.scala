@@ -15,8 +15,8 @@ import services.dressingroom.api.InitializeDressingRoomMessage
 
 private[system] object VersionedStore:
   def initialize(c: Connection): IO[Unit] =
-    InitializeCareerMessage.plan(c) *> InitializeTimelineMessage.plan(c) *>
-      InitializeAthleteMessage.plan(c) *> InitializeSquadMessage.plan(c) *>
-      InitializeCompetitionMessage.plan(c) *> InitializeTacticsMessage.plan(c) *>
-      InitializeMatchesMessage.plan(c) *> InitializeFinanceMessage.plan(c) *>
-      InitializeTrainingMessage.plan(c) *> InitializeDressingRoomMessage.plan(c)
+    InitializeCareerMessage().plan(c) *> InitializeTimelineMessage().plan(c) *>
+      InitializeAthleteMessage().plan(c) *> InitializeSquadMessage().plan(c) *>
+      InitializeCompetitionMessage().plan(c) *> InitializeTacticsMessage().plan(c) *>
+      InitializeMatchesMessage().plan(c) *> InitializeFinanceMessage().plan(c) *>
+      InitializeTrainingMessage().plan(c) *> InitializeDressingRoomMessage().plan(c)

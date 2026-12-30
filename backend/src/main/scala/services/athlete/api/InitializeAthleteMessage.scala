@@ -3,11 +3,11 @@ package services.athlete.api
 import cats.effect.IO
 import java.sql.Connection
 import services.athlete.tables.InitialRatingTable.InitialRatingTableInitializer
-import services.system.api.APIMessage
+import services.system.api.NoRequestMessage
 import services.athlete.tables.AthleteEffectTable.AthleteEffectTableInitializer
 import services.athlete.tables.AthleteVersionTable.AthleteVersionTableInitializer
 
-case object InitializeAthleteMessage extends APIMessage[Unit]:
+final case class InitializeAthleteMessage() extends NoRequestMessage[Unit]:
   def plan(connection: Connection): IO[Unit] =
     AthleteVersionTableInitializer.initialize(connection) *> AthleteEffectTableInitializer.initialize(connection) *>
       InitialRatingTableInitializer.initialize(connection)

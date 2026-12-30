@@ -9,13 +9,13 @@ import services.accounts.objects.apiTypes.ClubOption
 import services.accounts.tables.ClubCatalogTable.ClubCatalogTable
 import services.career.api.GetOpeningTeamIdsMessage
 import services.squad.objects.TeamId
-import services.system.api.APIMessage
+import services.system.api.NoRequestMessage
 
-final case class ListClubsMessage() extends APIMessage[Either[AccountError, Vector[ClubOption]]]:
+final case class ListClubsMessage() extends NoRequestMessage[Either[AccountError, Vector[ClubOption]]]:
   override def plan(connection: Connection): IO[Either[AccountError, Vector[ClubOption]]] =
     for
       clubs <- ClubCatalogTable.list(connection)
-      availableTeams <- GetOpeningTeamIdsMessage.plan(connection)
+      availableTeams <- GetOpeningTeamIdsMessage().plan(connection)
     yield Right(clubs.map { club =>
       val available = club.league == ClubLeague.PremierLeague &&
         availableTeams.contains(TeamId(club.id))
