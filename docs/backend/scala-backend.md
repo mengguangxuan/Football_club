@@ -267,6 +267,10 @@ sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-202
 
 `POST /api/getmatchplayback` 接收 `worldId`、`matchId`、`afterRevision` 和 `throughRevision`，按左开右闭版本区间读取。每帧返回 `clock`、二维坐标 `ball`、可选高度 `ballHeight` 和 `players`。按返回顺序播放，窗口前后可能同毫秒，不能仅按毫秒去重。未采样的区间返回空数组。
 
+`getrelationships` 返回 `teamId、from、to、score`。同一球队每个方向只允许一条记录，禁止指向自己，整数范围 −100 到 +100。客户端和服务端需同时更新。
+
+启动时从 `relationship_versions` 向 `relationship_scores` 补齐缺失版本，保留原表。旧分数优先，包括 0 分。只有标签时，跟从、指导和信任取 +10，竞争和个人冲突取 −20，不信任和纪律摩擦取 −10，其他已知负面标签取 −5。多个候选取绝对值最大者，平局取较低分。未知标签会报错。
+
 通过 `TalkToPlayerMessage` 可以主动向本队球员发消息。[球员回复](ai-service.md#更衣室私聊)通过共享 Codex 服务生成。教练任职、球员、时间、双方原文、发起方和回复来源随版本保存，使用 `GetConversationsMessage` 查询。
 
 ## 球员来信与承诺

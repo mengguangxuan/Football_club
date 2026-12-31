@@ -53,7 +53,7 @@
 | `tactics` | `Tactic、Formation、FormationSlot、FormationPoint、TeamInstructions、TacticalDirectives` 等 | 负责战术表达、版本和默认配置 |
 | `matches` | `Match、MatchState、DetailedMatch、Player、MatchPlan、ManagerProgress、MatchReport` 等 | 负责赛程、战术生效、GRF、出场、报告和回放。不可写长期球员状态 |
 | `training` | `TrainingSession、TrainingContent、TrainingState、TrainingEffect` | 训练计划、执行和实际效果。只提交训练依据，不设定球员最终体能 |
-| `dressingroom` | `CoachConversation、Relationship、RelationshipPerson、RelationshipKind` | 记录谈话，评估行为对关系的影响。不能代写球员行动 |
+| `dressingroom` | `CoachConversation、Relationship、RelationshipPerson` | 记录谈话，评估行为对关系的影响。不能代写球员行动 |
 | `system` | 现有 `APIMessage、APIRoute、RouteAccess、Database、Main` | 路由、可信身份、资源、事务。无足球业务表 |
 
 **类型处理。** 保留 `Athlete` 与 `Player` 的区别，前者是生涯人物，后者表达某场比赛里的出场。保留原有 22 项属性及 `MatchClock`。公开类型直接引用，移动包时更新 import 和编解码测试，勿复制出第二套 ID、能力、位置、阵型或球员。跨服务引用公开值类型不授予写权限。已冻结的报名资料是比赛事实，允许包含当时的球员值，但不能写回生涯球员。

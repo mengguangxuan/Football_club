@@ -2,20 +2,26 @@ package services.dressingroom.utils
 
 import java.time.Duration
 import java.time.Instant
-import services.dressingroom.objects.{AthleteAction, AthleteActionKind, PublicStatement, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipPerson, RivalryFocus}
+import services.dressingroom.objects.{AthleteAction, AthleteActionKind, PublicStatement, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipPerson}
 import services.matches.objects.MatchId
 import services.athlete.objects.{Athlete, AthleteId, Position}
-import services.squad.objects.{Coach, CoachAppointment, CoachControl, CoachId, TeamId}
+import services.squad.objects.{CoachAppointment, CoachControl, CoachId, TeamId}
 import services.squad.objects.apiTypes.SquadAt
 import services.training.objects.TrainingSession
 import services.dressingroom.objects.AthleteActionKind.*
-import services.dressingroom.objects.RelationshipKind.*
 import services.dressingroom.objects.RelationshipPerson.Player
 
 private[dressingroom] object RelationshipRules:
-  private[dressingroom] def establish(relationships: Vector[Relationship], seed: Long, athletes: Vector[Athlete], team: TeamId, roster: SquadAt): Vector[Relationship] =
+  val initialCompetition = -20
+  val initialSupport = 10
+  val earlyDepartureThreshold = -20
+
+  def establish(relationships: Vector[Relationship], seed: Long, athletes: Vector[Athlete], team: TeamId, roster: SquadAt): Vector[Relationship] =
     if !roster.coach.exists(_.control == CoachControl.Player) ||
-      relationships.exists(r => r.teamId == team && r.kind.isInstanceOf[Rivalry]) then relationships
+      relationships.exists {
+        case Relationship(t, Player(_), Player(_), _) => t == team
+        case _ => false
+      } then relationships
     else
       val squad = athletes.filter(a => roster.members.contains(a.id))
       val contenders = squad.filter { player =>
@@ -25,16 +31,15 @@ private[dressingroom] object RelationshipRules:
       contenders.take(2) match
         case Vector(first, second) if influence(first) - influence(second) <= 8 &&
             squad.count(a => influence(a) > influence(second)) <= 4 =>
-          val focus = Vector(RivalryFocus.Possession, RivalryFocus.TacticalRole)
           val rivalry = Vector(
-            Relationship(team, Player(first.id), Player(second.id), Rivalry(focus)),
-            Relationship(team, Player(second.id), Player(first.id), Rivalry(focus))
+            Relationship(team, Player(first.id), Player(second.id), initialCompetition),
+            Relationship(team, Player(second.id), Player(first.id), initialCompetition)
           )
           val followers = squad.filterNot(a => a.id == first.id || a.id == second.id).flatMap { player =>
             val affinities = new scala.util.Random(seed ^ (team.value, player.id.value).hashCode.toLong)
             affinities.nextInt(6) match
-              case 0 => Some(Relationship(team, Player(player.id), Player(first.id), Following))
-              case 1 => Some(Relationship(team, Player(player.id), Player(second.id), Following))
+              case 0 => Some(Relationship(team, Player(player.id), Player(first.id), initialSupport))
+              case 1 => Some(Relationship(team, Player(player.id), Player(second.id), initialSupport))
               case _ => None
           }
           relationships ++ rivalry ++ followers
@@ -47,34 +52,18 @@ private[dressingroom] object RelationshipRules:
       .sortBy(a => (a.condition.fitness, a.id.value))
     candidates.iterator.flatMap { player =>
       relationships.collectFirst {
-        case Relationship(team, Player(from), Player(other), Rivalry(focus))
-            if team == session.teamId && from == player.id && focus.contains(RivalryFocus.TacticalRole) &&
+        case Relationship(team, Player(from), Player(other), score)
+            if team == session.teamId && from == player.id && score <= earlyDepartureThreshold &&
               participantIds.contains(other) =>
           AthleteAction(player.id, team, time, AthleteActionKind.LeaveTrainingEarly(session.id), Some(Player(other)))
       }
     }.nextOption()
 
-  private[dressingroom] def afterMatch(relationships: Vector[Relationship], at: Instant, active: CoachAppointment,
-    played: Set[AthleteId], waiting: Map[AthleteId, Vector[MatchId]]): (Vector[Relationship], Vector[AthleteAction]) =
-    val team = active.teamId
-    val target = RelationshipPerson.Coach(active.coachId)
-    val grievances = relationships.filterNot { relation =>
-      relation.teamId == team && relation.to == target && relation.kind == PlayingTimeGrievance &&
-        (relation.from match
-          case Player(id) => played.contains(id)
-          case _ => false)
+  def afterMatch(at: Instant, active: CoachAppointment,
+    waiting: Map[AthleteId, Vector[MatchId]]): Vector[AthleteAction] =
+    waiting.toVector.sortBy(_._1.value).flatMap { (player, streak) =>
+      playingTimeReactions(player, active.teamId, at, active.coachId, streak)
     }
-    val reactions = waiting.toVector.sortBy(_._1.value).flatMap { (player, streak) =>
-      playingTimeReactions(player, team, at, active.coachId, streak)
-    }
-    val added = reactions.flatMap { action =>
-      val kind = action.kind match
-        case AthleteActionKind.RaisePlayingTimeConcern(_, _) => Some(PlayingTimeGrievance)
-        case AthleteActionKind.SpeakPublicly(_) => Some(Distrust)
-        case _ => None
-      kind.map(Relationship(team, Player(action.athleteId), target, _))
-    }.filterNot(grievances.contains)
-    (grievances ++ added) -> reactions
 
   private def playingTimeReactions(
     athleteId: AthleteId, team: TeamId, at: java.time.Instant, coachId: CoachId, streak: Vector[MatchId]

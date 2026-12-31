@@ -83,21 +83,34 @@ object PlayerRequestTest extends IOApp.Simple:
         assert(r.status == (if keep then RequestStatus.Fulfilled else RequestStatus.Broken))
         assert(after.size == 2 && after.find(_.id == another.id).exists(_.scoreChange == (if keep then 5 else -5)))
         assert(edges.contains(Relationship(home, RelationshipPerson.Player(substitute),
-          RelationshipPerson.Coach(coach), RelationshipKind.Score(expected))))
-        assert(!edges.exists(_.kind == RelationshipKind.PlayingTimeGrievance))
+          RelationshipPerson.Coach(coach), expected)))
+        assert(edges.distinctBy(r => (r.from, r.to)) == edges)
       }
       six <- ok(RequestMatch(write(result, "six"), None))
       seven <- ok(RequestMatch(write(six, "seven"), None))
       again <- inbox
-      changed <- ok(AppointCoachMessage(write(seven, "replace"), world.value, home, replacement, CoachControl.Player))
+      eight <- ok(RequestMatch(write(seven, "eight"), None))
+      nine <- ok(RequestMatch(write(eight, "nine"), None))
+      ten <- ok(RequestMatch(write(nine, "ten"), None))
+      last = RequestMatch(write(ten, "eleven"), None)
+      eleven <- ok(last)
+      repeated <- ok(last)
+      ignored <- inbox
+      opinions <- read.flatMap(at => ok(GetRelationshipsMessage(at, home)))
+      _ <- IO {
+        assert(repeated == eleven)
+        assert(ignored.exists(r => r.athleteId == substitute && r.missed.size == 6 && r.scoreChange == -10))
+        assert(opinions.contains(Relationship(home, RelationshipPerson.Player(substitute),
+          RelationshipPerson.Coach(coach), if keep then 0 else -25)))
+      }
+      changed <- ok(AppointCoachMessage(write(eleven, "replace"), world.value, home, replacement, CoachControl.Player))
       hidden <- inbox
       privateTalks <- read.flatMap(at => ok(GetConversationsMessage(at, home)))
       _ <- IO {
         assert(again.exists(_.status == RequestStatus.Waiting))
-        assert(changed.events.exists {
-          case CareerEvent.PlayerRequestChanged(_, _, _, RequestStatus.Cancelled, 0) => true
-          case _ => false
-        })
+        assert(changed.events.collect {
+          case CareerEvent.PlayerRequestChanged(_, id, _, RequestStatus.Cancelled, delta) => id -> delta
+        }.contains(substitute -> 0))
         assert(hidden.isEmpty && privateTalks.isEmpty)
       }
     yield ()

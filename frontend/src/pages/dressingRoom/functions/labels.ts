@@ -1,17 +1,7 @@
 import type { AthleteActionKind } from '@/objects/dressingroom/athleteAction/AthleteActionKind'
 import type { PublicStatementChannel } from '@/objects/dressingroom/athleteAction/PublicStatementChannel'
 import type { PublicStatementStance } from '@/objects/dressingroom/athleteAction/PublicStatementStance'
-import type { RelationshipKind } from '@/objects/dressingroom/relationship/RelationshipKind'
 import type { RelationshipPerson } from '@/objects/dressingroom/relationship/RelationshipPerson'
-import type { RivalryFocus } from '@/objects/dressingroom/relationship/RivalryFocus'
-
-const rivalryLabels: Record<RivalryFocus, string> = {
-  Possession: '球权',
-  TacticalRole: '战术地位',
-  PlayingTime: '出场时间',
-  SetPieceDuty: '定位球主罚权',
-  Leadership: '队内领导地位',
-}
 
 const channelLabels: Record<PublicStatementChannel, string> = {
   PressConference: '新闻发布会',
@@ -28,18 +18,8 @@ const stanceLabels: Record<PublicStatementStance, string> = {
   TransferIntent: '表达离队意向',
 }
 
-export function relationshipLabel(kind: RelationshipKind, name: (id: string) => string) {
-  if ('Rivalry' in kind) return '竞争 · ' + kind.Rivalry.focus.map((focus) => rivalryLabels[focus]).join('、')
-  if ('Score' in kind) return '关系分 ' + (kind.Score.value > 0 ? '+' : '') + kind.Score.value
-  if ('Following' in kind) return '跟从'
-  if ('PlayingTimeGrievance' in kind) return '对出场安排不满'
-  if ('Trust' in kind) return '信任'
-  if ('Distrust' in kind) return '不信任'
-  if ('Mentorship' in kind) return '指导与提携'
-  if ('PersonalConflict' in kind) return '个人冲突'
-  if ('TacticalDisagreement' in kind) return '战术分歧'
-  if ('DisciplinaryTension' in kind) return '纪律摩擦'
-  return '认为对方偏袒' + name(kind.PerceivedFavoritism.favored)
+export function relationshipLabel(score: number) {
+  return '关系分 ' + (score > 0 ? '+' : '') + score
 }
 
 export function actionLabel(

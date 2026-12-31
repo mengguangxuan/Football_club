@@ -2,7 +2,6 @@ package services.system
 
 import services.competition.objects.{CompetitionSeason, PointsRule, SeasonId, Standing}
 import cats.effect.IO
-import io.circe.Json
 import io.circe.syntax.*
 import services.matches.objects.*
 import services.competition.api.AddSeasonMessage
@@ -14,7 +13,7 @@ import services.career.objects.apiTypes.{WorldUpdate, WorldWrite}
 import services.dressingroom.api.*
 import services.squad.api.TransferAthleteMessage
 import services.career.objects.CareerEvent
-import services.dressingroom.objects.{AthleteAction, AthleteActionKind, PublicStatement, PublicStatementChannel, PublicStatementStance, RelationshipKind, RelationshipPerson, RivalryFocus}
+import services.dressingroom.objects.{AthleteAction, AthleteActionKind, PublicStatement, PublicStatementChannel, PublicStatementStance, RelationshipPerson}
 import services.timeline.api.{BeginOperationMessage, ReserveRevisionMessage, AppendEventsMessage, FinishOperationMessage}
 import services.timeline.objects.{Operation, TimelineCommand}
 
@@ -64,10 +63,6 @@ private[system] final class SecondSeasonSmoke(database: Database, routes: SmokeR
       _ <- IO {
         assert(public == Vector(spoken))
         assert(statement.asJson.hcursor.get[String]("channel") == Right("SocialMedia"))
-        val rivalry: RelationshipKind = RelationshipKind.Rivalry(Vector(RivalryFocus.Possession))
-        assert(rivalry.asJson.hcursor
-          .downField("Rivalry").get[Vector[String]]("focus") == Right(Vector("Possession")))
-        assert(Json.obj("Possession" -> Json.obj()).as[RivalryFocus] == Right(RivalryFocus.Possession))
       }
       scheduled <- send[ScheduleMatchMessage, WorldUpdate]("schedulematch",
         ScheduleMatchMessage(WorldWrite(world, nextRevision, "schedule-summary"), world.value, summaryId, secondSeason, home, away, secondKickoff))

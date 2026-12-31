@@ -63,8 +63,8 @@ final case class ReviewMatchParticipationMessage(step: WriteStep, matchId: Match
       })
       changes = opened ++ revised.filterNot(r => pending.get(r.athleteId).contains(r))
       waiting = changes.filter(_.status == RequestStatus.Waiting).map(r => r.athleteId -> r.missed.reverse).toMap
-      (reacted, actions) = RelationshipRules.afterMatch(previous, step.at.instant, active, played, waiting)
-      current = changes.filter(_.scoreChange != 0).foldLeft(reacted)(PlayerRequests.applyChange)
+      actions = RelationshipRules.afterMatch(step.at.instant, active, waiting)
+      current = changes.foldLeft(previous)(PlayerRequests.applyChange)
       _ <- EitherT.liftF(PlayerRequestTable.append(c, step, changes).whenA(changes.nonEmpty))
       _ <- EitherT.liftF(RelationshipTable.append(c, step, team, current).whenA(previous != current))
     yield Option.when(previous != current)(CareerEvent.RelationshipsChanged(team)).toVector ++

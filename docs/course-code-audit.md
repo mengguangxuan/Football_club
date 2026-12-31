@@ -126,15 +126,17 @@
 
 ### 2.5 更衣室关系从哪里来，又影响什么？
 
-[Relationship](../backend/src/main/scala/services/dressingroom/objects/relationship/Relationship.scala) 用 `from/to` 表示方向。[RelationshipKind](../backend/src/main/scala/services/dressingroom/objects/relationship/RelationshipKind.scala) 的 10 种取值共用编解码和[关系查询](../backend/src/main/scala/services/dressingroom/api/GetRelationshipsMessage.scala)，[前端标签](../frontend/src/pages/dressingRoom/functions/labels.ts#L31)和[更衣室动态](../frontend/src/pages/dressingRoom/components/RoomDynamics.tsx#L39)能展示全部 10 类。初稿只检索了 Scala 对象目录外的分支名，低估了通用读写和展示的价值。复审分别核对了生成规则和后续判断。
+> 本节记录简化前的审计结果。现行模型只保留有向分数，详见[更衣室规则](overview/dressing-room.md)。
+
+[Relationship](https://github.com/mengguangxuan/Football_club/blob/838ac7b/backend/src/main/scala/services/dressingroom/objects/relationship/Relationship.scala) 用 `from/to` 表示方向。[RelationshipKind](https://github.com/mengguangxuan/Football_club/blob/838ac7b/backend/src/main/scala/services/dressingroom/objects/relationship/RelationshipKind.scala) 的 10 种取值共用编解码和[关系查询](https://github.com/mengguangxuan/Football_club/blob/838ac7b/backend/src/main/scala/services/dressingroom/api/GetRelationshipsMessage.scala)，[前端标签](https://github.com/mengguangxuan/Football_club/blob/838ac7b/frontend/src/pages/dressingRoom/functions/labels.ts#L31)和[更衣室动态](https://github.com/mengguangxuan/Football_club/blob/838ac7b/frontend/src/pages/dressingRoom/components/RoomDynamics.tsx#L39)能展示全部 10 类。初稿只检索了 Scala 对象目录外的分支名，低估了通用读写和展示的价值。复审分别核对了生成规则和后续判断。
 
 | 关系 | 当前生成证据 | 后续使用 |
 | --- | --- | --- |
-| 竞争、跟从 | [建立关系](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L16)按位置、影响力和种子选择 | 若竞争涉及战术角色、双方同练且球员体能不高于 65，[训练规则](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L43)可产生提前离场事件。跟从已有记录和展示 |
-| 出场不满、不信任 | [赛后检查](../backend/src/main/scala/services/dressingroom/api/ReviewMatchParticipationMessage.scala#L24)按连续出场记录处理球员诉求和公开发言 | [赛后规则](../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L60)会在恢复实际出场后清除相应出场不满，不能据此推定不信任也同步消失 |
+| 竞争、跟从 | [建立关系](https://github.com/mengguangxuan/Football_club/blob/838ac7b/backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L16)按位置、影响力和种子选择 | 若竞争涉及战术角色、双方同练且球员体能不高于 65，[训练规则](https://github.com/mengguangxuan/Football_club/blob/838ac7b/backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L43)可产生提前离场事件。跟从已有记录和展示 |
+| 出场不满、不信任 | [赛后检查](https://github.com/mengguangxuan/Football_club/blob/838ac7b/backend/src/main/scala/services/dressingroom/api/ReviewMatchParticipationMessage.scala#L24)按连续出场记录处理球员诉求和公开发言 | [赛后规则](https://github.com/mengguangxuan/Football_club/blob/838ac7b/backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala#L60)会在恢复实际出场后清除相应出场不满，不能据此推定不信任也同步消失 |
 | 信任、指导与提携、个人冲突、战术分歧、纪律摩擦、认为教练偏袒 | 未在本次检查的 Scala 生产路径发现主动创建这六类关系的规则 | 数据存在时可查询和展示。若要支持自动变化，需要明确依据、触发条件与撤销规则 |
 
-[私聊提示](../backend/src/main/scala/services/dressingroom/utils/PlayerReply.scala#L15)明确限制模型改变正式状态。[提交谈话](../backend/src/main/scala/services/dressingroom/api/TalkToPlayerMessage.scala)保存回复和事件。这条边界是有意设计。球员说“我信任你”是一条可回看的谈话，只有后端根据业务规则确认后才能成为正式关系。无需为十种取值分别设置写入接口。
+[私聊提示](https://github.com/mengguangxuan/Football_club/blob/838ac7b/backend/src/main/scala/services/dressingroom/utils/PlayerReply.scala#L15)明确限制模型改变正式状态。[提交谈话](https://github.com/mengguangxuan/Football_club/blob/838ac7b/backend/src/main/scala/services/dressingroom/api/TalkToPlayerMessage.scala)保存回复和事件。这条边界是有意设计。球员说“我信任你”是一条可回看的谈话，只有后端根据业务规则确认后才能成为正式关系。无需为十种取值分别设置写入接口。
 
 ### 2.6 经营、时间轴和基础服务的复用
 

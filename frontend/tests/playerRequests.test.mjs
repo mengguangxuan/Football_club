@@ -17,5 +17,7 @@ test('a promise displays eligible games and best single game, including a failed
   assert.match(resultText({ status: 'Broken', checked: ['a', 'b'], bestMs: 1799999, scoreChange: -15 }),
     /未兑现 · 已核验 2\/2 场 · 单场最长 29 分钟 · 关系 -15/)
   assert.match(resultText({ status: 'Fulfilled', checked: ['c'], bestMs: 1800000, scoreChange: 10 }), /关系 \+10/)
-  assert.equal(relationshipLabel({ Score: { value: 0 } }), '关系分 0')
+  assert.equal(relationshipLabel(0), '关系分 0')
+  assert.equal(relationshipLabel(-20), '关系分 -20')
+  assert.equal(relationshipLabel(5), '关系分 +5')
 })

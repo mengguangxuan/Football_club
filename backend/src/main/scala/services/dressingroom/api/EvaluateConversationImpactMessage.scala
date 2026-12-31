@@ -11,6 +11,8 @@ final case class EvaluateConversationImpactMessage(before: PlayerRequest, after:
     extends APIMessage[Int]:
   def plan(c: Connection): IO[Int] = IO.delay {
     val adjustment = (before.status, after.status) match
+      case (Waiting, Waiting) if before.missed.size == 5 && after.missed.size == 6 &&
+          after.missed.startsWith(before.missed) && after.missed.distinct.size == 6 => -10
       case (Waiting, Explained) => 5
       case (Waiting, Declined) => -5
       case (Promised, Fulfilled) if after.bestMs >= 1800000 => 10

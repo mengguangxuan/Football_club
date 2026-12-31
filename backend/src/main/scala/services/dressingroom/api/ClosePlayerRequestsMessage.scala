@@ -23,7 +23,7 @@ final case class ClosePlayerRequestsMessage(step: WriteStep, teamId: TeamId, lea
       previous <- EitherT.liftF(PlayerRequestTable.read(c, step.base, teamId))
       closed = previous.collect {
         case r if PlayerRequests.active(r) && leaving.forall(_ == r.athleteId) =>
-          r.copy(status = RequestStatus.Cancelled)
+          r.copy(status = RequestStatus.Cancelled, scoreChange = 0)
       }
       _ <- EitherT.liftF(PlayerRequestTable.append(c, step, closed).whenA(closed.nonEmpty))
     yield closed.map(PlayerRequests.event)).value

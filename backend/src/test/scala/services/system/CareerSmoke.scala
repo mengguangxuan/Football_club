@@ -18,7 +18,7 @@ import services.timeline.api.GetRevisionPageMessage
 import services.timeline.objects.apiTypes.RevisionPage
 import services.dressingroom.objects.Relationship
 import services.training.objects.{TrainingSession, TrainingState}
-import services.dressingroom.objects.{AthleteAction, AthleteActionKind, CoachConversation, ConversationSpeaker, RelationshipKind, RelationshipPerson}
+import services.dressingroom.objects.{AthleteAction, AthleteActionKind, CoachConversation, ConversationSpeaker, RelationshipPerson}
 import services.training.objects.{FoundationExercise, TrainingContent, TrainingId}
 import services.career.objects.apiTypes.WorldUpdate
 import services.dressingroom.api.*
@@ -100,7 +100,7 @@ private[system] object CareerSmoke:
         assert(players.find(_.id == substitute).exists(_.condition.fitness == 94))
         assert(players.find(_.id == homeRoster(5).id).exists(_.condition.fitness == 67))
         assert(relationships.exists(r => r.from == RelationshipPerson.Player(homeRoster(5).id) &&
-          r.to == RelationshipPerson.Player(homeRoster(6).id) && r.kind.isInstanceOf[RelationshipKind.Rivalry]))
+          r.to == RelationshipPerson.Player(homeRoster(6).id) && r.score == -20))
         assert(actions == Vector(AthleteAction(homeRoster(5).id, home, start.plusSeconds(930),
           AthleteActionKind.LeaveTrainingEarly(trainingId), Some(RelationshipPerson.Player(homeRoster(6).id)))))
         assert(awayActions.isEmpty && page.entries.head.events.contains(CareerEvent.AthleteActed(actions.head)))

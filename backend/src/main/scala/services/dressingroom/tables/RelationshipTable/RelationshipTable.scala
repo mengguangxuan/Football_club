@@ -10,8 +10,14 @@ import services.squad.objects.TeamId
 import services.timeline.objects.{ReadAt, WriteStep}
 
 private[dressingroom] object RelationshipTable:
-  private val insertSql = "INSERT INTO relationship_versions(world_id,team_id,revision,payload) VALUES(?,?,?,?)"
+  private[dressingroom] def validate(team: TeamId, items: Vector[Relationship]): Unit =
+    require(items.forall(r => r.teamId == team && r.from != r.to && r.score >= -100 && r.score <= 100),
+      "Invalid relationship snapshot")
+    require(items.distinctBy(r => (r.from, r.to)).size == items.size, "Duplicate relationship direction")
+
+  private val insertSql = "INSERT INTO relationship_scores(world_id,team_id,revision,payload) VALUES(?,?,?,?)"
   def append(c: Connection, step: WriteStep, team: TeamId, items: Vector[Relationship]): IO[Unit] = IO.blocking {
+    validate(team, items)
     Using.resource(c.prepareStatement(insertSql)) { q =>
       q.setString(1, step.at.worldId.value)
       q.setString(2, team.value)
@@ -23,7 +29,7 @@ private[dressingroom] object RelationshipTable:
   }
 
   private val readSql = """
-    SELECT payload FROM relationship_versions WHERE world_id=? AND revision<=? AND team_id=? ORDER BY revision DESC LIMIT 1
+    SELECT payload FROM relationship_scores WHERE world_id=? AND revision<=? AND team_id=? ORDER BY revision DESC LIMIT 1
     """
   def read(c: Connection, at: ReadAt, team: TeamId): IO[Vector[Relationship]] = IO.blocking {
     Using.resource(c.prepareStatement(readSql)) { q =>
@@ -33,7 +39,9 @@ private[dressingroom] object RelationshipTable:
       Using.resource(q.executeQuery()) { rows =>
         val result = Vector.newBuilder[Relationship]
         while rows.next() do result ++= decode[Vector[Relationship]](rows.getString(1)).fold(throw _, identity)
-        result.result()
+        val items = result.result()
+        validate(team, items)
+        items
       }
     }
   }

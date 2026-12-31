@@ -45,14 +45,15 @@ export function RoomDynamics({
       <div className="grid gap-5 px-5 pb-5 md:grid-cols-2">
         <div>
           <h3 className="mb-2 text-sm font-semibold">当前关系</h3>
+          <p className="mb-2 text-xs text-muted">箭头表示左侧人物对右侧人物的评价，范围 −100 到 +100。</p>
           {relations.length === 0 && <p className="text-sm text-muted">暂无已记录的队内关系。</p>}
           <ul className="max-h-56 space-y-2 overflow-y-auto text-sm">
-            {relations.map(({ from, to, kind }) => {
-              const label = relationshipLabel(kind, name)
+            {relations.map(({ from, to, score }) => {
+              const label = relationshipLabel(score)
               return (
                 <li
                   className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg bg-inset px-3 py-2"
-                  key={personKey(from) + ':' + personKey(to) + ':' + label}
+                  key={JSON.stringify([personKey(from), personKey(to)])}
                 >
                   <span>
                     {personName(from)} <span aria-label="对">→</span> {personName(to)}

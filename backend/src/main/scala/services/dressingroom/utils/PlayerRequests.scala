@@ -3,7 +3,6 @@ package services.dressingroom.utils
 import services.athlete.objects.AthleteId
 import services.career.objects.CareerEvent
 import services.dressingroom.objects.*
-import services.dressingroom.objects.RelationshipKind.{PlayingTimeGrievance, Score}
 import services.dressingroom.objects.RelationshipPerson.{Coach, Player}
 import services.dressingroom.objects.RequestStatus.*
 import services.matches.objects.MatchId
@@ -42,11 +41,11 @@ private[dressingroom] object PlayerRequests:
     edge.teamId == r.coach.teamId && edge.from == Player(r.athleteId) && edge.to == Coach(r.coach.coachId)
 
   def score(edges: Vector[Relationship], r: PlayerRequest): Int =
-    edges.collectFirst { case edge @ Relationship(_, _, _, Score(n)) if directed(edge, r) => n }.getOrElse(0)
+    edges.find(directed(_, r)).fold(0)(_.score)
 
   def applyChange(edges: Vector[Relationship], r: PlayerRequest): Vector[Relationship] =
-    val kept = edges.filterNot(edge => directed(edge, r) &&
-      (edge.kind == PlayingTimeGrievance || (r.scoreChange != 0 && edge.kind.isInstanceOf[Score])))
-    if r.scoreChange == 0 then kept
-    else kept :+ Relationship(r.coach.teamId, Player(r.athleteId), Coach(r.coach.coachId),
-      Score(score(edges, r) + r.scoreChange))
+    if r.scoreChange == 0 then edges
+    else
+      val index = edges.indexWhere(directed(_, r))
+      if index < 0 then edges :+ Relationship(r.coach.teamId, Player(r.athleteId), Coach(r.coach.coachId), r.scoreChange)
+      else edges.updated(index, edges(index).copy(score = edges(index).score + r.scoreChange))
