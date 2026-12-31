@@ -2,11 +2,12 @@
 
 2026-12-25 设计稿 · [设计取舍与验收](tactics-api-design.md) · [保存与预览契约](tactics-api.md) · [比赛契约](match-plan-api.md) · [当前运行说明](grf-directives.md)
 
-**读法**　按「教练要做什么」找到一行，向左看消息签名。编号只供评审引用。例：T04 对应 `PreviewTacticMessage` 和 `POST /api/previewtactic`。同一操作的 Scala 消息、HTTP 路由、TypeScript 调用器合计一次。已完成的消息标为「现」，其余仍为候选。
+**读法**　按「教练要做什么」找到一行，向左看消息签名。编号只供评审引用。例：T04 对应 `PreviewTacticMessage` 和 `POST /api/previewtactic`。同一操作的 Scala 消息、HTTP 路由、TypeScript 调用器合计一次。已完成的消息标为「现」，页面计算标为「页」，其余仍为候选。
 
 | 标记 | 含义 |
 | --- | --- |
 | 现 | 已实现的消息。T03 已改用 proposal，仍算同一个操作 |
+| 页 | 复用现有查询，在页面完成，不计入消息数 |
 | 扩 | 有明确使用场景的后续功能 |
 | 研 | 需验证独立调用价值或补充数据。若只在父查询中使用，收回为响应字段或私有函数 |
 
@@ -33,8 +34,8 @@ T01–T71 归 `tactics`。除标「写」的行，均为只读，含 AI 提案�
 | T02 | 现 | `GetTactic(tacticId, version) → Tactic` | 还原当时的完整方案。错队、超出读取时点或版本不存在均不可见 |
 | T03 | 现 | 写 `SaveTactic(proposal) → WorldUpdate` | 新建或修订。一次追加完整版本，事件返回 ID 和版本。提案格式，见[变更说明](tactics-api.md#草稿与版本) |
 | T04 | 现 | `PreviewTactic(proposal) → TacticPreview` | 保存前同时看错误、提醒、有效规则和全部来源。校验失败可定位到具体条目，不分配正式版本 |
-| T05 | 扩 | `GetTacticHistory(tacticId, page) → VersionPage` | 在版本轴上找某次修改。返回版本、提交 revision、教练和变动摘要，默认开局允许无教练 |
-| T06 | 扩 | `CompareTactics(leftV, rightV) → TacticDiff` | 比较两版阵型、球队参数、条目和执行规则。区分仅改名、仅顺序变化、实际倾向变化。跨方案不推定同名 ID 同源 |
+| T05 | 现 | [`GetTacticHistory(tacticId, limit, beforeVersion?) → TacticHistoryPage`](../../backend/src/main/scala/services/tactics/api/GetTacticHistoryMessage.scala) | 按战术版本倒序查看提交 revision、教练与下一页游标，开局默认方案允许无教练。选中两版后由 T06 展示变化 |
+| T06 | 页 | [`compareTactics(from, to, roster)`](../../frontend/src/pages/tactics/functions/compareTactics.ts) | 在版本历史比较阵型、球队参数、条目、倾向和人数上限。改名和重排与合并后的规则变化分开显示 |
 | T07 | 扩 | `GetEntryHistory(tacticId, entryId, page) → EntryHistory` | 追溯一条战术何时新增、修改、撤下或重新出现，略过只改其他条目的版本 |
 | T08 | 扩 | `RebaseTacticDraft(baseV, draft) → MergePreview` | 他人先保存后找回本地编辑。三方比较基版、本地和最新版本，双改同字段、改删冲突、顺序冲突留给教练选择 |
 | T09 | 研 | `FindTacticVersions(criteria, page) → VersionHits` | 找出曾同时给两名指定球员布置某种配合的版本。按同一条目或同一方案分别检索，返回命中引用 |

@@ -4,18 +4,19 @@
 
 ## 当前阶段与接手顺序
 
-**Demo、课程代码审计与复审已完成，当前优先通过课程代码验收。** 进度统一看[课程验收 API 开发计划](course-api-plan.md)。沿用已有审计，先整改书面规范，再补战术追溯和排阵。复杂战术和 GRF 改造留到假期。
+**Demo、课程代码审计与复审已完成，当前优先通过课程代码验收。** 进度统一看[课程验收 API 开发计划](course-api-plan.md)。已完成计划中的书面规范整改，正在补战术追溯和排阵。复杂战术和 GRF 改造留到假期。
 
 1. **P0.1～P0.4 已通过回归。** 已统一无输入消息、[AI 任务入口](backend/ai-service.md#事务边界)和 SQL 排列，整理局部导入、会话时钟、财务资源读取与按场分组的出场记录。见[验证记录](course-api-plan.md#6-验证记录)。课程原文在项目根目录的 `../samples/samples/rules.txt`。
-2. **下一项是 P1 的战术版本历史。** 先回答“赛前改了什么，比赛真正用的是哪一版？”`GetTeamTactics` 返回各方案最新版，`GetTactic` 可读已知版本。候选 T05 `GetTacticHistory` 负责列出可见历史，T06 `CompareTactics` 区分改名、重排、规则和人数上限变化。先用两份方案验证差异计算，按调用者决定是否需要独立消息。跨场反查可参考目录中的 M03 `FindMatchPlanUses`（审计稿中暂称 `GetTacticUses`），区分已保存、待确认、实际生效。见[设计与验收](tactics/tactics-api-design.md)和[正式比赛记录](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala)。
+2. **P1 已能比较战术，下一项是 M03 比赛使用记录。** 「战术设置 → 版本历史」用 T05 分页列出保存记录，T06 在页面比较两版。下一步通过 `FindMatchPlanUses`（审计稿暂称 `GetTacticUses`）反查哪一版在何时上场，区分已保存、待确认和实际生效。见[课程验收场景](course-api-plan.md#战术版本与比赛生效)和[正式比赛记录](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala)。
 3. **后续玩法候选。** 保留姆伯莫过早出球诊断、保级开局的完整玩法评审、指定接球人与空间条件、训练熟练度和关系演变。下面的历史案例提供复现线索，不要求重录视频或立即重构引擎。
 
 ### 课程思想与统计口径
 
 用户强调，类型表达世界的基本概念，API 表达能对这些概念执行的操作。先用两个理应得到不同结果的足球局面检验类型能否区分，再追踪数据如何参与模拟、规则、查询和玩家决策。操作少可能提示类型拆分过细或业务操作缺失，也可能已有跨服务复用。不要为每个字段或枚举分支建接口。
 
-- [战术 API 设计稿](tactics/tactics-api-design.md#接口规模怎么算)记录课堂提过 2～3 倍。`rules.txt` 未给出明确倍数、统计范围或评分算法。复审以比例定位疑点，不按比例分派数量。战术目录的 71 项含 9 项已实现、37 项扩展、25 项研究候选。
+- [战术 API 设计稿](tactics/tactics-api-design.md#接口规模怎么算)记录课堂提过 2～3 倍。`rules.txt` 未给出明确倍数、统计范围或评分算法。复审以比例定位疑点，不按比例分派数量。战术目录的 71 项现含 10 个公开消息、1 个页面操作、35 项扩展、25 项研究候选。
 - 审计基线为 126 个非 DTO 顶层类型、52 个顶层 DTO、113 个消息文件。61 个内部消息含 12 个初始化消息。52 条公开路由均有同服务前端调用器，其中 44 个在生产源码找到直接实例化。报告第 1 节列分服务口径，第 4 节解释另外 8 项，第 6 节附只读复算脚本。公开接口适用课程第 33、48、49 条，内部消息不必暴露给浏览器。
+- T05、T06 接入后共有 114 个业务消息，53 条公开路由，53 个前端调用器中有 46 个已在生产源码直接实例化。见[最新复算](course-api-plan.md#6-验证记录)。
 
 ### 复审后保留的设计判断
 
@@ -124,7 +125,7 @@ T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应�
 
 ## 当前进展　独立战术服务
 
-2026-12-25 新增[战术 API 总体设计](tactics/tactics-api-design.md)和[逐项消息目录](tactics/tactics-api-catalog.md)。首期四条战术查询与一条比赛查询已接入「战术设置 → 战术助教」。加入演练后，战术服务现有 9 条前端路由与 2 条内部消息。演示和报告参见[自然语言到赛场的数据通路](tactics/natural-language-to-match.md)。
+2026-12-25 新增[战术 API 总体设计](tactics/tactics-api-design.md)和[逐项消息目录](tactics/tactics-api-catalog.md)。首期四条战术查询与一条比赛查询已接入「战术设置 → 战术助教」。加入[版本历史](frontend/frontend.md#战术版本历史)后，战术服务有 10 条前端路由与 2 条内部消息。演示和报告参见[自然语言到赛场的数据通路](tactics/natural-language-to-match.md)。
 
 后续接口评审参考[战术方案的保存与预览](tactics/tactics-api.md)和[本场预览与应用](tactics/match-plan-api.md)。[教练战术工作流](tactics/coach-tactics.md)补充逐条翻译、多条共用、赛后收藏和评价。保存接口已改为传 proposal，完整草稿必须包含 16 项球队参数及 entries。版本由后端分配，旧存档读取格式不变。翻译通过共享 AI 服务生成只读候选，须教练确认后采纳。T30 的 engineVerified 当前为 false。逐条收藏和评价仍待实现。
 
@@ -206,7 +207,7 @@ T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应�
 
 ## 前端重构和课程规范
 
-以下 1、2 两项数字记录重构当时的规模。当前审计统计为 11 个前端服务目录、52 个 API 调用器、116 个对象文件和 90 个 TSX 文件。见[课程审计](course-code-audit.md)。
+以下 1、2 两项数字记录重构当时的规模。接入版本历史后有 11 个前端服务目录、53 个 API 调用器、118 个对象文件和 92 个 TSX 文件。历史基线见[课程审计](course-code-audit.md)。
 
 1. [58c43b2](https://github.com/mengguangxuan/Football_club/commit/58c43b2) 完成服务和对象对齐。[apis](../frontend/src/apis) 和 [objects](../frontend/src/objects) 平级，按九个服务划分，41 个浏览器调用器、88 个同名对象文件。请求、令牌等通用逻辑归 [system](../frontend/src/system)。
 2. [f730340](https://github.com/mengguangxuan/Football_club/commit/f730340) 完成组件拆分。登录、注册、选队、总览、一线队、战术、训练、更衣室、比赛中心和复盘均在 [pages](../frontend/src/pages) 下。复查全部 58 个 TSX 文件，最长 98 行。用户希望每个组件尽量不超过 100 行。按职责把页面骨架、组件、状态、纯函数和局部类型分开，共享目录只放确实复用的内容。
@@ -227,18 +228,17 @@ T51 仍用 `POST /api/translatecoachtactic`，前后端须一起更新。响应�
 
 ### 哪些调用器还没有界面引用
 
-在 `27e6421` 对 `frontend/src` 排除 `apis/` 后检索，以下 8 个调用器未发现直接实例化。这个清单用于定位待核实的入口，部分功能可能已由其他业务路径间接完成。
+接入版本历史后对 `frontend/src` 排除 `apis/` 再检索，以下 7 个调用器未发现直接实例化。这个清单用于定位待核实的入口，部分功能可能已由其他业务路径间接完成。
 
 | 服务 | 调用器 |
 | --- | --- |
 | career | `CreateWorldApi` |
 | competition | `AddSeasonApi`、`GetSeasonApi` |
 | matches | `GetMatchPlayersApi`、`ScheduleMatchApi` |
-| tactics | `GetTacticApi` |
 | squad | `AppointCoachApi` |
 | timeline | `GetRevisionPageApi` |
 
-[审计报告](course-code-audit.md)第 4 节逐项记录替代路径和候选用途。训练与比赛已在后端使用 `GetTacticMessage` 读取具体版本。仅在玩家确实需要直接操作时增加页面入口。
+[审计报告](course-code-audit.md)第 4 节逐项记录替代路径和候选用途。[版本对比](../frontend/src/pages/tactics/components/TacticComparison.tsx)已直接使用 `GetTacticApi` 读取具体版本。仅在玩家确实需要直接操作时增加页面入口。
 
 ## 本地运行与验证
 

@@ -12,6 +12,7 @@ object TacticRoutes:
   val apiMessages: Vector[APIRoute] = Vector(
     atRevision(APIRoute[GetTeamTacticsMessage, Vector[Tactic]]),
     atRevision(APIRoute[GetTacticMessage, Tactic]),
+    atRevision(APIRoute[GetTacticHistoryMessage, TacticHistoryPage]),
     atRevision(APIRoute[GetTacticCapabilitiesMessage, TacticCapabilities]),
     atRevision(APIRoute[PreviewTacticMessage, TacticPreview]),
     atRevision(APIRoute[PreviewBoardSituationMessage, SituationPreview]),

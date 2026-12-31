@@ -97,7 +97,7 @@ sbt "Test / runMain services.system.PracticeSmoke"
 | 球队、教练、时点阵容、球员 | `GetTeamsMessage`、`GetCoachesMessage`、`GetRegisteredSquadMessage`、`GetAthletesMessage` |
 | 赛季和积分 | `GetSeasonsMessage`、`GetSeasonMessage`、`GetStandingsMessage` |
 | 训练、谈话、关系 | `GetTrainingSessionsMessage`、`GetConversationsMessage`、`GetRelationshipsMessage` |
-| 球队战术、指定战术版本 | `GetTeamTacticsMessage`、`GetTacticMessage` |
+| 球队战术、版本历史、指定版本 | `GetTeamTacticsMessage`、`GetTacticHistoryMessage`、`GetTacticMessage` |
 | 单场比赛和坐标回放 | `GetMatchMessage`、`GetMatchPlaybackMessage` |
 | 查询球队赛程和赛果 | `GetTeamFixturesMessage` |
 | 单场指定球队名单 | `GetMatchPlayersMessage` |
@@ -180,6 +180,10 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 ```
 
 通过 `POST /api/getteamtactics` 查询球队战术，用 `POST /api/gettactic` 读取指定版本。完整草稿 draft 含 formation、全部 16 项 instructions 和 entries。新建用 `{Create: {id, draft}}`，修订用 `{Revise: {id, baseVersion, draft}}`。baseVersion 取当前方案版本。用 `POST /api/previewtactic` 检查 proposal，确认后用新操作 ID 和同一提案调用 `POST /api/savetactic`。服务端分配版本，首版为 1。旧的 tactic 入参已移除，原有存储和读取格式保留。
+
+[战术版本历史](../../backend/src/main/scala/services/tactics/api/GetTacticHistoryMessage.scala)使用 `POST /api/gettactichistory`。首请求传 `worldId`、可选的生涯 `revision`、`teamId`、`tacticId` 和 `limit`（1–100）。返回 `{at, entries, nextBeforeVersion}`，按战术版本降序排列。各项含 `version`、保存时的 `revision` 与 `coachId`，开局默认方案的教练为 null。
+
+翻页沿用相同生涯、球队和战术，以首个响应的 `at.revision` 作为 `revision`，将 `nextBeforeVersion` 传给 `beforeVersion`，只读取比它更早的版本。返回 null 时结束。游标须为正整数，越过最早版本返回空页。首次查询时，战术不存在、尚不可见或球队不符均返回 404。按版本号读取详情仍用 `/api/gettactic`。
 
 [首期五个接口与请求示例](../tactics/tactics-api-design.md#首期的五个新增接口)均走已认证的 POST。查询编辑能力用 `/api/gettacticcapabilities`，分项翻译用 `/api/translatecoachtactic`，整套检查用 `/api/previewtactic`，假设局面用 `/api/previewboardsituation`，已保存版本的本场名单检查用 `/api/previewmatchplan`。翻译依赖共享 AI 服务，返回 `{at, items}`，其中[每项含一段原话和对应结果](../tactics/coach-tactics.md#codex-的职责)。五项操作均不提交时间轴。
 

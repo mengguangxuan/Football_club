@@ -2,6 +2,7 @@ package services.system
 
 import services.tactics.api.SaveTacticMessage
 import services.tactics.objects.Tactic
+import services.tactics.objects.apiTypes.TacticHistoryPage
 import services.competition.objects.{CompetitionSeason, PointsRule, SeasonId}
 import cats.effect.IO
 import io.circe.{Decoder, Json}
@@ -111,6 +112,16 @@ private[system] object AccountBackendSmoke:
       saved <- career("savetactic", Some(registered.token), change.asJson).map(body[WorldUpdate])
       replay <- career("savetactic", Some(registered.token), change.asJson.mapObject(_.remove("actor"))).map(body[WorldUpdate])
       _ <- IO(assert(forbidden._1 == 403 && saved == replay && saved.revision == 1))
+      history = query.mapObject(_.add("tacticId", tactics.head.id.asJson).add("limit", 1.asJson))
+      blocked <- career("gettactichistory", Some(other.token), history)
+      recent <- career("gettactichistory", Some(registered.token), history).map(body[TacticHistoryPage])
+      opening <- career("gettactichistory", Some(registered.token),
+        history.mapObject(_.add("revision", 0.asJson))).map(body[TacticHistoryPage])
+      _ <- IO {
+        assert(blocked._1 == 403 && recent.at.worldId == world && recent.at.revision == 1)
+        assert(recent.entries.map(_.version) == Vector(2) && recent.nextBeforeVersion.contains(2))
+        assert(opening.at.revision == 0 && opening.entries.map(_.version) == Vector(1) && opening.nextBeforeVersion.isEmpty)
+      }
       retired <- account("getworld", registered.token, worldQuery)
       _ <- IO(assert(retired._1 == 404))
       added <- account("addseason", registered.token, Json.obj("write" -> WorldWrite(world, 1, "season").asJson,

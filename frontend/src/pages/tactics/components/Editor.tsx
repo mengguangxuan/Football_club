@@ -10,6 +10,7 @@ import { live } from '@/ui/career/matches'
 import { PanelHeader } from '@/ui/career/PanelHeader'
 import { SlotEditor } from './SlotEditor'
 import { CoachingDesk } from './CoachingDesk'
+import { TacticHistory } from './TacticHistory'
 import { Situation, type TacticView } from './Situation'
 import { reviewProblems } from '../functions/review'
 
@@ -26,6 +27,7 @@ interface Props {
 export function Editor({ tactic, instruction, setInstruction, lineup, change, roster, fixture }: Props) {
   const { at, team: teamId, busy, run } = useCareer()
   const [draft, setDraft] = useState(tactic)
+  const [showHistory, setShowHistory] = useState(false)
   const [view, setView] = useState<TacticView>('edit')
   const tab = view === 'manual' ? 'rehearse' : view
   const active = fixture && live(fixture)
@@ -61,7 +63,13 @@ export function Editor({ tactic, instruction, setInstruction, lineup, change, ro
         <span className="text-xs text-muted">{tab === 'rehearse'
           ? (changed ? '未保存草稿' : 'V' + tactic.version) + ' · GRF 试跑，不计入比赛'
           : tab === 'scene' ? '随条件自动更新 · 仅检查草稿，不推进比赛' : '加入草稿后即可推演，无需先保存'}</span>
+        <button type="button" className="secondary ml-auto" aria-expanded={showHistory}
+          onClick={() => setShowHistory(open => !open)}>
+          {showHistory ? '收起历史' : '版本历史'}
+        </button>
       </div>
+      {showHistory && <TacticHistory key={JSON.stringify([query, tactic.id, tactic.version])}
+        tactic={tactic} roster={roster} />}
       <Situation view={view} setView={setView} query={query} board={{ draft: proposal.Revise.draft, assignments: lineup.starters }}
         roster={roster} valid={valid} />
       <div className={tab !== 'edit' ? 'hidden' : 'grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]'}>

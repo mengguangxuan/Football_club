@@ -6,6 +6,7 @@ import io.circe.syntax.*
 import java.sql.Connection
 import scala.util.Using
 import services.tactics.objects.{Tactic, TacticId}
+import services.tactics.objects.apiTypes.TacticVersionInfo
 import services.squad.objects.{CoachId, TeamId}
 import services.timeline.objects.{ReadAt, WriteStep}
 
@@ -43,6 +44,27 @@ private[tactics] object TacticTable:
         }
       }
     }
+
+  private val historySql = """SELECT version,revision,coach_id FROM tactic_versions
+    WHERE world_id=? AND team_id=? AND tactic_id=? AND revision<=? AND version<?
+    ORDER BY version DESC LIMIT ?"""
+  def history(c: Connection, at: ReadAt, team: TeamId, id: TacticId, beforeVersion: Option[Int],
+              limit: Int): IO[Vector[TacticVersionInfo]] = IO.blocking {
+    Using.resource(c.prepareStatement(historySql)) { q =>
+      q.setString(1, at.worldId.value)
+      q.setString(2, team.value)
+      q.setString(3, id.value)
+      q.setLong(4, at.revision)
+      q.setLong(5, beforeVersion.fold(Long.MaxValue)(_.toLong))
+      q.setInt(6, limit)
+      Using.resource(q.executeQuery()) { rows =>
+        val result = Vector.newBuilder[TacticVersionInfo]
+        while rows.next() do
+          result += TacticVersionInfo(rows.getInt(1), rows.getLong(2), Option(rows.getString(3)).map(CoachId.apply))
+        result.result()
+      }
+    }
+  }
 
   private val latestSql = """SELECT payload FROM (
     SELECT payload, tactic_id, ROW_NUMBER() OVER (PARTITION BY tactic_id ORDER BY version DESC) AS rank
