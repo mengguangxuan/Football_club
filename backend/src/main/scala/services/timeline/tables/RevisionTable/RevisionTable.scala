@@ -1,6 +1,7 @@
 package services.timeline.tables.RevisionTable
 
 import cats.effect.IO
+import io.circe.syntax.*
 import java.sql.Connection
 import java.time.Instant
 import scala.util.Using
@@ -43,6 +44,24 @@ private[timeline] object RevisionTable:
         }
       }
     }
+
+  private val selectedSql = """
+    SELECT revision,world_second,world_nano FROM timeline_revisions
+    WHERE world_id=? AND revision<=? AND revision IN (SELECT value FROM json_each(?)) ORDER BY revision
+    """
+  def selected(c: Connection, at: ReadAt, revisions: Set[Long]): IO[Vector[ReadAt]] = IO.blocking {
+    Using.resource(c.prepareStatement(selectedSql)) { q =>
+      q.setString(1, at.worldId.value)
+      q.setLong(2, at.revision)
+      q.setString(3, revisions.asJson.noSpaces)
+      Using.resource(q.executeQuery()) { rows =>
+        val times = Vector.newBuilder[ReadAt]
+        while rows.next() do
+          times += ReadAt(at.worldId, rows.getLong(1), Instant.ofEpochSecond(rows.getLong(2), rows.getInt(3)))
+        times.result()
+      }
+    }
+  }
 
   private val timeSql = """
     SELECT revision,world_second,world_nano FROM timeline_revisions

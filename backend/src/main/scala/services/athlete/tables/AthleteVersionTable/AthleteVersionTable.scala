@@ -31,6 +31,30 @@ private[athlete] object AthleteVersionTable:
     }
   }
 
+  private val conditionsSql = """
+    SELECT athlete_id,revision,fitness,unavailable_until FROM athlete_versions
+    WHERE world_id=? AND revision<=? AND athlete_id IN (SELECT value FROM json_each(?))
+    ORDER BY athlete_id,revision
+    """
+  def conditions(c: Connection, at: ReadAt, ids: Set[AthleteId]): IO[Vector[(AthleteId, Long, AthleteCondition)]] =
+    IO.blocking {
+      Using.resource(c.prepareStatement(conditionsSql)) { q =>
+        q.setString(1, at.worldId.value)
+        q.setLong(2, at.revision)
+        q.setString(3, ids.asJson.noSpaces)
+        Using.resource(q.executeQuery()) { rows =>
+          val result = Vector.newBuilder[(AthleteId, Long, AthleteCondition)]
+          var previous = Option.empty[(AthleteId, AthleteCondition)]
+          while rows.next() do
+            val id = AthleteId(rows.getString(1))
+            val value = AthleteCondition(rows.getInt(3), Option(rows.getString(4)).map(Instant.parse))
+            if !previous.contains(id -> value) then result += ((id, rows.getLong(2), value))
+            previous = Some(id -> value)
+          result.result()
+        }
+      }
+    }
+
   private val readSql = """
     WITH selected AS (
       SELECT world_id, athlete_id, MAX(revision) AS revision FROM athlete_versions

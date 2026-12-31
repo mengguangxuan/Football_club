@@ -1,7 +1,7 @@
 package services.matches.tables.MatchVersionTable
 
 import cats.effect.IO
-import java.sql.{Connection, ResultSet}
+import java.sql.{Connection, PreparedStatement, ResultSet}
 import scala.util.Using
 import io.circe.parser.decode
 import io.circe.syntax.*
@@ -84,7 +84,7 @@ private[matches] object MatchVersionTable:
 
   // Read the registration, clock and native receipts without loading frozen athletes or event history.
   private val rosterSql = """
-    SELECT m.match_id, m.home, m.away, m.state,
+    SELECT m.match_id, m.home, m.away, m.state, m.kickoff_sec, m.kickoff_nano,
       json_extract(payload,'$.state.'||m.state||'.detail.openingPlans') AS opening,
       json_extract(payload,'$.state.'||m.state||'.detail.playerStates') AS observations,
       json_extract(payload,'$.state.'||m.state||'.detail.clock.matchTimeMs') AS ms,
@@ -192,21 +192,43 @@ private[matches] object MatchVersionTable:
     }
   }
 
-  private val teamSql = "SELECT payload " + visibleSql + """
+  private val teamRange = """
     AND (home=? OR away=?) AND (kickoff_sec,kickoff_nano)>=(?,?) AND (kickoff_sec,kickoff_nano)<(?,?)
     ORDER BY kickoff_sec,kickoff_nano,match_id
     """
+  private def bindRange(stmt: PreparedStatement, world: CareerId, revision: Long, team: TeamId,
+      from: Instant, until: Instant): Unit =
+    stmt.setString(1, world.value)
+    stmt.setLong(2, revision)
+    stmt.setString(3, team.value)
+    stmt.setString(4, team.value)
+    stmt.setLong(5, from.getEpochSecond)
+    stmt.setInt(6, from.getNano)
+    stmt.setLong(7, until.getEpochSecond)
+    stmt.setInt(8, until.getNano)
+
+  private val historySql = rosterSql + visibleSql + " AND state='Finished'" + teamRange
+  def registrations(c: Connection, at: ReadAt, team: TeamId, from: Instant, until: Instant):
+      IO[Vector[(MatchId, Instant, TeamId, Option[Vector[Player]])]] = IO.blocking {
+    Using.resource(c.prepareStatement(historySql)) { stmt =>
+      bindRange(stmt, at.worldId, at.revision, team, from, until)
+      Using.resource(stmt.executeQuery()) { rows =>
+        Iterator.continually(rows.next()).takeWhile(identity).map { _ =>
+          val plans = opening(rows)
+          val kickoff = Instant.ofEpochSecond(rows.getLong("kickoff_sec"), rows.getInt("kickoff_nano"))
+          val opponent = if team.value == rows.getString("home") then "away" else "home"
+          val players = Option.when(plans.exists(_.teamId == team))(readPlayers(rows, plans, Some(team)))
+          (MatchId(rows.getString("match_id")), kickoff, TeamId(rows.getString(opponent)), players)
+        }.toVector
+      }
+    }
+  }
+
+  private val teamSql = "SELECT payload " + visibleSql + teamRange
   def teamFixtures(c: Connection, world: CareerId, revision: Long, team: TeamId, from: Instant, until: Instant): IO[Vector[Match]] =
     IO.blocking {
       Using.resource(c.prepareStatement(teamSql)) { stmt =>
-        stmt.setString(1, world.value)
-        stmt.setLong(2, revision)
-        stmt.setString(3, team.value)
-        stmt.setString(4, team.value)
-        stmt.setLong(5, from.getEpochSecond)
-        stmt.setInt(6, from.getNano)
-        stmt.setLong(7, until.getEpochSecond)
-        stmt.setInt(8, until.getNano)
+        bindRange(stmt, world, revision, team, from, until)
         Using.resource(stmt.executeQuery())(readMatches)
       }
     }

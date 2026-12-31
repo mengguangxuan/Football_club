@@ -68,6 +68,16 @@ private[squad] object SquadMembershipTable:
     }
   }
 
+  private val byAthletesSql = selectSql + " AND p.athlete_id IN (SELECT value FROM json_each(?))" + latestSql
+  def byAthletes(c: Connection, at: ReadAt, ids: Set[AthleteId]): IO[Vector[SquadMembership]] = IO.blocking {
+    Using.resource(c.prepareStatement(byAthletesSql)) { q =>
+      q.setString(1, at.worldId.value)
+      q.setString(2, ids.asJson.noSpaces)
+      q.setLong(3, at.revision)
+      Using.resource(q.executeQuery())(readPeriods).map(_._2)
+    }
+  }
+
   private val allSql = selectSql + latestSql
   def all(c: Connection, at: ReadAt): IO[Vector[SquadMembership]] = IO.blocking {
     Using.resource(c.prepareStatement(allSql)) { q =>

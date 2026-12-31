@@ -96,6 +96,7 @@ sbt "Test / runMain services.system.PracticeSmoke"
 | 确定当前或历史版本、分页查询时间轴 | `ResolveRevisionMessage`、`GetRevisionPageMessage` |
 | 球队、教练、时点阵容、球员 | `GetTeamsMessage`、`GetCoachesMessage`、`GetRegisteredSquadMessage`、`GetAthletesMessage` |
 | [阵容深度与排阵建议](#阵容深度与排阵建议) | `GetSquadDepthMessage`、`RecommendLineupMessage` |
+| [轮换与出场](#轮换与出场) | `GetRotationOverviewMessage`、`GetPlayerAppearanceHistoryMessage`、`GetSharedPlayingTimeMessage`、`GetAthleteClubHistoryMessage`、`GetConditionHistoryMessage` |
 | 赛季和积分 | `GetSeasonsMessage`、`GetSeasonMessage`、`GetStandingsMessage` |
 | 训练、谈话、关系 | `GetTrainingSessionsMessage`、`GetConversationsMessage`、`GetRelationshipsMessage` |
 | 球队战术、版本历史、指定版本 | `GetTeamTacticsMessage`、`GetTacticHistoryMessage`、`GetTacticMessage` |
@@ -159,6 +160,20 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 请求成功后使用响应中的 `revision` 作为下一次写入的预期版本。原样重试会返回原回执。同一操作 ID 对应不同请求，或者新操作使用过时版本，都会返回 409。一次推进可以完成多次训练，每次完成都会保存自己的提交版本。
 
 写请求的 `actor` 由认证层根据会话填入。开赛需提交双方选择，至少一队由玩家执教。改阵要求本队当前玩家任职与比赛报名时一致。训练、转会、换帅和比赛共享同一条时间轴。
+
+## 轮换与出场
+
+[一线队](../frontend/frontend.md#轮换与出场)的五项只读查询使用顶层 `worldId`、可选 `revision` 和 ISO 时刻 `from`、`until`，起含止不含。读取同一版本时，后续转会、完赛或训练不会改变结果。
+
+| 请求 | 其他字段 | 统计规则 |
+| --- | --- | --- |
+| `GetRotationOverview` | `teamId` | 按读取版本的当前阵容、可用性和体能展示。时段只限定本队出场统计，未出场不能直接推断为伤停 |
+| `GetAthleteClubHistory` | `ids` | 返回与时段相交的归属记录，保留真实起止时间，转回同一队仍可见两段 |
+| `GetConditionHistory` | `ids` | 返回起点前最近的基线及区间内的体能和伤停变动。内部 `GetRevisionTimes` 批量查询版本时刻，同一时刻按提交顺序保留 |
+| `GetPlayerAppearanceHistory` | `teamId`、`ids` | 按开球时刻筛选已完赛场次，`members` 结合当时队籍和冻结报名。`players` 为 `null` 表示缺个人记录，空数组表示所选球员无人报名 |
+| `GetSharedPlayingTime` | `teamId`、`ids` | 选择 2 至 11 名不同球员。内部 `BuildAppearanceIntervals` 求每场最晚登场和最早离场之间的正时长区间。`sharedMs` 为这些区间的毫秒总和 |
+
+[逐场查询](../../backend/src/main/scala/services/matches/api/GetPlayerAppearanceHistoryMessage.scala)保留替补未上和终场登场的差别。前者没有登场时刻，后者起止相同。简赛缺记录和未同时在队都从共同时间的已知样本中排除。[固定样例](../../backend/src/test/scala/services/system/RotationTest.scala)覆盖换人、红牌、转会、简赛和历史版本。
 
 ## 阵容深度与排阵建议
 

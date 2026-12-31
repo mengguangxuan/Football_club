@@ -4,7 +4,7 @@ import services.system.api.APIRoute.atRevision
 import services.career.objects.apiTypes.WorldUpdate
 import services.matches.api.*
 import services.matches.objects.*
-import services.matches.objects.apiTypes.{LineupRecommendation, MatchPlanPreview, MatchPlanUse, MatchReport, Player}
+import services.matches.objects.apiTypes.{AppearanceGame, LineupRecommendation, MatchPlanPreview, MatchPlanUse, MatchReport, Player, SharedPlayingTime}
 import services.system.api.APIRoute
 
 object MatchRoutes:
@@ -20,6 +20,8 @@ object MatchRoutes:
     atRevision(APIRoute[FindMatchPlanUsesMessage, Vector[MatchPlanUse]]),
     atRevision(APIRoute[GetMatchMessage, Match]),
     atRevision(APIRoute[GetMatchPlayersMessage, Vector[Player]]),
+    atRevision(APIRoute[GetPlayerAppearanceHistoryMessage, Vector[AppearanceGame]]),
+    atRevision(APIRoute[GetSharedPlayingTimeMessage, SharedPlayingTime]),
     APIRoute[GetMatchPlaybackMessage, Vector[MatchFrame]],
     atRevision(APIRoute[GetMatchReportMessage, MatchReport])
   )
