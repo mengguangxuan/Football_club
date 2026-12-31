@@ -24,7 +24,7 @@ final case class SettleTransferMessage(step: WriteStep, athleteId: AthleteId, se
         DecisionRules.history(state, buyer, seller, athleteId).headOption
           .filter(_.status == NegotiationStatus.Accepted).map(_.priceEur),
         CareerError.InvalidState("请先与卖方就转会费达成协议"))
-        else EitherT.rightT[IO, CareerError](BoardPolicy.fee(athleteId))
+        else EitherT.liftF[IO, CareerError, Long](BoardPolicy.load.map(_.fee(athleteId)))
       _ <- EitherT.cond[IO](state.budgets.exists(b => b.teamId == buyer && b.availableEur >= fee),
         (), CareerError.InvalidState("买方转会预算不足，无法完成交易。"))
       payment = TransferPayment(step.at.revision, step.at.instant, athleteId, seller, buyer,

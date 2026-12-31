@@ -3,13 +3,15 @@ package services.tactics.utils
 import services.career.objects.CareerError
 import services.tactics.objects.*
 import services.tactics.objects.apiTypes.*
+import services.tactics.objects.apiTypes.TacticNotice.*
+import services.tactics.objects.apiTypes.TacticProblem.*
+import services.athlete.objects.Position.*
 import services.athlete.objects.{AthleteId, Position}
 import cats.data.NonEmptyVector
 import services.squad.objects.TeamId
 
 private[tactics] object TacticRules:
   def opening(team: TeamId): Tactic =
-    import Position.*
     val points = Vector(
       (Goalkeeper, 3, 50), (FullBack, 21, 13), (CentreBack, 18, 36), (CentreBack, 18, 64),
       (FullBack, 21, 87), (DefensiveMidfield, 29, 50), (CentralMidfield, 36, 35),
@@ -28,7 +30,6 @@ private[tactics] object TacticRules:
       case _ => Right(())
 
   def formationProblems(formation: Formation): Vector[TacticProblem] =
-    import TacticProblem.*
     val slots = formation.slots
     val keepers = slots.count(_.position == Position.Goalkeeper)
     val ids = slots.map(_.id)
@@ -57,8 +58,6 @@ private[tactics] object TacticRules:
 
   def review(t: Tactic, previous: Option[Tactic], members: Option[Set[AthleteId]],
       unresolved: Vector[AthleteId] = Vector.empty): TacticReview =
-    import TacticProblem.*
-    import TacticNotice.*
     val errors = Vector.newBuilder[TacticProblem]
     val notes = Vector.newBuilder[TacticNotice]
     val slots = t.formation.slots

@@ -2,7 +2,6 @@ package services.accounts.api
 
 import cats.effect.IO
 import java.sql.Connection
-import java.time.Instant
 import services.accounts.objects.Account
 import services.accounts.tables.AccountTable.AccountTable
 import services.accounts.tables.SessionTable.SessionTable
@@ -13,7 +12,10 @@ final case class ResolveSessionMessage(token: String) extends APIMessage[Option[
   override def plan(connection: Connection): IO[Option[Account]] =
     if !AccountSecurity.validToken(token) then IO.pure(None)
     else
-      SessionTable.resolve(connection, AccountSecurity.hashToken(token), Instant.now().getEpochSecond).flatMap {
-        case Some(accountId) => AccountTable.find(connection, accountId)
-        case None => IO.pure(None)
-      }
+      for
+        now <- IO.realTime
+        id <- SessionTable.resolve(connection, AccountSecurity.hashToken(token), now.toSeconds)
+        account <- id match
+          case Some(accountId) => AccountTable.find(connection, accountId)
+          case None => IO.pure(Option.empty[Account])
+      yield account

@@ -29,8 +29,9 @@ final case class GetClubFinancesMessage(at: ReadAt) extends APIMessage[Either[Ca
         case None => IO.pure(Set.empty[TeamId]))
       payments <- EitherT.liftF(TransferLedgerTable.list(c, at, year))
       decisions <- EitherT.liftF(ClubDecisionTable.list(c, at, year))
+      policy <- EitherT.liftF(BoardPolicy.load)
       budgets = teams.map(t => DecisionRules.applyGrant(
-        BoardPolicy.budget(t, year, danger(t.id), payments), decisions, payments))
+        policy.budget(t, year, danger(t.id), payments), decisions, payments))
     yield ClubFinances(year, budgets, payments, BoardPolicy.salePercent, BoardPolicy.unpricedFeeEur, decisions)).value
 
 object GetClubFinancesMessage:

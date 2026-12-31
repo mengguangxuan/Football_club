@@ -11,7 +11,7 @@
 | P0.1　无请求消息 | 第 25、26 条。公开的 ListClubs 和 14 个内部消息统一用无参消息类。前端仍发 `{}`，启动、导入、选队与市场扩充保持原行为 | [已验证](#6-验证记录) |
 | P0.2　AI 调用 | 第 20、21 条。文本和结构化生成遵循统一消息入口，数据库事务内只准备任务，释放连接后才推理。返回时重新检查身份和版本，测试超时、失败和过期 | [已验证](#6-验证记录) |
 | P0.3　数据访问 | 第 36、38 条。按[六个表的清单](course-code-audit.md#52-表sql-和事务)处理 8 处内联 SQL，核对 SQL 与方法顺序、参数绑定、提交和回滚 | [已验证](#6-验证记录) |
-| P0.4　其余明确偏差 | 第 16、22、24 条。整理局部导入、显式读取时钟和财务资源、为按场分组的出场记录命名。按[审计第 5 节](course-code-audit.md#5-书面规范逐条核对)跟踪其余复核项 | 待开发 |
+| P0.4　其余明确偏差 | 第 16、22、24 条。整理局部导入、显式读取时钟和财务资源、为按场分组的出场记录命名。按[审计第 5 节](course-code-audit.md#5-书面规范逐条核对)跟踪其余复核项 | [已验证](#6-验证记录) |
 | P1　首批业务操作 | 战术版本追溯、阵容深度和排阵建议。用同一套数据演示保存、选人、比赛生效和赛后核对 | 待开发 |
 | P2　按时间选做 | 下表其余操作按完整场景交付。先保留轮换、训练调整和赛季分析，再考虑简化关系和转会预览 | 待开发 |
 
@@ -126,3 +126,9 @@
 | 归属与财务 | [VersionedCareerSmoke](../backend/src/test/scala/services/system/VersionedCareerSmoke.scala) 核对两次转会前后的历史阵容及市场名单。[FinanceRegression](../backend/src/test/scala/services/system/FinanceRegression.scala) 核对谈判、预算、交易回滚、重复提交和买卖双方余额 |
 | 本地开局 | 通过 ImportRatedOpening 导入临时库。在副本中移除一名市场球员的能力记录，HTTP 开局返回 409，生涯、球员版本、赛程和归属表均为空。补回记录后开局成功，2,991 名球员中有 76 家引援俱乐部的 2,366 人。重复列入两队的球员只归属 Racing，重启后名单与版本不变 |
 | 后端回归 | `sbt compile`、MatchEngineStateTableTest 和 [FootballBackendSmoke](../backend/src/test/scala/services/system/FootballBackendSmoke.scala) 通过。完整回归使用 `FOOTBALL_AI_ENABLED=0`，包括 GRF 演练与完整生涯 |
+
+### P0.4 · 2026-12-31
+
+业务服务内的局部导入已移到文件顶部。会话签发与校验在 IO 执行时读取时钟。财务资源首次读取后复用同一份不可变数据。按场分组的出场记录改用 [MatchAppearances](../backend/src/main/scala/services/matches/objects/apiTypes/MatchAppearances.scala)，供更衣室查询使用。复算有 53 个 DTO，业务消息仍为 113 个，公开路由和前端调用器各 52 个。
+
+[BoardPolicyTest](../backend/src/test/scala/services/finance/BoardPolicyTest.scala) 验证重复读取、赛季切换、预算和转会估价。[PlayingMatchTest](../backend/src/test/scala/services/matches/PlayingMatchTest.scala) 验证分组、序列化和终场时刻替补上场，区分未登场与出场零毫秒。`sbt compile` 和 [FootballBackendSmoke](../backend/src/test/scala/services/system/FootballBackendSmoke.scala) 通过，覆盖账号会话、财务、更衣室、GRF 演练与完整生涯。

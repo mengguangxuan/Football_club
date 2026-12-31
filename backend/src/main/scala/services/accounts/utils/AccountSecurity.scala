@@ -4,7 +4,6 @@ import cats.effect.IO
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.{MessageDigest, SecureRandom}
 import java.sql.Connection
-import java.time.Instant
 import java.util.Base64
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
@@ -40,10 +39,11 @@ private[accounts] object AccountSecurity:
     encoder.encodeToString(MessageDigest.getInstance("SHA-256").digest(token.getBytes(UTF_8)))
 
   private[accounts] def issue(connection: Connection, account: Account): IO[AccountSession] =
-    IO.blocking(randomCode(32)).flatMap { token =>
-      val expiresAt = Instant.now().plusSeconds(12 * 3600).getEpochSecond
-      SessionTable.insert(connection, hashToken(token), account.id, expiresAt).as(AccountSession(account, token))
-    }
+    for
+      token <- IO.blocking(randomCode(32))
+      now <- IO.realTime
+      _ <- SessionTable.insert(connection, hashToken(token), account.id, now.toSeconds + 12 * 3600)
+    yield AccountSession(account, token)
 
   private def randomCode(size: Int): String =
     val bytes = new Array[Byte](size)

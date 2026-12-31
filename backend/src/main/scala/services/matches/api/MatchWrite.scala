@@ -9,6 +9,7 @@ import services.athlete.api.{ApplyMatchFatigueMessage, GetAthletesMessage}
 import services.athlete.objects.{Athlete, AthleteId}
 import services.career.objects.{CareerError, CareerEvent}
 import services.dressingroom.api.ReviewMatchParticipationMessage
+import services.matches.api.MatchWrite.{Check, Context}
 import services.matches.objects.*
 import services.matches.tables.MatchVersionTable.MatchVersionTable
 import services.matches.utils.FixtureRules
@@ -19,7 +20,6 @@ import services.timeline.api.TimelineWrite
 import services.timeline.objects.{ReadAt, WriteStep}
 
 trait MatchWrite extends TimelineWrite:
-  import MatchWrite.*
   def matchId: MatchId
   private[matches] def play(ctx: Context): Check[Match]
 

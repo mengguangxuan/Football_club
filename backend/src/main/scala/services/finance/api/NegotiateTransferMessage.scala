@@ -36,8 +36,9 @@ final case class NegotiateTransferMessage(write: WorldWrite, actor: String, team
         state.budgets.exists(b => b.teamId == teamId && b.availableEur >= n)), (),
         CareerError.InvalidInput("报价必须为正数，且不能超过预算或卖方要价"))
       players <- EitherT(GetAthletesMessage(at, Set(athleteId)).plan(c))
-      value = BoardPolicy.fee(athleteId)
-      higher = source.members.count(id => BoardPolicy.fee(id) > value)
+      policy <- EitherT.liftF(BoardPolicy.load)
+      value = policy.fee(athleteId)
+      higher = source.members.count(id => policy.fee(id) > value)
       options = SellingPolicy.options(value, higher, last.map(_.priceEur), offerEur)
       recent = state.decisions.collect {
         case t: ClubDecision.Transfer if t.seller == seller && t.buyer == teamId => t.reply

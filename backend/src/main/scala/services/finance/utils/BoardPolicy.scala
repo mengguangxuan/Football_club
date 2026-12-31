@@ -1,33 +1,42 @@
 package services.finance.utils
 
+import cats.effect.IO
 import java.time.{Instant, ZoneId}
 import io.circe.parser.parse
 import scala.io.Source
 import scala.util.Using
 import services.finance.objects.{ClubAccounts, TransferBudget, TransferPayment}
-import services.squad.objects.{BoardAmbition, Team}
+import services.squad.objects.{BoardAmbition, Team, TeamId}
 import services.athlete.objects.AthleteId
 
 private[finance] object BoardPolicy:
   val salePercent = 80
   val unpricedFeeEur = 1000000L
-  private def resource(file: String) =
-    Using.resource(Source.fromResource(file, getClass.getClassLoader)) { input =>
-      parse(input.mkString).fold(throw _, identity)
-    }
-  private lazy val accounts =
-    val clubs = resource("club-finances.json").hcursor.get[Vector[ClubAccounts]]("clubs").fold(throw _, identity)
-    require(clubs.map(_.teamId).distinct.size == 20 && clubs.size == 20)
-    clubs.map(a => a.teamId -> a).toMap
-  private lazy val marketValues = resource("market-squads.json").as[Map[String, Long]].fold(throw _, identity)
-  private lazy val prices = resource("marketValues.json").asObject.get.toMap.map { (key, value) =>
-    val fee = value.hcursor.get[Long]("eur").fold(throw _, identity)
-    require(fee > 0)
-    key -> fee
-  }
-  def fee(id: AthleteId): Long = prices.getOrElse(id.value, unpricedFeeEur)
 
   def season(instant: Instant): Int = instant.atZone(ZoneId.of("Asia/Shanghai")).minusMonths(6).getYear
+
+  // Read the bundled snapshot once. Only running this IO can initialize it.
+  val load: IO[BoardPolicy] =
+    lazy val snapshot =
+      def resource(file: String) =
+        Using.resource(Source.fromResource(file, getClass.getClassLoader)) { input =>
+          parse(input.mkString).fold(throw _, identity)
+        }
+      val clubs = resource("club-finances.json").hcursor.get[Vector[ClubAccounts]]("clubs").fold(throw _, identity)
+      require(clubs.map(_.teamId).distinct.size == 20 && clubs.size == 20)
+      val marketValues = resource("market-squads.json").as[Map[String, Long]].fold(throw _, identity)
+      val prices = resource("marketValues.json").asObject.get.toMap.map { (key, value) =>
+        val fee = value.hcursor.get[Long]("eur").fold(throw _, identity)
+        require(fee > 0)
+        key -> fee
+      }
+      new BoardPolicy(clubs.map(a => a.teamId -> a).toMap, marketValues, prices)
+    IO.blocking(snapshot)
+
+private[finance] final class BoardPolicy private (
+    accounts: Map[TeamId, ClubAccounts], marketValues: Map[String, Long], prices: Map[String, Long]):
+  def fee(id: AthleteId): Long = prices.getOrElse(id.value, BoardPolicy.unpricedFeeEur)
+
   private def euros(gbp: Long): Long = gbp * 115 / 100
 
   def budget(team: Team, year: Int, danger: Boolean, payments: Vector[TransferPayment]): TransferBudget =

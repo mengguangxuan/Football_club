@@ -8,7 +8,7 @@ import io.circe.syntax.*
 import java.time.Instant
 import services.competition.objects.SeasonId
 import services.matches.objects.*
-import services.matches.objects.apiTypes.{Player, PlayingTime, SeasonResult}
+import services.matches.objects.apiTypes.{MatchAppearances, Player, PlayingTime, SeasonResult}
 import services.squad.objects.{CoachAppointment, TeamId}
 import services.timeline.objects.ReadAt
 import services.career.objects.{CareerError, CareerId}
@@ -150,7 +150,7 @@ private[matches] object MatchVersionTable:
     """
 
   def recentPlayers(c: Connection, at: ReadAt, team: TeamId,
-      coach: Option[CoachAppointment]): IO[Vector[(MatchId, Vector[PlayingTime])]] = IO.blocking {
+      coach: Option[CoachAppointment]): IO[Vector[MatchAppearances]] = IO.blocking {
     Using.resource(c.prepareStatement(recentSql)) { stmt =>
       stmt.setString(1, at.worldId.value)
       stmt.setLong(2, at.revision)
@@ -161,7 +161,7 @@ private[matches] object MatchVersionTable:
         Iterator.continually(rows.next()).takeWhile(identity).map { _ =>
           val plans = opening(rows)
           Option.when(plans.exists(p => p.teamId == team && coach.forall(p.coach.contains))) {
-            MatchId(rows.getString("match_id")) -> readPlayers(rows, plans, Some(team)).map(_.playingTime)
+            MatchAppearances(MatchId(rows.getString("match_id")), readPlayers(rows, plans, Some(team)).map(_.playingTime))
           }
         }.takeWhile(_.isDefined).flatten.toVector
       }

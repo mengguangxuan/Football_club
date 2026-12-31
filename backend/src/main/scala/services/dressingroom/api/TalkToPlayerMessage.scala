@@ -34,7 +34,7 @@ final case class TalkToPlayerMessage(write: WorldWrite, actor: String, teamId: T
             _ <- EitherT(CheckActivityWindowMessage(at, teamId).plan(c))
             roster <- EitherT(GetRegisteredSquadMessage(at, teamId, at.instant).plan(c))
             recent <- EitherT.liftF(GetRecentMatchPlayersMessage(at, teamId, None).plan(c))
-            latest = recent.headOption.flatMap(_._2.find(_.athleteId == athleteId))
+            latest = recent.headOption.flatMap(_.players.find(_.athleteId == athleteId))
             athletes <- EitherT(GetAthletesMessage(at, Set(athleteId)).plan(c))
             all <- EitherT.liftF(ConversationTable.read(c, at, teamId))
             history = all.filter(t => t.athleteId == athleteId && roster.coach.contains(t.coach))

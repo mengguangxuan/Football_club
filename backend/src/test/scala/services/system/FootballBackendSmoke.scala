@@ -7,7 +7,7 @@ object FootballBackendSmoke extends IOApp.Simple:
     for
       _ <- IO.println("Unit tests")
       _ <- IO(BoundaryRegression.verify())
-      _ <- IO(services.finance.BoardPolicyTest.main(Array.empty))
+      _ <- services.finance.BoardPolicyTest.run
       _ <- IO(services.finance.SellerBriefTest.verify())
       _ <- IO(services.squad.RegistrationRulesTest.main(Array.empty))
       _ <- IO(services.squad.SquadNumbersTest.main(Array.empty))

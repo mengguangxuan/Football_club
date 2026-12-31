@@ -6,8 +6,8 @@
 
 **Demo、课程代码审计与复审已完成，当前优先通过课程代码验收。** 进度统一看[课程验收 API 开发计划](course-api-plan.md)。沿用已有审计，先整改书面规范，再补战术追溯和排阵。复杂战术和 GRF 改造留到假期。
 
-1. **先处理书面规范中可定位的偏差。** 课程原文在项目根目录的 `../samples/samples/rules.txt`。P0.1～P0.3 已统一无输入消息、[AI 任务入口](backend/ai-service.md#事务边界)和表方法的 SQL 排列，见[验证记录](course-api-plan.md#6-验证记录)。下一项是 P0.4，按[审计第 5.1 节](course-code-audit.md#51-服务类型api-与权限)处理第 16、22、24 条。两张市场数据表已移走局部导入，余下 6 行在 TacticRules、RelationshipRules 和 MatchWrite。还需显式读取会话时钟与财务资源，为按场分组的出场记录命名。
-2. **再评审独立业务操作。** 先回答“赛前改了什么，比赛真正用的是哪一版？”`GetTeamTactics` 返回各方案最新版，`GetTactic` 可读已知版本。候选 T05 `GetTacticHistory` 负责列出可见历史，T06 `CompareTactics` 区分改名、重排、规则和人数上限变化。先用两份方案验证差异计算，按调用者决定是否需要独立消息。跨场反查可参考目录中的 M03 `FindMatchPlanUses`（审计稿中暂称 `GetTacticUses`），区分已保存、待确认、实际生效。见[设计与验收](tactics/tactics-api-design.md)和[正式比赛记录](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala)。
+1. **P0.1～P0.4 已通过回归。** 已统一无输入消息、[AI 任务入口](backend/ai-service.md#事务边界)和 SQL 排列，整理局部导入、会话时钟、财务资源读取与按场分组的出场记录。见[验证记录](course-api-plan.md#6-验证记录)。课程原文在项目根目录的 `../samples/samples/rules.txt`。
+2. **下一项是 P1 的战术版本历史。** 先回答“赛前改了什么，比赛真正用的是哪一版？”`GetTeamTactics` 返回各方案最新版，`GetTactic` 可读已知版本。候选 T05 `GetTacticHistory` 负责列出可见历史，T06 `CompareTactics` 区分改名、重排、规则和人数上限变化。先用两份方案验证差异计算，按调用者决定是否需要独立消息。跨场反查可参考目录中的 M03 `FindMatchPlanUses`（审计稿中暂称 `GetTacticUses`），区分已保存、待确认、实际生效。见[设计与验收](tactics/tactics-api-design.md)和[正式比赛记录](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala)。
 3. **后续玩法候选。** 保留姆伯莫过早出球诊断、保级开局的完整玩法评审、指定接球人与空间条件、训练熟练度和关系演变。下面的历史案例提供复现线索，不要求重录视频或立即重构引擎。
 
 ### 课程思想与统计口径

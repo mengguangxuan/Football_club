@@ -1,10 +1,12 @@
 package services.matches
 
 import cats.effect.{IO, IOApp, Resource}
+import io.circe.syntax.*
 import java.sql.DriverManager
 import services.career.objects.CareerId
 import services.matches.api.*
 import services.matches.objects.*
+import services.matches.objects.apiTypes.MatchAppearances
 import services.matches.tables.MatchVersionTable.MatchVersionTable
 import services.system.SmokeData.*
 import services.timeline.objects.ReadAt
@@ -57,8 +59,8 @@ object PlayingMatchTest extends IOApp.Simple:
             assert(players(9).started && players(9).status == LineupStatus.Dismissed && players(9).playedMs == 1234)
             assert(players(10).started && players(10).status == LineupStatus.Withdrawn)
             assert(!players.last.started && players.last.enteredMs.contains(5400000) && players.last.playedMs == 0)
-            assert(history.map(_._1) == Vector(id, latest) && history.head._2.last.durationMs.contains(0))
-            assert(fatigue.exists(ps => ps.size == 23 && ps.contains(history.head._2.last)))
+            assert(history.map(_.matchId) == Vector(id, latest) && history.head.players.last.durationMs.contains(0))
+            assert(fatigue.exists(ps => ps.size == 23 && ps.contains(history.head.players.last)))
           }
         yield ()
 
@@ -103,10 +105,11 @@ object PlayingMatchTest extends IOApp.Simple:
         interrupted <- recent(4)
         different <- GetRecentMatchPlayersMessage(at(3), home, Some(coach.copy(startsAt = kickoff))).plan(c)
         _ <- IO {
-          assert(earlier.isEmpty && played.map(_._1) == Vector(fixture))
-          val team = played.head._2
+          assert(earlier.isEmpty && played.map(_.matchId) == Vector(fixture))
+          val team = played.head.players
+          assert(played.asJson.as[Vector[MatchAppearances]].contains(played))
           assert(team.map(_.athleteId) == a.lineup.athleteIds && team.last.durationMs.isEmpty)
-          assert(streak == Vector(latest -> team) && last == streak && isolatedHistory.isEmpty)
+          assert(streak == Vector(MatchAppearances(latest, team)) && last == streak && isolatedHistory.isEmpty)
           assert(interrupted.isEmpty && different.isEmpty)
         }
       yield ()
