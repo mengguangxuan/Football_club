@@ -5,7 +5,7 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import services.matches.objects.MatchId
 
 /** One team's registered players for a match, including unused substitutes. */
-final case class MatchAppearances(matchId: MatchId, players: Vector[PlayingTime])
+final case class MatchAppearances(matchId: MatchId, players: Vector[PlayingTime], kickoff: java.time.Instant)
 
 object MatchAppearances:
   given Encoder[MatchAppearances] = deriveEncoder

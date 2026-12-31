@@ -1,3 +1,4 @@
+import { GetPlayerRequestsApi } from '@/apis/dressingroom/GetPlayerRequestsApi'
 import { GetCoachesApi } from '@/apis/squad/GetCoachesApi'
 import { GetConversationsApi } from '@/apis/dressingroom/GetConversationsApi'
 import { GetRelationshipsApi } from '@/apis/dressingroom/GetRelationshipsApi'
@@ -8,13 +9,14 @@ import { useQuery } from '@/system/api/useQuery'
 import { squadAt } from '@/layouts/queries'
 async function loadRoom(at: ReadAt, teamId: TeamId) {
   const r = read(at)
-  const [{ roster, squad }, conversations, coaches, relationships] = await Promise.all([
+  const [{ roster, squad }, conversations, coaches, relationships, requests] = await Promise.all([
     squadAt(at, teamId),
     new GetConversationsApi({ ...r, teamId }).send(),
     new GetCoachesApi(r).send(),
     new GetRelationshipsApi({ ...r, teamId }).send(),
+    new GetPlayerRequestsApi({ ...r, teamId }).send(),
   ])
-  return { roster, conversations, coaches, relationships, coach: squad.coach }
+  return { roster, conversations, coaches, relationships, requests, coach: squad.coach }
 }
 
 export type RoomData = Awaited<ReturnType<typeof loadRoom>>

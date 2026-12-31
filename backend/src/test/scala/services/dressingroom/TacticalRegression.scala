@@ -18,13 +18,15 @@ object TacticalRegression:
     val appointment = CoachAppointment(coachId, home, at.minusSeconds(86400), None, CoachControl.Player)
     val unused = PlayingTime(athleteId, false, None)
     val state = Vector.empty[Relationship]
-    val extended = (1 to 9).map(i => MatchAppearances(MatchId(s"match-$i"), Vector(unused))).toVector
+    val extended = (1 to 9).map(i => MatchAppearances(MatchId(s"match-$i"), Vector(unused), at.plusSeconds(i))).toVector
     val matches = extended.take(3)
     def review(current: Vector[Relationship], games: Vector[MatchAppearances]) = IO {
-      val (next, actions) = RelationshipRules.afterMatch(current, at, appointment, games.reverse)
+      val streak = games.reverse.takeWhile(_.players.exists(_.playedMs == 0)).map(_.matchId)
+      val (next, actions) = RelationshipRules.afterMatch(current, at, appointment,
+        if streak.isEmpty then Set(athleteId) else Set.empty, Map(athleteId -> streak))
       next -> actions.map(_.kind)
     }
-    def entry(ms: Int) = MatchAppearances(MatchId("match-4"), Vector(unused.copy(durationMs = Some(ms))))
+    def entry(ms: Int) = MatchAppearances(MatchId("match-4"), Vector(unused.copy(durationMs = Some(ms))), at.plusSeconds(4))
     for
       second <- review(state, matches.take(2))
       third <- review(state, matches)

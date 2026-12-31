@@ -1,3 +1,4 @@
+import type { PlayerRequest } from '@/objects/dressingroom/request/PlayerRequest'
 import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { CompetitionSeason } from '@/objects/competition/CompetitionSeason'
 import type { Lineup } from '@/objects/matches/matchplay/lineup/Lineup'
@@ -9,6 +10,7 @@ import type { TrainingSession } from '@/objects/training/training/TrainingSessio
 import type { DeskPage } from '@/navigation'
 
 export interface OverviewProps {
+  requests: PlayerRequest[]
   teams: Team[]
   games: Match[]
   season?: CompetitionSeason

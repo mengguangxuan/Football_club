@@ -1,3 +1,4 @@
+import { GetPlayerRequestsApi } from '@/apis/dressingroom/GetPlayerRequestsApi'
 import { Overview } from './components/Overview'
 import { GetStandingsApi } from '@/apis/competition/GetStandingsApi'
 import { GetTeamsApi } from '@/apis/squad/GetTeamsApi'
@@ -12,16 +13,17 @@ export function CoachDesk() {
   const { at, team, busy, run, draft } = useCareer()
   const query = useQuery(JSON.stringify([at, team]), async () => {
     const r = read(at)
-    const [teams, fixtures, selection, training] = await Promise.all([
+    const [teams, fixtures, selection, training, requests] = await Promise.all([
       new GetTeamsApi(r).send(),
       fixturesAt(at, team),
       selectionAt(at, team),
       new GetTrainingSessionsApi({ ...r, teamId: team }).send(),
+      new GetPlayerRequestsApi({ ...r, teamId: team }).send(),
     ])
     const standings = fixtures.season
       ? await new GetStandingsApi({ ...r, seasonId: fixtures.season.id }).send().catch(() => null)
       : []
-    return { ...fixtures, ...selection, teams, training, standings }
+    return { ...fixtures, ...selection, teams, training, standings, requests }
   })
   return (
     <QueryView query={query}>

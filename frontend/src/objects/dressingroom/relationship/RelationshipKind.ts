@@ -3,6 +3,7 @@ import type { RivalryFocus } from '@/objects/dressingroom/relationship/RivalryFo
 
 export type RelationshipKind =
   | { Rivalry: { focus: RivalryFocus[] } }
+  | { Score: { value: number } }
   | { Following: Record<string, never> }
   | { PlayingTimeGrievance: Record<string, never> }
   | { Trust: Record<string, never> }

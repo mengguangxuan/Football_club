@@ -1,18 +1,18 @@
 # 更衣室设计草案｜关系、比赛态度与球队会议
 
-2026-12-31 · **来信、承诺、会议和赛前态度已列入 P2 第二阶段，尚未实现。场上行为调整留待 GRF 改造。** [课程 API 计划](../course-api-plan.md#更衣室-dressingroom) · [现有私聊](../frontend/frontend.md#更衣室私聊) · [项目交接](../handoff.md)
+2026-12-31 · **球员出场诉求、答复、承诺核验和对教练的关系分已接入。会议和赛前态度待做，场上行为调整留待 GRF 改造。** [课程 API 计划](../course-api-plan.md#更衣室-dressingroom) · [现有私聊](../frontend/frontend.md#更衣室私聊) · [项目交接](../handoff.md)
 
 **教练答应给替补一次机会，球员会记住。** 他可以主动追问，系统会在随后的比赛中核对承诺。教练兑现或失约都会改变球员对教练的关系分，进而影响下一场的投入程度。队友之间的关系另有用途，持球人在两个相近的传球选择之间会有所偏好。
 
-首版建议提供私聊和球队会议两种沟通场景。下文的分数、场次、时长、权重和触发门槛均为待验证的设计示例，不代表现有游戏规则。
+现有玩法见[球员来信与承诺](../frontend/frontend.md#球员来信与承诺)。首版用明确选项结算，解释轮换加 5，告知暂无位置减 5，许诺当下不加分，兑现加 10，失约减 15。以下其余场景、触发门槛和权重为设计示例。
 
 ## 1. 已有能力与缺口
 
 | 现有依据 | 当前能做什么 | 计划补齐 |
 | --- | --- | --- |
-| [谈话入口](../../backend/src/main/scala/services/dressingroom/api/TalkToPlayerMessage.scala)与[谈话记录](../../backend/src/main/scala/services/dressingroom/objects/conversation/CoachConversation.scala) | 教练发起私聊，保存双方原文。也可手动补录历史谈话 | 球员先发来消息，玩家可以回复、约谈或提出可核验的承诺 |
-| [关系规则](../../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala) | 同一任期内，连续两场报名却没有获得有效出场时间可触发请求面谈，之后可能出现出场诉求、公开批评或转会请求。竞争关系也会影响训练早退 | 请求进入待办，能追踪答复和后续行动。支持长期未报名但有可用证据的球员。相同问题只保留一条进行中的诉求 |
-| [关系记录](../../backend/src/main/scala/services/dressingroom/objects/relationship/Relationship.scala)与[比赛请求](../../backend/src/main/scala/services/matches/utils/grf/protocol/GrfRequest.scala) | 关系记录有方向和类别。正式比赛尚未接收关系分和比赛态度 | 以一个有向分数表达好坏。报名时固定两队关系与投入，实际参与场上选择 |
+| [谈话入口](../../backend/src/main/scala/services/dressingroom/api/TalkToPlayerMessage.scala)与[谈话记录](../../backend/src/main/scala/services/dressingroom/objects/conversation/CoachConversation.scala) | 教练可以发起私聊或手动补录。球员也会发来出场诉求，教练可以答复并承诺出场 | 补充轮休、队友分歧和约谈 |
+| [关系规则](../../backend/src/main/scala/services/dressingroom/utils/RelationshipRules.scala) | 同一任期内，两次可用却未获得实际时间会触发来信，含有证据的未报名。待办会追踪答复和承诺，持续未答可能引发公开批评或转会请求 | 由会议形成多人约定并分别核验 |
+| [关系记录](../../backend/src/main/scala/services/dressingroom/objects/relationship/Relationship.scala)与[比赛请求](../../backend/src/main/scala/services/matches/utils/grf/protocol/GrfRequest.scala) | 球员对教练已有有向关系分，保留旧标签。正式比赛尚未接收关系分和比赛态度 | 维护球员对队友的分数。报名时固定两队关系与投入，实际参与场上选择 |
 
 ## 2. 只维护一个方向上的一个关系分
 
@@ -84,7 +84,7 @@
 
 ## 6. 接口归属与验收
 
-优先复用现有消息和[更衣室候选清单](../course-api-plan.md#更衣室-dressingroom)。第一阶段的[轮换与出场](../backend/scala-backend.md#轮换与出场)已提供逐场记录、队籍和体能历史。第二阶段先做 D02、D07、D08，再做 D09–D11。D01、D03–D06 仍属第七阶段的追溯查询。
+优先复用现有消息和[更衣室候选清单](../course-api-plan.md#更衣室-dressingroom)。第一阶段的[轮换与出场](../backend/scala-backend.md#轮换与出场)已提供逐场记录、队籍和体能历史。第二阶段已接入 D02、D07、D08，新增 D12 在转会和换帅时终止待办。下一批做 D09–D11。D01、D03–D06 仍属第七阶段的追溯查询。
 
 | 入口或调用方 | 拟议职责 |
 | --- | --- |

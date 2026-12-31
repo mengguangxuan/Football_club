@@ -23,6 +23,7 @@ object FootballIntegrationTests extends IOApp.Simple:
       _ <- TacticHistoryTest.run
       _ <- LineupRecommendationTest.run
       _ <- RotationTest.run
+      _ <- PlayerRequestTest.run
       _ <- VersionedSeasonTest.run
       _ <- TrainingRevisionTest.run
       _ <- ReplayStorageRegression.rejectLegacy

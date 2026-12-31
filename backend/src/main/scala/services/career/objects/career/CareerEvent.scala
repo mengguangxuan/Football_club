@@ -2,7 +2,7 @@ package services.career.objects
 
 import services.tactics.objects.TacticId
 import services.competition.objects.SeasonId
-import services.dressingroom.objects.AthleteAction
+import services.dressingroom.objects.{AthleteAction, RequestStatus}
 import services.matches.objects.MatchId
 import services.athlete.objects.AthleteId
 import services.squad.objects.{CoachId, TeamId}
@@ -28,6 +28,7 @@ enum CareerEvent:
   case CoachAppointed(teamId: TeamId, coachId: CoachId)
   case RelationshipsChanged(teamId: TeamId)
   case AthleteActed(action: AthleteAction)
+  case PlayerRequestChanged(teamId: TeamId, athleteId: AthleteId, requestId: String, status: RequestStatus, scoreChange: Int)
   case ConversationRecorded(teamId: TeamId, athleteId: AthleteId)
 
 object CareerEvent:

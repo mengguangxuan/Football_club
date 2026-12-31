@@ -7,7 +7,7 @@ import cats.effect.IO
 import io.circe.Json
 import io.circe.syntax.*
 import java.sql.Connection
-import services.dressingroom.api.PrepareTeamRelationshipsMessage
+import services.dressingroom.api.{ClosePlayerRequestsMessage, PrepareTeamRelationshipsMessage}
 import services.career.objects.{CareerError, CareerEvent}
 import services.career.objects.apiTypes.WorldWrite
 import services.matches.api.HasPlayingMatchMessage
@@ -42,8 +42,9 @@ final case class AppointCoachMessage(write: WorldWrite, actor: String, teamId: T
       }
       next = CoachAppointment(coachId, teamId, at.instant, None, control)
       _ <- EitherT.liftF(CoachAppointmentTable.append(c, step, closed :+ ((s"${step.at.revision}:0", next, false))))
+      closedRequests <- EitherT(ClosePlayerRequestsMessage(step, teamId, None).plan(c))
       changes <- EitherT(PrepareTeamRelationshipsMessage(step, teamId, seed).plan(c))
-    yield CareerEvent.CoachAppointed(teamId, coachId) +: changes
+    yield CareerEvent.CoachAppointed(teamId, coachId) +: (closedRequests ++ changes)
 
 object AppointCoachMessage:
   given Encoder[AppointCoachMessage] = deriveEncoder

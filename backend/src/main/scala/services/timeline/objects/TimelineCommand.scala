@@ -4,10 +4,10 @@ package services.timeline.objects
 enum TimelineCommand:
   case ScheduleMatch, AddSeason, ScheduleTraining, TalkToPlayer, RecordConversation
   case CreateCareer, AppointCoach, TransferAthlete, AdvanceWorld, SaveTactic, ResolveMatchSummary, StartMatch, ChangeMatchPlan, AdvanceMatch
-  case RequestBudget, NegotiateTransfer, ExpandMarket
+  case RequestBudget, NegotiateTransfer, ExpandMarket, RespondToPlayerRequest
 
   def minutes: Int = this match
-    case TalkToPlayer => 3
+    case TalkToPlayer | RespondToPlayerRequest => 3
     case RequestBudget => 15
     case NegotiateTransfer => 20
     case _ => 0

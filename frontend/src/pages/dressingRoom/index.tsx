@@ -1,3 +1,4 @@
+import { PlayerInbox } from './components/PlayerInbox'
 import { useRoom, type RoomData } from './hooks/useRoom'
 import { ConversationPanel } from './components/ConversationPanel'
 import { playerName } from '@/ui/career/players'
@@ -24,6 +25,7 @@ function Conversations({
   conversations,
   coaches,
   relationships,
+  requests,
   coach,
 }: RoomData & { selected: string; select: (id: string) => void }) {
   const { at, team, busy, run } = useCareer()
@@ -39,6 +41,7 @@ function Conversations({
 
   return (
     <div className="space-y-5">
+      <PlayerInbox requests={requests} roster={roster} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(200px,0.75fr)_minmax(0,2fr)]">
         <section className="panel">
           <PanelHeader title="球员" />

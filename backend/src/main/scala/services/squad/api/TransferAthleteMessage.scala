@@ -11,6 +11,7 @@ import services.athlete.api.GetAthletesMessage
 import services.career.objects.{CareerError, CareerEvent}
 import services.career.objects.apiTypes.WorldWrite
 import services.finance.api.SettleTransferMessage
+import services.dressingroom.api.ClosePlayerRequestsMessage
 import services.squad.objects.CoachControl
 import services.matches.api.HasPlayingMatchMessage
 import services.athlete.objects.AthleteId
@@ -52,7 +53,8 @@ final case class TransferAthleteMessage(write: WorldWrite, actor: String, athlet
       number = SquadNumbers.incoming(teamId, athleteId, previous, buyer.shirtNumbers)
       incoming = SquadMembership(athleteId, teamId, at.instant, None, number)
       _ <- EitherT.liftF(SquadMembershipTable.append(c, step, closed :+ ((s"${step.at.revision}:0", incoming, false))))
-    yield Vector(CareerEvent.AthleteTransferred(athleteId, teamId))
+      closedRequests <- EitherT(ClosePlayerRequestsMessage(step, seller, Some(athleteId)).plan(c))
+    yield CareerEvent.AthleteTransferred(athleteId, teamId) +: closedRequests
 
 object TransferAthleteMessage:
   given Encoder[TransferAthleteMessage] = deriveEncoder

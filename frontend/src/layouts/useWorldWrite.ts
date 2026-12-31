@@ -41,7 +41,8 @@ export function useWorldWrite(at: ReadAt, update: (next: ReadAt) => void) {
       })
       const receipt = await uncertain.send()
       training ||= receipt.events.some(e => 'TrainingCompleted' in e)
-      reaction ||= receipt.events.some(e => 'AthleteActed' in e)
+      reaction ||= receipt.events.some(e => 'AthleteActed' in e ||
+        ('PlayerRequestChanged' in e && ['Broken', 'Fulfilled'].includes(e.PlayerRequestChanged.status)))
       revision = receipt.revision
       uncertain = undefined
       return receipt

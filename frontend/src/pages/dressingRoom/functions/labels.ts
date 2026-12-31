@@ -30,6 +30,7 @@ const stanceLabels: Record<PublicStatementStance, string> = {
 
 export function relationshipLabel(kind: RelationshipKind, name: (id: string) => string) {
   if ('Rivalry' in kind) return '竞争 · ' + kind.Rivalry.focus.map((focus) => rivalryLabels[focus]).join('、')
+  if ('Score' in kind) return '关系分 ' + (kind.Score.value > 0 ? '+' : '') + kind.Score.value
   if ('Following' in kind) return '跟从'
   if ('PlayingTimeGrievance' in kind) return '对出场安排不满'
   if ('Trust' in kind) return '信任'
@@ -47,7 +48,7 @@ export function actionLabel(
   personName: (person: RelationshipPerson) => string,
 ) {
   if ('LeaveTrainingEarly' in kind) return '提前离开训练'
-  if ('RaisePlayingTimeConcern' in kind) return '向教练反映连续坐替补席而未登场'
+  if ('RaisePlayingTimeConcern' in kind) return '向教练反映连续未获得出场时间'
   if ('MissTraining' in kind) return '缺席训练'
   if ('RefuseTrainingDrill' in kind) return '拒绝参加训练项目'
   if ('RefuseSubstituteAppearance' in kind)

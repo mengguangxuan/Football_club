@@ -4,7 +4,6 @@ import java.time.Duration
 import java.time.Instant
 import services.dressingroom.objects.{AthleteAction, AthleteActionKind, PublicStatement, PublicStatementChannel, PublicStatementStance, Relationship, RelationshipPerson, RivalryFocus}
 import services.matches.objects.MatchId
-import services.matches.objects.apiTypes.MatchAppearances
 import services.athlete.objects.{Athlete, AthleteId, Position}
 import services.squad.objects.{Coach, CoachAppointment, CoachControl, CoachId, TeamId}
 import services.squad.objects.apiTypes.SquadAt
@@ -56,20 +55,16 @@ private[dressingroom] object RelationshipRules:
     }.nextOption()
 
   private[dressingroom] def afterMatch(relationships: Vector[Relationship], at: Instant, active: CoachAppointment,
-    recent: Vector[MatchAppearances]): (Vector[Relationship], Vector[AthleteAction]) =
+    played: Set[AthleteId], waiting: Map[AthleteId, Vector[MatchId]]): (Vector[Relationship], Vector[AthleteAction]) =
     val team = active.teamId
     val target = RelationshipPerson.Coach(active.coachId)
-    val latest = recent.headOption.toVector.flatMap(_.players)
-    val played = latest.filter(_.playedMs > 0).map(_.athleteId).toSet
     val grievances = relationships.filterNot { relation =>
       relation.teamId == team && relation.to == target && relation.kind == PlayingTimeGrievance &&
         (relation.from match
           case Player(id) => played.contains(id)
           case _ => false)
     }
-    val candidates = latest.filter(_.playedMs == 0).map(_.athleteId).sortBy(_.value)
-    val reactions = candidates.flatMap { player =>
-      val streak = recent.takeWhile(_.players.exists(p => p.athleteId == player && p.playedMs == 0)).map(_.matchId)
+    val reactions = waiting.toVector.sortBy(_._1.value).flatMap { (player, streak) =>
       playingTimeReactions(player, team, at, active.coachId, streak)
     }
     val added = reactions.flatMap { action =>
@@ -90,7 +85,7 @@ private[dressingroom] object RelationshipRules:
       case 6 => Vector(
         RaisePlayingTimeConcern(coachId, streak.take(3).reverse),
         SpeakPublicly(PublicStatement(PublicStatementChannel.MediaInterview, PublicStatementStance.Criticism,
-          "我连续几场坐在替补席上。我希望教练能说明，我还要做些什么才能获得出场机会。",
+          "我连续几场都没得到上场时间。我希望教练能说明，我还要做些什么才能获得出场机会。",
           Some(coach), streak.headOption))
       )
       case 9 => Vector(RequestTransfer(team))

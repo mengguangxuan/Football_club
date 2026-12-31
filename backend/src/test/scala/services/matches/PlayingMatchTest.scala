@@ -109,7 +109,7 @@ object PlayingMatchTest extends IOApp.Simple:
           val team = played.head.players
           assert(played.asJson.as[Vector[MatchAppearances]].contains(played))
           assert(team.map(_.athleteId) == a.lineup.athleteIds && team.last.durationMs.isEmpty)
-          assert(streak == Vector(MatchAppearances(latest, team)) && last == streak && isolatedHistory.isEmpty)
+          assert(streak == Vector(MatchAppearances(latest, team, kickoff.plusSeconds(2))) && last == streak && isolatedHistory.isEmpty)
           assert(interrupted.isEmpty && different.isEmpty)
         }
       yield ()

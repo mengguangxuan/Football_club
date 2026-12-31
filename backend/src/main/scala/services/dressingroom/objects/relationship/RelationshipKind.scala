@@ -6,6 +6,7 @@ import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 
 enum RelationshipKind:
   case Rivalry(focus: Vector[RivalryFocus])
+  case Score(value: Int)
   case Following
   case PlayingTimeGrievance
   case Trust, Distrust, Mentorship, PersonalConflict, TacticalDisagreement, DisciplinaryTension

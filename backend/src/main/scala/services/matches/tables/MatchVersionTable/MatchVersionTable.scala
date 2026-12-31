@@ -161,7 +161,8 @@ private[matches] object MatchVersionTable:
         Iterator.continually(rows.next()).takeWhile(identity).map { _ =>
           val plans = opening(rows)
           Option.when(plans.exists(p => p.teamId == team && coach.forall(p.coach.contains))) {
-            MatchAppearances(MatchId(rows.getString("match_id")), readPlayers(rows, plans, Some(team)).map(_.playingTime))
+            MatchAppearances(MatchId(rows.getString("match_id")), readPlayers(rows, plans, Some(team)).map(_.playingTime),
+              Instant.ofEpochSecond(rows.getLong("kickoff_sec"), rows.getInt("kickoff_nano")))
           }
         }.takeWhile(_.isDefined).flatten.toVector
       }

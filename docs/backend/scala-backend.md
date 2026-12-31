@@ -99,6 +99,7 @@ sbt "Test / runMain services.system.PracticeSmoke"
 | [轮换与出场](#轮换与出场) | `GetRotationOverviewMessage`、`GetPlayerAppearanceHistoryMessage`、`GetSharedPlayingTimeMessage`、`GetAthleteClubHistoryMessage`、`GetConditionHistoryMessage` |
 | 赛季和积分 | `GetSeasonsMessage`、`GetSeasonMessage`、`GetStandingsMessage` |
 | 训练、谈话、关系 | `GetTrainingSessionsMessage`、`GetConversationsMessage`、`GetRelationshipsMessage` |
+| [球员来信与承诺](#球员来信与承诺) | `GetPlayerRequestsMessage`、`RespondToPlayerRequestMessage` |
 | 球队战术、版本历史、指定版本 | `GetTeamTacticsMessage`、`GetTacticHistoryMessage`、`GetTacticMessage` |
 | 单场比赛和坐标回放 | `GetMatchMessage`、`GetMatchPlaybackMessage` |
 | 查询球队赛程和赛果 | `GetTeamFixturesMessage` |
@@ -267,6 +268,14 @@ sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-202
 `POST /api/getmatchplayback` 接收 `worldId`、`matchId`、`afterRevision` 和 `throughRevision`，按左开右闭版本区间读取。每帧返回 `clock`、二维坐标 `ball`、可选高度 `ballHeight` 和 `players`。按返回顺序播放，窗口前后可能同毫秒，不能仅按毫秒去重。未采样的区间返回空数组。
 
 通过 `TalkToPlayerMessage` 可以主动向本队球员发消息。[球员回复](ai-service.md#更衣室私聊)通过共享 Codex 服务生成。教练任职、球员、时间、双方原文、发起方和回复来源随版本保存，使用 `GetConversationsMessage` 查询。
+
+## 球员来信与承诺
+
+- `GetPlayerRequests` 接收 `worldId`、可选 `revision` 和 `teamId`，返回当时玩家教练任期的来信、引用场次、回复、核验记录和本次分数变化。与 `GetConversations` 一样按完整任职记录隔离。比赛时间使用毫秒，`bestMs` 记录承诺后单场最长时间。
+- `RespondToPlayerRequest` 接收 `write`、`teamId`、`requestId` 和 `reply`。答复值为 `Explain`、`Decline` 或 `Promise`。只接受在队球员发给当前玩家教练的待回复来信。写入固定答复原文、来信版本、关系和生涯事件，共用一次事务与操作回执。沿用私聊 3 分钟的日历规则。
+- [赛后核验](../../backend/src/main/scala/services/dressingroom/api/ReviewMatchParticipationMessage.scala)读取同一任期的连续详赛。用报名记录和开球时的队籍、伤停判断机会，未报名且无可用证据时跳过。连续两次未获得实际时间触发来信。未回复时新证据追加到同一封信，按第 3、6、9 次等条件触发原有球员反应。获得正时长后未答复的诉求撤回。已答复的同一轮诉求不会重复发起。
+- 承诺核验只计答复后的有效机会。单场至少 1,800,000 毫秒即兑现，否则第二次机会后判失约。[评分](../../backend/src/main/scala/services/dressingroom/api/EvaluateConversationImpactMessage.scala)由后端依据前后状态计算，限制在 −100 到 +100。明细见[球员来信与承诺](../frontend/frontend.md#球员来信与承诺)。`ClosePlayerRequests` 由转会与换帅流程调用，终止待回复和待兑现事项，既有分数不变。
+- `player_requests` 逐封按版本追加，`PlayerRequestChanged` 记录状态与实际分数变化。手动补录和模型生成的自由文本不能提交分值或承诺。没有自动改首发、换人或 GRF 行为。
 
 ## 生涯日历和比赛时钟
 

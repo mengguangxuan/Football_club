@@ -1,3 +1,5 @@
+import { playerName } from '@/ui/career/players'
+import { inbox } from '@/pages/dressingRoom/functions/requests'
 import type { BoardAmbition } from '@/objects/squad/team/BoardAmbition'
 import { formationMarkers } from '@/ui/pitch/formationMarkers'
 import { Pitch } from '@/ui/pitch/Pitch'
@@ -16,10 +18,22 @@ const boardGoals: Record<BoardAmbition, string> = {
 }
 export function Overview(props: OverviewProps) {
   const { team, teams, tactic, lineup, roster, navigate } = props
+  const { waiting, promised } = inbox(props.requests)
+  const latest = waiting[0] ?? promised[0]
   const board = teams.find((item) => item.id === team)?.board
   return (
     <div className="space-y-5">
       <NextMatch {...props} />
+      {latest && (
+        <button type="button" className="panel flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left"
+          onClick={() => navigate('room')}>
+          <span className="space-y-1">
+            <strong className="block text-sm text-accent">球员来信 · {waiting.length} 待回复 · {promised.length} 待兑现</strong>
+            <span className="block text-sm">{playerName(roster, latest.athleteId)} · {latest.reply ?? latest.statement}</span>
+          </span>
+          <span className="text-sm text-accent">进更衣室 →</span>
+        </button>
+      )}
       <ClubMetrics {...props} />
       {board && (
         <section className="panel flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-sm">

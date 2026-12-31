@@ -38,7 +38,7 @@ trait MatchWrite extends TimelineWrite:
         case MatchState.Finished(_, Some(detail)) =>
           for
             _ <- EitherT(ApplyMatchFatigueMessage(step, matchId).plan(c))
-            events <- EitherT(ReviewMatchParticipationMessage(step, detail.openingPlans.flatMap(_.coach)).plan(c))
+            events <- EitherT(ReviewMatchParticipationMessage(step, matchId, detail.openingPlans.flatMap(_.coach)).plan(c))
           yield events
         case _ => EitherT.rightT[IO, CareerError](Vector.empty[CareerEvent])
     yield event +: reactions
