@@ -28,6 +28,7 @@ enum CareerEvent:
   case CoachAppointed(teamId: TeamId, coachId: CoachId)
   case RelationshipsChanged(teamId: TeamId)
   case AthleteActed(action: AthleteAction)
+  case TeamMeetingHeld(teamId: TeamId, meetingId: Long)
   case PlayerRequestChanged(teamId: TeamId, athleteId: AthleteId, requestId: String, status: RequestStatus, scoreChange: Int)
   case ConversationRecorded(teamId: TeamId, athleteId: AthleteId)
 

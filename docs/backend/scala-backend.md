@@ -99,6 +99,7 @@ sbt "Test / runMain services.system.PracticeSmoke"
 | [轮换与出场](#轮换与出场) | `GetRotationOverviewMessage`、`GetPlayerAppearanceHistoryMessage`、`GetSharedPlayingTimeMessage`、`GetAthleteClubHistoryMessage`、`GetConditionHistoryMessage` |
 | 赛季和积分 | `GetSeasonsMessage`、`GetSeasonMessage`、`GetStandingsMessage` |
 | 训练、谈话、关系 | `GetTrainingSessionsMessage`、`GetConversationsMessage`、`GetRelationshipsMessage` |
+| [球队会议与赛前态度](#球队会议与赛前态度) | `HoldTeamMeetingMessage`、`GetTeamMeetingsMessage`、`GetMatchMotivationMessage` |
 | [球员来信与承诺](#球员来信与承诺) | `GetPlayerRequestsMessage`、`RespondToPlayerRequestMessage` |
 | 球队战术、版本历史、指定版本 | `GetTeamTacticsMessage`、`GetTacticHistoryMessage`、`GetTacticMessage` |
 | 单场比赛和坐标回放 | `GetMatchMessage`、`GetMatchPlaybackMessage` |
@@ -272,6 +273,12 @@ sbt "runMain services.system.ImportRecruitmentSquads data/import/recruitment-202
 启动时从 `relationship_versions` 向 `relationship_scores` 补齐缺失版本，保留原表。旧分数优先，包括 0 分。只有标签时，跟从、指导和信任取 +10，竞争和个人冲突取 −20，不信任和纪律摩擦取 −10，其他已知负面标签取 −5。多个候选取绝对值最大者，平局取较低分。未知标签会报错。
 
 通过 `TalkToPlayerMessage` 可以主动向本队球员发消息。[球员回复](ai-service.md#更衣室私聊)通过共享 Codex 服务生成。教练任职、球员、时间、双方原文、发起方和回复来源随版本保存，使用 `GetConversationsMessage` 查询。
+
+## 球队会议与赛前态度
+
+- `HoldTeamMeeting` 接收 `write`、`teamId`、`topic`、`opening`、`participants` 和以请求 ID 为键的 `decisions`。检查当前任期和至少两名不同的在队球员。会议占 15 分钟，不能跨越本队开球、训练结算或与本队训练重叠。纪要、选中的来信答复、关系、事件和时间一起提交。会议 ID 取写入纪要的版本号。只存议题、发言、按参会顺序的回应及决定，不复制私聊原文。
+- `GetTeamMeetings` 按球队和读取版本返回当时玩家任期的纪要，最近的在前。支持可选的 `participant`、`from` 和 `until`，按开始时间左闭右开筛选。当前承诺进度按请求 ID 关联同版本来信。
+- `GetMatchMotivation` 接收 `teamId` 和非空的在队球员集合 `candidates`，可指定本队待赛的 `matchId`。按查询版本取本任期最近四场连续详赛。至少三次首发加 15，连续两次有机会上场却未上场减 20，机会证据不足不扣分。来信在第三次机会后仍未答复再减 10。加上对教练的评分后限制在 −100 至 +100。仅作只读预估。
 
 ## 球员来信与承诺
 

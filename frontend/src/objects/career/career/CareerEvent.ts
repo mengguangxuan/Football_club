@@ -26,5 +26,6 @@ export type CareerEvent =
   | { CoachAppointed: { teamId: TeamId; coachId: CoachId } }
   | { RelationshipsChanged: { teamId: TeamId } }
   | { AthleteActed: { action: AthleteAction } }
+  | { TeamMeetingHeld: { teamId: TeamId; meetingId: number } }
   | { PlayerRequestChanged: { teamId: TeamId; athleteId: AthleteId; requestId: string; status: RequestStatus; scoreChange: number } }
   | { ConversationRecorded: { teamId: TeamId; athleteId: AthleteId } }
