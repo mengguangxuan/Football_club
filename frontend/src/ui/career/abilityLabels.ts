@@ -24,3 +24,7 @@ export const abilityLabels: Record<keyof Athlete['attributes'], string> = {
   mental_offensivepositioning: '进攻站位*',
   mental_vision: '视野',
 }
+
+const attributes = new Map(Object.entries(abilityLabels).map(([key, label]) =>
+  [key.split('_')[1], label.replace('*', '')]))
+export const attributeName = (key: string) => attributes.get(key === 'Dribbling' ? 'dribble' : key.toLowerCase()) ?? key

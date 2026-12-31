@@ -17,13 +17,15 @@ export async function squadAt(at: ReadAt, teamId: TeamId) {
   return { squad, roster: numberedRoster(roster, squad.shirtNumbers) }
 }
 
-export async function selectionAt(at: ReadAt, teamId: TeamId) {
-  const [members, tactics] = await Promise.all([
-    squadAt(at, teamId),
-    new GetTeamTacticsApi({ ...read(at), teamId }).send(),
-  ])
+export async function tacticAt(at: ReadAt, teamId: TeamId) {
+  const tactics = await new GetTeamTacticsApi({ ...read(at), teamId }).send()
   const tactic = tactics.at(-1)
   if (!tactic) throw new Error('当前球队没有可用战术。')
+  return tactic
+}
+
+export async function selectionAt(at: ReadAt, teamId: TeamId) {
+  const [members, tactic] = await Promise.all([squadAt(at, teamId), tacticAt(at, teamId)])
   return { ...members, tactic }
 }
 

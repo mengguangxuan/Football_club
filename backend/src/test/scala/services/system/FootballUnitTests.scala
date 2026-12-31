@@ -12,6 +12,8 @@ object FootballUnitTests extends IOApp.Simple:
   def run: IO[Unit] = IO {
     services.accounts.ListClubsTest.verify()
     services.athlete.AttributeRegression.verify()
+    services.squad.DepthRulesTest.verify()
+    services.matches.LineupBenchTest.verify()
     services.dressingroom.PlayerReplyTest.verify()
     val player = AthleteId("passer")
     val frame = MatchFrame(MatchClock(0, 0), PitchPoint(50, 50), Some(1.25),
@@ -28,4 +30,4 @@ object FootballUnitTests extends IOApp.Simple:
     FormationPositionTest.verify()
     services.matches.FixtureRulesRegression.verify()
     TimelineRegression.verify(frame, home, player)
-  } *> services.tactics.TranslationTest.corrections
+  } *> services.athlete.PositionSuitabilityTest.run *> services.tactics.TranslationTest.corrections

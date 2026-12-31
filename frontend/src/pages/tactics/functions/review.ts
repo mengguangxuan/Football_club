@@ -3,7 +3,7 @@ import type { SituationPreview } from '@/objects/tactics/apiTypes/SituationPrevi
 import type { Action, CoachTactic, Rule, Target } from '@/objects/tactics/directives/CoachTactic'
 import type { Athlete } from '@/objects/athlete/athlete/Athlete'
 import type { MatchPlanPreview } from '@/objects/matches/apiTypes/MatchPlanPreview'
-import { abilityLabels } from '@/ui/career/abilityLabels'
+import { attributeName } from '@/ui/career/abilityLabels'
 import { playerName, positionLabels } from '@/ui/career/players'
 import { actionOf } from './rehearsal'
 
@@ -32,10 +32,6 @@ export function targetName(target: Target, roster: Athlete[]) {
   if ('FormationPositions' in target) return '位置 ' + target.FormationPositions.ids.join('、')
   return '全队'
 }
-
-const attributes = new Map(Object.entries(abilityLabels).map(([key, label]) =>
-  [key.split('_')[1], label.replace('*', '')]))
-const attributeName = (key: string) => attributes.get(key === 'Dribbling' ? 'dribble' : key.toLowerCase()) ?? key
 
 const reasonLabels: Record<string, string> = {
   distance: '离球距离', side: '强弱侧', score: '比分', phase: '攻防阶段',

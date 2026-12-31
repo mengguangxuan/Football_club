@@ -5,6 +5,7 @@ import { loadMarket } from './functions/loadMarket'
 import { Market } from './components/Market'
 import { useMarketFilters } from './hooks/useMarketFilters'
 import type { Tab } from './functions/market'
+import { SquadDepthPanel } from '@/ui/career/SquadDepthPanel'
 
 function readSaved(key: string): string[] {
   try {
@@ -37,6 +38,7 @@ export function Transfers() {
     <QueryView query={query}>
       {data => <>
         {temporary && <p role="alert">浏览器无法保存关注名单，本次更改仅在当前页面有效。</p>}
+        <SquadDepthPanel roster={data.players.filter(player => player.club.id === team)} />
         <Market {...data} filters={filters} saved={saved} toggle={toggle} tab={tab} setTab={setTab} />
       </>}
     </QueryView>

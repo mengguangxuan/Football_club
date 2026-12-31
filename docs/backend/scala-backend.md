@@ -95,6 +95,7 @@ sbt "Test / runMain services.system.PracticeSmoke"
 | 查询近期球员行动 | `GetAthleteActionsMessage` |
 | 确定当前或历史版本、分页查询时间轴 | `ResolveRevisionMessage`、`GetRevisionPageMessage` |
 | 球队、教练、时点阵容、球员 | `GetTeamsMessage`、`GetCoachesMessage`、`GetRegisteredSquadMessage`、`GetAthletesMessage` |
+| [阵容深度与排阵建议](#阵容深度与排阵建议) | `GetSquadDepthMessage`、`RecommendLineupMessage` |
 | 赛季和积分 | `GetSeasonsMessage`、`GetSeasonMessage`、`GetStandingsMessage` |
 | 训练、谈话、关系 | `GetTrainingSessionsMessage`、`GetConversationsMessage`、`GetRelationshipsMessage` |
 | 球队战术、版本历史、指定版本 | `GetTeamTacticsMessage`、`GetTacticHistoryMessage`、`GetTacticMessage` |
@@ -158,6 +159,17 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 请求成功后使用响应中的 `revision` 作为下一次写入的预期版本。原样重试会返回原回执。同一操作 ID 对应不同请求，或者新操作使用过时版本，都会返回 409。一次推进可以完成多次训练，每次完成都会保存自己的提交版本。
 
 写请求的 `actor` 由认证层根据会话填入。开赛需提交双方选择，至少一队由玩家执教。改阵要求本队当前玩家任职与比赛报名时一致。训练、转会、换帅和比赛共享同一条时间轴。
+
+## 阵容深度与排阵建议
+
+两项查询都传入 `worldId`、`teamId` 和可选的 `revision`。可用性取查询版本对应的生涯时刻。两项查询均不修改生涯。
+
+- `POST /api/getsquaddepth` 另传 `formation` 和可选的 `locked`。阵型要有 11 个不同槽位、恰好一名门将，坐标范围为 0 到 100。每项锁定含 `slotId` 和 `athleteId`，槽位和球员均不可重复，球员必须可用。返回各席候选与分配结果 `slots`、同时覆盖席数 `covered`、缺口 `vacancies` 和评分依据 `assessments`。
+- `POST /api/recommendlineup` 另传 `matchId`、`tacticId`、`tacticVersion` 和 `locked`，未锁定时传空数组。仅限尚未报名的参赛队，使用该队已保存的指定战术版本。返回 `lineup`、按首发顺序排列的 `starterFits` 和本位缺口 `vacancies`。对手排阵传 `coverVacancies: true`，按相关能力从剩余可用球员中补位，外场优先用非门将。临时补位保留缺口标记。可用人数不足时返回实际人数。
+
+[位置评分](../../backend/src/main/scala/services/athlete/api/EvaluatePositionSuitabilityMessage.scala)是内部查询，批量使用已读取的球员。位置适应程度未记录时评分为空，明确为零时评分为零。其余按百分制适应程度的 70% 加三项相关能力均值的 30% 计算，能力值先换算为百分制，最后四舍五入。例如中卫采用防守站位、站立抢断和头球。该分数只用于选人。
+
+[首发分配](../../backend/src/main/scala/services/squad/utils/DepthRules.scala)保留锁定选择。其余球员一人最多占一席，优先让正分人选覆盖尽可能多的位置，再最大化总分。锁定非本位球员仍会提示该位置缺人。[替补选择](../../backend/src/main/scala/services/matches/utils/LineupRecommendations.scala)最多取 12 人，优先留一名门将，其余从外场球员中按阵型内最高适配分降序选择。正式报名时由 `StartMatchMessage` 重新校验。
 
 ## 战术数据
 
