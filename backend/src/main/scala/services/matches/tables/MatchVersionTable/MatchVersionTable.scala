@@ -38,8 +38,9 @@ private[matches] object MatchVersionTable:
     }
   }
 
+  private val hasFixturesSql = "SELECT 1 FROM match_versions WHERE world_id=? LIMIT 1"
   def hasFixtures(c: Connection, world: CareerId): IO[Boolean] = IO.blocking {
-    Using.resource(c.prepareStatement("SELECT 1 FROM match_versions WHERE world_id=? LIMIT 1")) { stmt =>
+    Using.resource(c.prepareStatement(hasFixturesSql)) { stmt =>
       stmt.setString(1, world.value)
       Using.resource(stmt.executeQuery())(_.next())
     }

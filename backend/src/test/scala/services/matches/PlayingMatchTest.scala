@@ -83,7 +83,11 @@ object PlayingMatchTest extends IOApp.Simple:
       for
         _ <- InitializeMatchesMessage().plan(c)
         _ <- InitializeMatchesMessage().plan(c)
+        empty <- MatchVersionTable.hasFixtures(c, world)
         _ <- MatchVersionTable.append(c, world, 1, Vector(scheduled))
+        populated <- MatchVersionTable.hasFixtures(c, world)
+        unrelated <- MatchVersionTable.hasFixtures(c, other)
+        _ <- IO(assert(!empty && populated && !unrelated))
         _ <- MatchVersionTable.append(c, world, 2, Vector(active))
         _ <- MatchVersionTable.append(c, world, 3, Vector(finished))
         _ <- MatchVersionTable.append(c, world, 4, Vector(summary))

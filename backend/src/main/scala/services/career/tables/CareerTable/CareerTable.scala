@@ -31,8 +31,9 @@ private[career] object CareerTable:
     }
   }
 
+  private val forOpeningSql = "SELECT world_id,owner_id FROM football_careers WHERE opening_id=?"
   def forOpening(c: Connection, opening: String): IO[Vector[(CareerId, String)]] = IO.blocking {
-    Using.resource(c.prepareStatement("SELECT world_id,owner_id FROM football_careers WHERE opening_id=?")) { q =>
+    Using.resource(c.prepareStatement(forOpeningSql)) { q =>
       q.setString(1, opening)
       Using.resource(q.executeQuery()) { rows =>
         val result = Vector.newBuilder[(CareerId, String)]

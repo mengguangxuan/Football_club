@@ -1,6 +1,6 @@
 # 课程验收 API 开发计划
 
-2026-12-30 · [项目交接](handoff.md) · [课程审计](course-code-audit.md) · [服务约定](../AGENTS.md) · [战术操作目录](tactics/tactics-api-catalog.md)
+2026-12-31 · [项目交接](handoff.md) · [课程审计](course-code-audit.md) · [服务约定](../AGENTS.md) · [战术操作目录](tactics/tactics-api-catalog.md)
 
 这份清单维护课程版的范围、顺序和进度。先消除书面规范偏差，再让教练能查明「哪套战术真正上过场」和「换掉一名球员会留下什么空缺」。保留玩家的首发决定权。假期再改 GRF 和复杂战术表达。
 
@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | P0.1　无请求消息 | 第 25、26 条。公开的 ListClubs 和 14 个内部消息统一用无参消息类。前端仍发 `{}`，启动、导入、选队与市场扩充保持原行为 | [已验证](#6-验证记录) |
 | P0.2　AI 调用 | 第 20、21 条。文本和结构化生成遵循统一消息入口，数据库事务内只准备任务，释放连接后才推理。返回时重新检查身份和版本，测试超时、失败和过期 | [已验证](#6-验证记录) |
-| P0.3　数据访问 | 第 36、38 条。按[六个表的清单](course-code-audit.md#52-表sql-和事务)处理 8 处内联 SQL，核对 SQL 与方法顺序、参数绑定、提交和回滚 | 待开发 |
+| P0.3　数据访问 | 第 36、38 条。按[六个表的清单](course-code-audit.md#52-表sql-和事务)处理 8 处内联 SQL，核对 SQL 与方法顺序、参数绑定、提交和回滚 | [已验证](#6-验证记录) |
 | P0.4　其余明确偏差 | 第 16、22、24 条。整理局部导入、显式读取时钟和财务资源、为按场分组的出场记录命名。按[审计第 5 节](course-code-audit.md#5-书面规范逐条核对)跟踪其余复核项 | 待开发 |
 | P1　首批业务操作 | 战术版本追溯、阵容深度和排阵建议。用同一套数据演示保存、选人、比赛生效和赛后核对 | 待开发 |
 | P2　按时间选做 | 下表其余操作按完整场景交付。先保留轮换、训练调整和赛季分析，再考虑简化关系和转会预览 | 待开发 |
@@ -115,3 +115,14 @@
 | 身份与版本 | [DeferredReadRegression](../backend/src/test/scala/services/system/DeferredReadRegression.scala) 在任务开始时检查准备连接已经关闭，核对成功、超时 504、版本过期 409 和返回前注销 401 |
 | 业务写入 | [OfflineAIRegression](../backend/src/test/scala/services/system/OfflineAIRegression.scala) 先准备私聊和询价，提交询价后再提交原私聊，确认旧回复未写入。战术翻译报告停用，财务按本地规则处理。重放预算申请沿用同一回执，询价与申请合计只推进 35 分钟 |
 | 后端回归 | `sbt compile`、AIRegression、OfflineAIRegression 和 [FootballBackendSmoke](../backend/src/test/scala/services/system/FootballBackendSmoke.scala) 均通过，包括 GRF 演练与完整生涯。Python 适配层 3 项测试通过。另用本地模拟程序验证文本和结构化输出的跨进程调用，未访问真实模型 |
+
+### P0.3 · 2026-12-31
+
+[审计清单](course-code-audit.md#52-表sql-和事务)中 6 张表的 8 条 SQL 已提取为方法前的私有常量。对照 `ddb4041`，忽略排版空白后这 8 条语句和原来的参数绑定顺序一致。另将比赛报告的读写语句分别放到对应方法前，拆开快照的保存与删除，并为按球队、按球员及全部归属查询分别固定参数位置。复查 29 个 `*Table.scala` 文件，82 处 `prepareStatement` 均直接使用紧邻执行方法的私有 `...Sql` 值。
+
+| 验证层次 | 证据 |
+| --- | --- |
+| 比赛存储 | [快照测试](../backend/src/test/scala/services/matches/MatchEngineStateTableTest.scala) 检查覆盖、删除后回滚、重复删除与不同生涯和场次的隔离。[比赛报告测试](../backend/src/test/scala/services/matches/ManagerReportTableTest.scala) 核对历史可见性与不兼容数据。[赛程测试](../backend/src/test/scala/services/matches/PlayingMatchTest.scala) 检查空库、首次写入与另一生涯 |
+| 归属与财务 | [VersionedCareerSmoke](../backend/src/test/scala/services/system/VersionedCareerSmoke.scala) 核对两次转会前后的历史阵容及市场名单。[FinanceRegression](../backend/src/test/scala/services/system/FinanceRegression.scala) 核对谈判、预算、交易回滚、重复提交和买卖双方余额 |
+| 本地开局 | 通过 ImportRatedOpening 导入临时库。在副本中移除一名市场球员的能力记录，HTTP 开局返回 409，生涯、球员版本、赛程和归属表均为空。补回记录后开局成功，2,991 名球员中有 76 家引援俱乐部的 2,366 人。重复列入两队的球员只归属 Racing，重启后名单与版本不变 |
+| 后端回归 | `sbt compile`、MatchEngineStateTableTest 和 [FootballBackendSmoke](../backend/src/test/scala/services/system/FootballBackendSmoke.scala) 通过。完整回归使用 `FOOTBALL_AI_ENABLED=0`，包括 GRF 演练与完整生涯 |

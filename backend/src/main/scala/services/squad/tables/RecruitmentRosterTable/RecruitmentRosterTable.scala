@@ -4,6 +4,8 @@ import cats.effect.IO
 import java.sql.Connection
 import scala.util.Using
 import services.accounts.objects.ClubLeague
+import services.athlete.objects.AthleteId
+import services.squad.objects.{Team, TeamId}
 import services.squad.objects.apiTypes.SquadImport.ClubRoster
 
 object RecruitmentRosterTable:
@@ -43,15 +45,16 @@ object RecruitmentRosterTable:
     }
   }
 
-  def market(c: Connection) = IO.blocking {
-    import services.squad.objects.{Team, TeamId}
-    import services.athlete.objects.AthleteId
-    // The snapshot lists André Almeida twice. The valuation snapshot places him at Racing.
-    Using.resource(c.prepareStatement("""SELECT team_id,c.name,league,p.athlete_id FROM recruitment_clubs c
-       JOIN recruitment_roster_players p USING(season_start,league,team_id)
-       WHERE season_start=2026 AND observed_on='2026-12-11'
-       AND NOT (team_id=532 AND p.athlete_id='api-football-41157')
-      ORDER BY team_id,athlete_id""")) { q =>
+  // The snapshot lists André Almeida twice. The valuation snapshot places him at Racing.
+  private val marketSql = """
+    SELECT team_id,c.name,league,p.athlete_id FROM recruitment_clubs c
+    JOIN recruitment_roster_players p USING(season_start,league,team_id)
+    WHERE season_start=2026 AND observed_on='2026-12-11'
+    AND NOT (team_id=532 AND p.athlete_id='api-football-41157')
+    ORDER BY team_id,athlete_id
+    """
+  def market(c: Connection): IO[Vector[(Team, AthleteId)]] = IO.blocking {
+    Using.resource(c.prepareStatement(marketSql)) { q =>
       Using.resource(q.executeQuery()) { rows =>
         val items = Vector.newBuilder[(Team, AthleteId)]
         while rows.next() do

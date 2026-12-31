@@ -22,17 +22,30 @@ private[matches] object MatchEngineStateTable:
     }
   }
 
-  private val saveSql = """
+  def save(connection: Connection, world: CareerId, fixture: MatchId, snapshot: Option[String]): IO[Unit] =
+    snapshot match
+      case Some(value) => upsert(connection, world, fixture, value)
+      case None => delete(connection, world, fixture)
+
+  private val upsertSql = """
     INSERT INTO football_match_engine_state(world_id, match_id, snapshot) VALUES (?, ?, ?)
     ON CONFLICT(world_id, match_id) DO UPDATE SET snapshot = excluded.snapshot
     """
-  private val deleteSql = "DELETE FROM football_match_engine_state WHERE world_id = ? AND match_id = ?"
-
-  def save(connection: Connection, world: CareerId, fixture: MatchId, snapshot: Option[String]): IO[Unit] = IO.blocking {
-    Using.resource(connection.prepareStatement(snapshot.fold(deleteSql)(_ => saveSql))) { statement =>
+  private def upsert(connection: Connection, world: CareerId, fixture: MatchId, snapshot: String): IO[Unit] = IO.blocking {
+    Using.resource(connection.prepareStatement(upsertSql)) { statement =>
       statement.setString(1, world.value)
       statement.setString(2, fixture.value)
-      snapshot.foreach(value => statement.setBytes(3, value.getBytes(UTF_8)))
+      statement.setBytes(3, snapshot.getBytes(UTF_8))
+      statement.executeUpdate()
+      ()
+    }
+  }
+
+  private val deleteSql = "DELETE FROM football_match_engine_state WHERE world_id = ? AND match_id = ?"
+  private def delete(connection: Connection, world: CareerId, fixture: MatchId): IO[Unit] = IO.blocking {
+    Using.resource(connection.prepareStatement(deleteSql)) { statement =>
+      statement.setString(1, world.value)
+      statement.setString(2, fixture.value)
       statement.executeUpdate()
       ()
     }

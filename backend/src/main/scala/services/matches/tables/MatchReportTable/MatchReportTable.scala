@@ -14,7 +14,6 @@ private[matches] object MatchReportTable:
     INSERT INTO football_match_reports(world_id, match_id, revision, build, rules_version, report)
     VALUES (?, ?, ?, ?, ?, ?)
     """
-  private val readSql = "SELECT report, revision, build, rules_version FROM football_match_reports WHERE world_id = ? AND match_id = ? AND revision <= ?"
 
   def insert(connection: Connection, world: CareerId, fixture: MatchId, report: MatchReport): IO[Unit] = IO.blocking {
     Using.resource(connection.prepareStatement(insertSql)) { statement =>
@@ -29,6 +28,10 @@ private[matches] object MatchReportTable:
     }
   }
 
+  private val readSql = """
+    SELECT report, revision, build, rules_version FROM football_match_reports
+    WHERE world_id = ? AND match_id = ? AND revision <= ?
+    """
   def read(connection: Connection, world: CareerId, fixture: MatchId, revision: Long = Long.MaxValue): IO[Either[CareerError, Option[MatchReport]]] = IO.blocking {
     Using.resource(connection.prepareStatement(readSql)) { statement =>
       statement.setString(1, world.value)

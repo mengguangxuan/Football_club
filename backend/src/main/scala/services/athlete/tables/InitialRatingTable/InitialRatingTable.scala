@@ -4,6 +4,8 @@ import cats.effect.IO
 import io.circe.syntax.*
 import java.sql.Connection
 import scala.util.Using
+import services.athlete.objects.{Athlete, AthleteAttributes, AthleteCondition, AthleteId, AthleteProfile, PositionProficiency}
+import services.athlete.objects.Position.*
 import services.athlete.objects.apiTypes.RatingImport
 
 private[athlete] object InitialRatingTable:
@@ -36,14 +38,15 @@ private[athlete] object InitialRatingTable:
     }
   }
 
-  def marketPlayers(c: Connection, opening: String, ids: Set[services.athlete.objects.AthleteId]) = IO.blocking {
-    import services.athlete.objects.*
-    import Position.*
+  private val marketPlayersSql = """
+    SELECT athlete_id,name,position,attributes FROM athlete_initial_ratings
+    WHERE opening_id=? AND athlete_id IN (SELECT value FROM json_each(?)) ORDER BY athlete_id
+    """
+  def marketPlayers(c: Connection, opening: String, ids: Set[AthleteId]): IO[Vector[Athlete]] = IO.blocking {
     val positions = Map("Goalkeeper" -> Vector(Goalkeeper), "Defender" -> Vector(CentreBack, FullBack),
       "Midfielder" -> Vector(CentralMidfield, DefensiveMidfield, AttackingMidfield),
       "Attacker" -> Vector(Striker, Winger))
-    Using.resource(c.prepareStatement("""SELECT athlete_id,name,position,attributes FROM athlete_initial_ratings
-      WHERE opening_id=? AND athlete_id IN (SELECT value FROM json_each(?)) ORDER BY athlete_id""")) { q =>
+    Using.resource(c.prepareStatement(marketPlayersSql)) { q =>
       q.setString(1, opening)
       q.setString(2, ids.asJson.noSpaces)
       Using.resource(q.executeQuery()) { rows =>
