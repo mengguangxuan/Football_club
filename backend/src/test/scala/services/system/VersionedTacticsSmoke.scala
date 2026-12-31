@@ -8,6 +8,7 @@ import services.career.objects.CareerError
 import services.career.objects.apiTypes.WorldWrite
 import services.matches.api.*
 import services.matches.objects.*
+import services.matches.objects.apiTypes.{PlanInterval, PlanUsage, TacticVersionRef}
 import services.system.api.APIMessage
 import services.timeline.api.{AdvanceWorldMessage, ResolveRevisionMessage}
 import SmokeData.*
@@ -23,6 +24,12 @@ object VersionedTacticsSmoke extends IOApp.Simple:
         case MatchState.Finished(_, Some(detail)) => detail
         case other => throw new AssertionError(other))
     val actor = world.value
+    val v1 = TacticVersionRef(tacticId, 1)
+    val v2 = TacticVersionRef(tacticId, 2)
+    val v3 = TacticVersionRef(tacticId, 3)
+    def uses(revision: Long, versions: TacticVersionRef*) =
+      ok(ResolveRevisionMessage(world, Some(revision))).flatMap(at =>
+        ok(FindMatchPlanUsesMessage(at, home, versions.toSet))).map(_.map(_.usage))
     for
       _ <- db.initialize(VersionedStore.initialize)
       created <- ok(CreateVersionedCareerMessage(WorldWrite(world, -1, "open"), actor, SeasonData.opening))
@@ -79,7 +86,20 @@ object VersionedTacticsSmoke extends IOApp.Simple:
       full <- current
       latest <- ok(ResolveRevisionMessage(world))
       report <- ok(GetMatchReportMessage(latest, fixture))
+      registered <- uses(opened.revision, v1, v2)
+      savedOnly <- uses(saved.revision, v2)
+      pending <- uses(stopped.revision, v2)
+      live <- uses(confirmed.revision, v1, v2)
+      finished <- uses(latest.revision, v1, v2, v3)
+      unused <- uses(latest.revision, v3)
       _ <- IO {
+        val firstPeriod = PlanInterval(v1, MatchClock(0, 0), effective, active = false)
+        assert(registered == Vector(PlanUsage.Registered(v1)) && savedOnly.isEmpty && unused.isEmpty)
+        assert(pending == Vector(PlanUsage.Played(waiting.phase, Vector.empty, Some(v2))))
+        assert(live == Vector(PlanUsage.Played(applied.phase,
+          Vector(firstPeriod, PlanInterval(v2, effective, applied.clock, active = true)), None)))
+        assert(finished == Vector(PlanUsage.Played(full.phase,
+          Vector(firstPeriod, PlanInterval(v2, effective, full.clock, active = false)), None)))
         assert(full.openingPlans.exists(p => p.teamId == home && p.tactic == first) && full.currentPlan(home).exists(_.tactic == second))
         assert(full.phase == ManagerPhase.FullTime && full.substitutions(home) == 0)
         assert(MatchReportSmoke.durations(report).size == 22 && full.playerStates.count(_.enteredMs.isDefined) == 22)

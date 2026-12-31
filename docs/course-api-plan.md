@@ -12,7 +12,7 @@
 | P0.2　AI 调用 | 第 20、21 条。文本和结构化生成遵循统一消息入口，数据库事务内只准备任务，释放连接后才推理。返回时重新检查身份和版本，测试超时、失败和过期 | [已验证](#6-验证记录) |
 | P0.3　数据访问 | 第 36、38 条。按[六个表的清单](course-code-audit.md#52-表sql-和事务)处理 8 处内联 SQL，核对 SQL 与方法顺序、参数绑定、提交和回滚 | [已验证](#6-验证记录) |
 | P0.4　其余明确偏差 | 第 16、22、24 条。整理局部导入、显式读取时钟和财务资源、为按场分组的出场记录命名。按[审计第 5 节](course-code-audit.md#5-书面规范逐条核对)跟踪其余复核项 | [已验证](#6-验证记录) |
-| P1　首批业务操作 | 战术版本追溯、阵容深度和排阵建议。用同一套数据演示保存、选人、比赛生效和赛后核对 | 进行中，已新增 1/5 个消息 |
+| P1　首批业务操作 | 战术版本追溯、阵容深度和排阵建议。用同一套数据演示保存、选人、比赛生效和赛后核对 | 进行中，已新增 2/5 个消息 |
 | P2　按时间选做 | 下表其余操作按完整场景交付。先保留轮换、训练调整和赛季分析，再考虑简化关系和转会预览 | 待开发 |
 
 [审计基线](course-code-audit.md#1-各服务有多少类型和操作)有 126 个非 DTO 顶层类型、113 个消息文件，其中 52 个公开、61 个内部。课堂的 2～3 倍用于发现缺口，书面规范未规定计算方式。P0 只改现有实现。消息、路由和调用器合计一项，纯函数、测试、候选和已有消息的复用都不增加 API 数。
@@ -42,7 +42,7 @@
 | --- | --- | --- | --- | --- |
 | T05 `GetTacticHistory` | tactics 公开读 | 球队、战术 ID、分页 → 版本号、提交版本、教练、下一页 | 版本选择器读 [TacticTable](../backend/src/main/scala/services/tactics/tables/TacticTable/TacticTable.scala)。同一日历时刻可有多版，翻页不混入后续提交，错队不可见 | [已验证](#6-验证记录) |
 | T06 `CompareTactics` | tactics 页面纯函数，暂不计消息 | 两份 Tactic → 阵型、参数、条目、倾向和人数上限差异 | 用已有 GetTactic 读取两版。单纯改名或重排要与有效规则改变分开。出现跨服务调用需求再提升为消息 | [已验证](#6-验证记录) |
-| M03 `FindMatchPlanUses` | matches 公开读 | 球队、战术版本集合、时段 → 场次及已生效区间、待确认计划 | 复盘读取 [DetailedMatch](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala) 的开场方案和正式调整，按 MatchClock 排序。pending 单列，简赛标明无详情 | 待开发 |
+| M03 `FindMatchPlanUses` | matches 公开读 | 球队、战术版本集合、时段 → 场次及已生效区间、待确认计划 | 复盘读取 [DetailedMatch](../backend/src/main/scala/services/matches/objects/matchplay/DetailedMatch.scala) 的开场方案和正式调整，按 MatchClock 排序。pending 单列，简赛标明无详情 | [已验证](#6-验证记录) |
 
 **演示**　赛前保存 v2、v3，用 v2 开场。中场提交 v3 后先查询一次，确认调整后再查一次。应能看见两版的差异及准确的生效分界。仅保存的版本、未确认的调整都不算上场。
 
@@ -142,3 +142,14 @@
 | 后端 | [TacticHistoryTest](../backend/src/test/scala/services/system/TacticHistoryTest.scala) 在同一日历时刻穿插另一套战术的保存，核对战术 V2、V3 分别对应生涯版本 1、3。保存 V4 后，原查询翻页仍只读到开局 V1。另测错队、独立生涯、非法游标和空页。[账号集成测试](../backend/src/test/scala/services/system/AccountBackendSmoke.scala) 覆盖跨账号 403、伪造 at 和指定历史版本。编译、独立测试与 FootballBackendSmoke 通过，包含 GRF 演练和完整生涯 |
 | 前端 | [对比测试](../frontend/tests/tacticHistory.test.mjs) 区分改名、重排、条件、倾向、阵型和参数变化。去除重复规则，按组和跑动类型取最严格的人数上限。71 项测试、契约检查和生产构建通过。Vite 提示主包经最小化后仍超过 500 kB |
 | 本机联调 | 使用临时开局库、Scala 后端与 Chromium。单版时未请求旧版详情。桌面端比较 V6 与 V7 的防守宽度、条目改名、传中倾向及套边人数上限。另一个请求保存 V8 后，原页面跨页比较 V1 与 V2，返回第一页仍以 V7 为最新。390 像素宽下可操作。草稿保留，查询未提交生涯。另核对 12 小时会话及过期后的 401 |
+
+### P1 · M03 · 2026-12-31
+
+[FindMatchPlanUses](tactics/match-plan-api.md#findmatchplanusesmessage) 已接入「战术设置 → 版本历史 → 比赛使用记录」。按原脚本复算有 126 个非 DTO 顶层类型、59 个顶层 DTO、115 个业务消息，其中 61 个内部、54 个公开。54 个前端调用器中有 47 个在生产源码直接实例化。
+
+| 验证层次 | 证据 |
+| --- | --- |
+| 区间与权限 | [MatchPlanHistoryTest](../backend/src/test/scala/services/matches/MatchPlanHistoryTest.scala) 覆盖同毫秒事件排序、同版换人、切回旧版、对手隔离、简赛和序列化。[账号集成测试](../backend/src/test/scala/services/system/AccountBackendSmoke.scala) 核对跨账号 403、空版本集合与无效时间范围 400、开球时间上下界和历史可见性 |
+| GRF | [VersionedTacticsSmoke](../backend/src/test/scala/services/system/VersionedTacticsSmoke.scala) 在真实确认窗口检查事务回滚、重复提交、仅保存与待确认。终场后读取旧版本仍可还原确认前的状态。`sbt compile`、独立测试及 FootballBackendSmoke 通过 |
+| 本机验收 | 临时生涯中曼联对考文垂，开场采用 V2，中场提交 V3。确认前 V3 只有待确认记录。确认后分界为 2,700,000 毫秒、第 23 个事件。终场查询得到 V2 从 00:00 到 45:00，V3 从 45:00 到 90:00，两版合查计一场。未采用的 V1 无生效记录 |
+| 前端 | [页面测试](../frontend/tests/matchPlanUses.test.mjs) 覆盖上海日期边界、缺少证据、场次计数和时钟精度。74 项前端测试、契约检查和生产构建通过。Vite 提示主包经最小化后仍超过 500 kB。Chromium 联调使用四个时点的测试库副本，核对报名、待确认、确认后和终场，以及日期筛选和 390 像素宽显示 |

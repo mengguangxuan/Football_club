@@ -71,6 +71,36 @@ enum TargetGap:
 
 具体字段见 [GRF 指令协议](grf-directive-protocol.md)。预览中的 eligible 只列当前可执行者，传输时还要保留可能替补上场的人。引擎的[决策记录](grf-directive-checks.md)通过实际生效的方案版本还原到教练条目。
 
+## FindMatchPlanUsesMessage
+
+[查询消息](../../backend/src/main/scala/services/matches/api/FindMatchPlanUsesMessage.scala)注册为认证只读 `POST /api/findmatchplanuses`。[战术历史页](../../frontend/src/pages/tactics/components/MatchPlanUses.tsx)在选定的生涯版本批量查询。以下示例中的 worldId 与 revision 需换成本次生涯的值。
+
+```json
+{
+  "worldId": "example",
+  "revision": 18,
+  "teamId": "man-utd",
+  "versions": [
+    { "tacticId": "opening-man-utd", "version": 2 },
+    { "tacticId": "opening-man-utd", "version": 3 }
+  ],
+  "from": "2026-12-04T16:00:00Z",
+  "until": "2026-12-05T16:00:00Z"
+}
+```
+
+`versions` 是非空集合，按战术 ID 和正整数版本号匹配。重复引用合并。可省略 revision 读取最新提交，可分别省略 from 和 until 放开开球时间下界或上界。范围起含止不含，非法范围返回 400。路由解析授权生涯的读取版本，不采信外部传入的 at。
+
+一次读取该队在此生涯版本可见的比赛，按开球时间和比赛 ID 升序返回。每行含 `matchId`、`kickoff`、`home`、`away` 和 [usage](../../backend/src/main/scala/services/matches/objects/apiTypes/PlanUsage.scala)。未报名的赛程、详细记录中没有匹配项的比赛不返回。仅保存一版战术不产生出场证据。
+
+| usage 分支 | 含义 |
+| --- | --- |
+| Registered | 开球前报名的 tactic，仍可修正，尚无生效区间 |
+| Played | 当前阶段 phase、所查版本已生效的 intervals、仍待确认的 pending。若只有 pending 命中，intervals 为空 |
+| NoDetail | 简赛等记录缺少详情，无法判断是否使用，对所有版本查询都保留这类场次供核对 |
+
+[区间计算](../../backend/src/main/scala/services/matches/utils/MatchPlanHistory.scala)从开场方案开始，按比赛毫秒及事件序号依次应用本队已确认的 MatchPlan。仅换人且战术版本不变时合并连续时间，切回旧版本时另起一段。先划分区间再筛选版本，避免漏掉未选版本造成的中断。每段保留 tactic、from、until 和 active。末段只记录到当前比赛时钟，终场后所有段均已结束。pending 不切断原区间。
+
 ## 验收场景
 
 | 输入或操作 | 应观察到的结果 |

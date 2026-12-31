@@ -24,6 +24,7 @@ object FootballUnitTests extends IOApp.Simple:
     services.tactics.SituationTest.verify()
     services.tactics.TranslationTest.verify()
     services.matches.PlanAssignmentsTest.verify()
+    services.matches.MatchPlanHistoryTest.verify()
     FormationPositionTest.verify()
     services.matches.FixtureRulesRegression.verify()
     TimelineRegression.verify(frame, home, player)

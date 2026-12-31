@@ -9,6 +9,7 @@ import type { Tactic } from '@/objects/tactics/Tactic'
 import { QueryView, useQuery } from '@/system/api/useQuery'
 import { PanelHeader } from '@/ui/career/PanelHeader'
 import { TacticComparison } from './TacticComparison'
+import { MatchPlanUses } from './MatchPlanUses'
 
 type Props = { tactic: Tactic; roster: Athlete[] }
 type Pair = [number, number]
@@ -23,7 +24,7 @@ export function TacticHistory({ tactic, roster }: Props) {
   ]))
   return (
     <section className="panel mb-5" aria-label="版本历史">
-      <PanelHeader title="版本历史" description="只比较已保存的战术。查看历史会保留当前草稿，比赛采用的版本以比赛记录为准。" />
+      <PanelHeader title="版本历史" description="选取已保存的战术，比较改动并查看比赛使用记录。当前草稿会保留。" />
       <div className="px-5 pb-5 text-sm">
         <QueryView query={query}>{([first, coaches]) => first.entries.length
           ? <HistoryBrowser first={first} coaches={coaches} tactic={tactic} roster={roster} />
@@ -82,9 +83,12 @@ function HistoryBrowser({ first, coaches, tactic, roster }: Props & { first: Tac
           </>
         )}</QueryView>
       </div>
-      <div className="min-w-0 rounded-xl bg-inset p-4" aria-live="polite">
-        {pair[0] === pair[1] ? <p className="text-muted">当前只有 V{pair[0]}，保存新版后即可比较。</p> :
-          <TacticComparison pair={pair} at={first.at} teamId={teamId} tactic={tactic} roster={roster} />}
+      <div className="min-w-0 space-y-3">
+        <div className="rounded-xl bg-inset p-4" aria-live="polite">
+          {pair[0] === pair[1] ? <p className="text-muted">当前只有 V{pair[0]}，保存新版后即可比较。</p> :
+            <TacticComparison pair={pair} at={first.at} teamId={teamId} tactic={tactic} roster={roster} />}
+        </div>
+        <MatchPlanUses at={first.at} teamId={teamId} tacticId={tactic.id} pair={pair} />
       </div>
     </div>
   )

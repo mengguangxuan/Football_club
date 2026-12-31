@@ -148,7 +148,7 @@ T01–T71 归 `tactics`。除标「写」的行，均为只读，含 AI 提案�
 | --- | --- | --- | --- |
 | M01 | 现 | matches · `PreviewMatchPlan(selection) → MatchPlanPreview` | 用已保存版本和本场候选名单，按本场资格、冻结能力、红牌与空位逐条分配。见[本场预览](match-plan-api.md) |
 | M02 | 扩 | matches · `GetMatchTacticUses() → MatchTacticUses` | 返回已确认条目、左闭右开生效时段及记录可用性。仅有比分时返回不可用 |
-| M03 | 扩 | matches · `FindMatchPlanUses(at, teamId, versions, range?) → PlanUses` | 按确切版本批量反查场次、待执行和实际生效区间。保留无条目方案，不依赖逐场 HTTP 请求 |
+| M03 | 现 | matches · [`FindMatchPlanUses(at, teamId, versions, from?, until?) → Vector[MatchPlanUse]`](match-plan-api.md#findmatchplanusesmessage) | 批量反查精确版本的生效区间、赛前报名和待确认调整。保留无条目战术，简赛标为缺少详情 |
 | M04 | 研 | matches · `GetDirectiveDecisions(use, interval, page) → DecisionPage` | 定位特定规则受理、落选或调整评分的依据。需新增可持久化的决策证据和来源映射 |
 | M05 | 研 | matches · `GetTacticExecutionStats(use) → ExecutionStats` | 按动作列可观察分母、启动任务与完成数、缺失区间，必须先有可去重的任务标识和采集范围 |
 | M06 | 扩 | matches · `GetTacticEventWindow(use, interval, kinds) → EventWindow` | 截取生效时段内真实传球等事件，附回放可用性。时段内发生与由指令引起分开显示 |

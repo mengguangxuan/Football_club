@@ -3,6 +3,7 @@ package services.system
 import services.tactics.api.SaveTacticMessage
 import services.tactics.objects.Tactic
 import services.tactics.objects.apiTypes.TacticHistoryPage
+import services.matches.objects.apiTypes.{MatchPlanUse, PlanUsage, TacticVersionRef}
 import services.competition.objects.{CompetitionSeason, PointsRule, SeasonId}
 import cats.effect.IO
 import io.circe.{Decoder, Json}
@@ -61,6 +62,40 @@ private[system] object AccountBackendSmoke:
     val opening = ImportedOpening("account-smoke", setup, season, Vector.empty)
     val closedClub = Json.obj("clubId" -> "barcelona".asJson)
 
+    def checkHistory(query: Json, tactic: Tactic, token: String, otherToken: String, world: CareerId): IO[Unit] =
+      val history = query.mapObject(_.add("tacticId", tactic.id.asJson).add("limit", 1.asJson))
+      for
+        blocked <- career("gettactichistory", Some(otherToken), history)
+        recent <- career("gettactichistory", Some(token), history).map(body[TacticHistoryPage])
+        opening <- career("gettactichistory", Some(token),
+          history.mapObject(_.add("revision", 0.asJson))).map(body[TacticHistoryPage])
+        _ <- IO {
+          assert(blocked._1 == 403 && recent.at.worldId == world && recent.at.revision == 1)
+          assert(recent.entries.map(_.version) == Vector(2) && recent.nextBeforeVersion.contains(2))
+          assert(opening.at.revision == 0 && opening.entries.map(_.version) == Vector(1) && opening.nextBeforeVersion.isEmpty)
+        }
+      yield ()
+
+    def checkUses(query: Json, tactic: Tactic, token: String, otherToken: String, revision: Long,
+        game: services.matches.objects.Match): IO[Unit] =
+      val useQuery = query.mapObject(_.add("versions", Vector(TacticVersionRef(tactic.id, 1)).asJson)
+        .add("from", at.asJson).add("until", at.plusNanos(1).asJson))
+      for
+        blocked <- account("findmatchplanuses", otherToken, useQuery)
+        uses <- account("findmatchplanuses", token, useQuery).map(body[Vector[MatchPlanUse]])
+        earlier <- account("findmatchplanuses", token,
+          useQuery.mapObject(_.add("revision", revision.asJson))).map(body[Vector[MatchPlanUse]])
+        excluded <- account("findmatchplanuses", token,
+          useQuery.mapObject(_.remove("from").add("until", at.asJson))).map(body[Vector[MatchPlanUse]])
+        empty <- account("findmatchplanuses", token, useQuery.mapObject(_.add("versions", Json.arr())))
+        invalid <- account("findmatchplanuses", token, useQuery.mapObject(_.add("until", at.asJson)))
+        _ <- IO {
+          assert(blocked._1 == 403 && empty._1 == 400 && invalid._1 == 400)
+          assert(uses == Vector(MatchPlanUse(game.id, at, united, arsenal, PlanUsage.NoDetail)))
+          assert(earlier.isEmpty && excluded.isEmpty)
+        }
+      yield ()
+
     for
       _ <- Main.initialize(database) *> Main.initialize(database)
       catalogResponse <- open("listclubs", Json.obj())
@@ -112,16 +147,7 @@ private[system] object AccountBackendSmoke:
       saved <- career("savetactic", Some(registered.token), change.asJson).map(body[WorldUpdate])
       replay <- career("savetactic", Some(registered.token), change.asJson.mapObject(_.remove("actor"))).map(body[WorldUpdate])
       _ <- IO(assert(forbidden._1 == 403 && saved == replay && saved.revision == 1))
-      history = query.mapObject(_.add("tacticId", tactics.head.id.asJson).add("limit", 1.asJson))
-      blocked <- career("gettactichistory", Some(other.token), history)
-      recent <- career("gettactichistory", Some(registered.token), history).map(body[TacticHistoryPage])
-      opening <- career("gettactichistory", Some(registered.token),
-        history.mapObject(_.add("revision", 0.asJson))).map(body[TacticHistoryPage])
-      _ <- IO {
-        assert(blocked._1 == 403 && recent.at.worldId == world && recent.at.revision == 1)
-        assert(recent.entries.map(_.version) == Vector(2) && recent.nextBeforeVersion.contains(2))
-        assert(opening.at.revision == 0 && opening.entries.map(_.version) == Vector(1) && opening.nextBeforeVersion.isEmpty)
-      }
+      _ <- checkHistory(query, tactics.head, registered.token, other.token, world)
       retired <- account("getworld", registered.token, worldQuery)
       _ <- IO(assert(retired._1 == 404))
       added <- account("addseason", registered.token, Json.obj("write" -> WorldWrite(world, 1, "season").asJson,
@@ -135,6 +161,7 @@ private[system] object AccountBackendSmoke:
       again <- account("resolvematchsummary", registered.token, summary).map(body[WorldUpdate])
       game <- account("getmatch", registered.token, fixture.deepMerge(worldQuery)).map(body[services.matches.objects.Match])
       _ <- IO(assert(result == again && game.state.isInstanceOf[services.matches.objects.MatchState.Finished]))
+      _ <- checkUses(query, tactics.head, registered.token, other.token, scheduled.revision, game)
       wrongPassword <- open("login", credential.mapObject(_.add("password", "incorrect-password".asJson)))
       loggedIn <- open("login", credential).map(body[AccountSession])
       resumed <- career("resolverevision", Some(loggedIn.token), worldQuery).map(body[ReadAt])

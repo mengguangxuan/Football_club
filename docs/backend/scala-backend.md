@@ -100,6 +100,7 @@ sbt "Test / runMain services.system.PracticeSmoke"
 | 球队战术、版本历史、指定版本 | `GetTeamTacticsMessage`、`GetTacticHistoryMessage`、`GetTacticMessage` |
 | 单场比赛和坐标回放 | `GetMatchMessage`、`GetMatchPlaybackMessage` |
 | 查询球队赛程和赛果 | `GetTeamFixturesMessage` |
+| 按战术版本反查比赛 | [`FindMatchPlanUsesMessage`](../tactics/match-plan-api.md#findmatchplanusesmessage) |
 | 单场指定球队名单 | `GetMatchPlayersMessage` |
 | 单场赛后报告 | `GetMatchReportMessage` |
 
@@ -189,7 +190,7 @@ GRF 的统计正文保存在 `statistics`。下文的 `players`、`teams`、`cov
 
 `offense` 和 `defense` 分别控制进攻和防守。Width 调整横向宽度，Depth 调整前后跨度，OwnHalf 越大越偏本方球门。MidfieldFocus 越大中场越靠前，MidfieldFocusStrength 调整影响强度。SideFocusStrength 增加纵向重心对控球态势的权重，MicroFocusStrength 增加向局部比赛焦点靠拢的程度。两个盘带参数分别控制向中路靠拢和向球门推进的倾向。它们都是球队输入，实际位置还受角色、球权和比赛局面影响。
 
-保存新版本不会自动改变正在进行的比赛。赛中通过 `POST /api/changematchplan` 选择战术版本，再由 `POST /api/advancematch` 确认窗口。双方均按完整指令核对引擎回执。
+保存新版本不会自动改变正在进行的比赛。赛中通过 `POST /api/changematchplan` 选择战术版本，再由 `POST /api/advancematch` 确认窗口。双方均按完整指令核对引擎回执。通过 `POST /api/findmatchplanuses` 批量查询指定战术版本在各场的生效时间、赛前报名和待确认调整。查询固定生涯版本，读取比赛快照和正式调整事件，无需回放文件。
 
 旧双坐标、位置职责和指令枚举不能直接加载。请用独立库新开局，原库留给原版本读取。
 
