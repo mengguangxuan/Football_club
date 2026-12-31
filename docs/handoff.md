@@ -4,7 +4,7 @@
 
 ## 当前阶段与接手顺序
 
-**Demo、课程代码审计与复审已完成，当前优先通过课程代码验收。** 进度统一看[课程验收 API 开发计划](course-api-plan.md)。P0 书面规范整改和 P1 首批业务操作均已完成。P2 为选做清单。复杂战术和 GRF 改造留到假期。
+**Demo、课程代码审计与复审已完成，当前优先通过课程代码验收。** 进度统一看[课程验收 API 开发计划](course-api-plan.md)。P0 书面规范整改和 P1 首批业务操作均已完成。[P2 扩展计划](course-api-plan.md#3-p2-扩展计划)尚未开始，下一批先做[轮换与出场](course-api-plan.md#第一批怎样验收)。复杂战术和 GRF 改造留到假期。
 
 1. **P0.1～P0.4 已通过回归。** 已统一无输入消息、[AI 任务入口](backend/ai-service.md#事务边界)和 SQL 排列，整理局部导入、会话时钟、财务资源读取与按场分组的出场记录。见[验证记录](course-api-plan.md#6-验证记录)。课程原文在项目根目录的 `../samples/samples/rules.txt`。
 2. **P1 已接入战术追溯、阵容深度和排阵建议。** 「战术设置 → 版本历史」用 T05 列出保存记录，T06 比较两版，M03 [反查实际生效区间](tactics/match-plan-api.md#findmatchplanusesmessage)，单列赛前报名和待确认调整。A01 为 S01 提供位置评分，M08 复用 S01 选人。玩家在一线队锁定和采纳，比赛中心向后端请求对手名单。见[页面操作](frontend/frontend.md#阵容深度与排阵建议)和[后端规则](backend/scala-backend.md#阵容深度与排阵建议)。
