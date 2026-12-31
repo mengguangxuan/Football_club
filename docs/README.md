@@ -16,6 +16,7 @@
 - [世界类型设计](overview/football-world-types.md)
 - [个人初始能力](overview/initial-player-ratings.md)
 - [俱乐部财务和转会结算](overview/club-finances.md)
+- [更衣室设计草案 · 球员来信、球队会议、关系与比赛态度](overview/dressing-room.md)
 
 ## 教练战术
 
